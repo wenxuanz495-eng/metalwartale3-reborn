@@ -9,3 +9,4 @@
 | [GAMEOVER_NEXT_LEVEL_BOOT_FAILURE_20260731.md](GAMEOVER_NEXT_LEVEL_BOOT_FAILURE_20260731.md) | Human+AI | v2.1.4「下一关」启动失败复盘 |
 | [主界面玩家外观同步失败报告.md](主界面玩家外观同步失败报告.md) | Human+AI | 主界面皮肤同步改动被回滚的复盘 |
 | [AI与反重力维护总结.md](AI与反重力维护总结.md) | Human+AI | 反重力技能重构（HeroCarBody 充能模型）交接与维护要点（自根目录迁入） |
+| [AIR原生链迁移复盘与雪藏档案-20261223.md](AIR原生链迁移复盘与雪藏档案-20261223.md) | Human+AI | AIR 原生编译链（mxmlc 全量编译 + 双 SWF 加载）结项与雪藏档案：成果、真机对照实证与四条教训 |

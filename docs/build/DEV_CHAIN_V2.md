@@ -69,6 +69,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dev.ps1 audit       
 
 ## 原生链（2b/2c，2026-09-22 起本分支新增）
 
+> ⚠️ **状态：已停用 / 雪藏归档（2026-12-23）**
+>
+> 该原生链路线已于 2026-12-23 正式雪藏：3.0.3~3.0.5.1 的正式发行均沿用原 FFDec 补丁构建链，本路线因真机性能与帧数稳定性未达标而停止投入。完整结论、真机对照实证与教训见 [AIR原生链迁移复盘与雪藏档案-20261223.md](../postmortems/AIR原生链迁移复盘与雪藏档案-20261223.md)。
+
 架构决策（FFDec 构建链退役）由 2026-09-21 可行性研究裁定：源码树经 AIR SDK 编译器
 （Harman AIRSDK 50.2.4.1 内置 mxmlc/compc，Apache Flex 编译器）全量编译实测 0 错误
 （3 处反编译缺陷修复 + 21 个 [Embed] 资产摆位后），spike 记录见 `TMP\air-compile-spike-20260921`。
