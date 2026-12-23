@@ -91,7 +91,7 @@
     <div class="actions">
       <button type="button" data-milestone="M2" title="打开官方存档管理与备份保险箱">存档</button>
       <button type="button" data-milestone="M3" disabled title="M3 修改器（待实现）">修改器</button>
-      <button type="button" data-milestone="M5" disabled title="M5 补帧（待实现）">补帧</button>
+      <button type="button" data-milestone="M5" title="切换高刷补帧档位与查看帧率监测">补帧 60Hz</button>
       <button type="button" id="fullscreen">全屏</button>
     </div>
   </footer>
@@ -119,6 +119,13 @@ const state = window.__mwtState = {
   fps: 0,
   playMs: 0,
   drawMs: 0,
+  renderFps: 0,
+  logicFps: 0,
+  fpsMode: '60',
+  interpEnabled: true,
+  extraFrames: 0,
+  maxPlayMs: 0,
+  maxDrawMs: 0,
   missing: [],
   errors: [],
 };
@@ -282,6 +289,7 @@ const saveManager = window.MwtSave.createSaveManager({
   },
 });
 let modifierUi = null;
+let fpsControl = null;
 let stabilityGuard = null;
 let lockOverlay = null;
 let playerInstance = null;
@@ -316,13 +324,17 @@ async function mountAndLoadPlayer() {
     if (!snapshot) return;
     const delta = Number(snapshot.frames) || 0;
     if (delta > 0) {
-      state.frames += delta;
       state.ready = true;
     }
     state.fps = Number(snapshot.frameRate) || state.fps;
     state.playMs = Number(snapshot.play) || state.playMs;
     state.drawMs = Number(snapshot.draw) || state.drawMs;
-    statsEl.textContent = `${state.fps} Hz · 逻辑 ${fmt(state.playMs)} ms · 绘制 ${fmt(state.drawMs)} ms · 累计帧 ${state.frames}`;
+    if (fpsControl) {
+      fpsControl.onFrameSnapshot(snapshot);
+    } else {
+      if (delta > 0) state.frames += delta;
+      statsEl.textContent = `${state.fps} Hz · 逻辑 ${fmt(state.playMs)} ms · 绘制 ${fmt(state.drawMs)} ms · 累计帧 ${state.frames}`;
+    }
   };
   stageEl.append(player);
   playerInstance = player;
@@ -354,11 +366,18 @@ modifierUi = window.MwtSave.mountModifierUI({
 });
 window.__mwtModifierUi = modifierUi;
 
+fpsControl = window.MwtSave.mountFpsControl({
+  button: document.querySelector('button[data-milestone="M5"]'),
+  statsEl,
+  statusEl,
+  state,
+});
+
 stabilityGuard = window.MwtSave.mountStabilityGuard({
   getPlayer: () => playerInstance,
   getState: () => state,
   statusEl,
-  isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden)),
+  isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden)),
   onHardRecover: async () => {
     await mountAndLoadPlayer();
     statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
@@ -373,6 +392,7 @@ const tabLock = window.MwtSave.createTabLock({
     state.started = false;
     modifierUi?.close();
     saveUi?.close();
+    fpsControl?.close();
     lockOverlay?.showLost(reason);
   },
 });

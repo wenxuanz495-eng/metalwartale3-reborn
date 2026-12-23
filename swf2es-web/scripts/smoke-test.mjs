@@ -745,6 +745,150 @@ async function runStabilityM4Test(page, consoleErrors = []) {
   };
 }
 
+async function runFpsM5Checks(page, { consoleErrors = [], pageErrors = [] } = {}) {
+  const details = {};
+  const modeResults = {};
+
+  // 1. 校验 M5 控制器、全局配置与按钮可点击状态
+  const initial = await page.evaluate(() => {
+    const btn = document.querySelector('button[data-milestone="M5"]');
+    let stored = null;
+    try { stored = localStorage.getItem('mwt3:fps-mode'); } catch {}
+    return {
+      hasApi: Boolean(
+        window.__mwtFps &&
+        typeof window.__mwtFps.getMode === 'function' &&
+        typeof window.__mwtFps.setMode === 'function' &&
+        typeof window.__mwtFps.onFrameSnapshot === 'function',
+      ),
+      hasConfig: Boolean(window.__mwtFpsConfig && typeof window.__mwtFpsConfig === 'object'),
+      buttonExists: Boolean(btn),
+      buttonDisabled: btn?.disabled === true,
+      buttonText: (btn?.textContent || '').trim(),
+      mode: window.__mwtFps?.getMode?.() || null,
+      config: window.__mwtFpsConfig ? { ...window.__mwtFpsConfig } : null,
+      stored,
+    };
+  });
+  details.apiMounted =
+    initial.hasApi && initial.hasConfig && initial.buttonExists && !initial.buttonDisabled;
+
+  // 2. 初始默认档位必须为 60 且补帧开启
+  details.defaultMode60 =
+    initial.mode === '60' &&
+    initial.stored === '60' &&
+    initial.config?.mode === '60' &&
+    initial.config?.enabled === true &&
+    Number(initial.config?.targetFps) === 60 &&
+    initial.buttonText === '补帧 60Hz';
+
+  // 3. 点击 M5 按钮打开弹窗
+  await page.click('button[data-milestone="M5"]');
+  await page.waitForSelector('#mwt-fps-modal:not([hidden])', { timeout: 10000 });
+  details.modalOpened = true;
+
+  // 4. 依次切换 144 / auto / off / 120，核对控制器、全局配置、localStorage 与按钮文案
+  const transitions = [
+    { mode: '144', enabled: true, targetFps: 144, buttonText: '补帧 144Hz' },
+    { mode: 'auto', enabled: true, targetFps: 144, buttonText: '补帧 自动' },
+    { mode: 'off', enabled: false, targetFps: 30, buttonText: '补帧 关' },
+    { mode: '120', enabled: true, targetFps: 120, buttonText: '补帧 120Hz' },
+  ];
+  let modeSwitchingOk = true;
+  for (const item of transitions) {
+    await page.click(`#mwt-fps-modal [data-fps-mode="${item.mode}"]`);
+    await page.waitForTimeout(120);
+    const snap = await page.evaluate(() => {
+      const btn = document.querySelector('button[data-milestone="M5"]');
+      let stored = null;
+      try { stored = localStorage.getItem('mwt3:fps-mode'); } catch {}
+      return {
+        mode: window.__mwtFps?.getMode?.() || null,
+        config: window.__mwtFpsConfig ? { ...window.__mwtFpsConfig } : null,
+        stored,
+        buttonText: (btn?.textContent || '').trim(),
+        activeCard: document.querySelector('#mwt-fps-modal [data-fps-mode].is-active')?.dataset?.fpsMode || null,
+        stateMode: window.__mwtState?.fpsMode ?? null,
+      };
+    });
+    const ok =
+      snap.mode === item.mode &&
+      snap.config?.mode === item.mode &&
+      snap.config?.enabled === item.enabled &&
+      Number(snap.config?.targetFps) === item.targetFps &&
+      snap.stored === item.mode &&
+      snap.buttonText === item.buttonText &&
+      snap.activeCard === item.mode &&
+      snap.stateMode === item.mode;
+    modeResults[item.mode] = { ok, snap };
+    if (!ok) modeSwitchingOk = false;
+  }
+  details.modeSwitching = modeSwitchingOk;
+
+  // 5. 关闭弹窗，确认帧时间日志已记录，并恢复默认 60 档
+  await page.click('#mwt-fps-modal .mwt-fps-close');
+  await page.waitForSelector('#mwt-fps-modal[hidden]', { state: 'attached', timeout: 5000 });
+  const logInfo = await page.evaluate(() => ({
+    count: window.__mwtFps?.getFrameLog?.().length || 0,
+    summary: window.__mwtFps?.getStats?.() || null,
+  }));
+  details.frameLogRecorded = logInfo.count > 0;
+
+  const restore = await page.evaluate(() => {
+    window.__mwtFps.setMode('60');
+    const btn = document.querySelector('button[data-milestone="M5"]');
+    let stored = null;
+    try { stored = localStorage.getItem('mwt3:fps-mode'); } catch {}
+    return {
+      mode: window.__mwtFps.getMode(),
+      config: { ...window.__mwtFpsConfig },
+      stored,
+      buttonText: (btn?.textContent || '').trim(),
+      framesBefore: Number(window.__mwtState?.frames) || 0,
+    };
+  });
+  await page.waitForTimeout(500);
+  const afterRestore = await page.evaluate(() => ({
+    framesAfter: Number(window.__mwtState?.frames) || 0,
+    stateMode: window.__mwtState?.fpsMode ?? null,
+    stateInterp: window.__mwtState?.interpEnabled,
+    renderFps: Number(window.__mwtState?.renderFps) || 0,
+    logicFps: Number(window.__mwtState?.logicFps) || 0,
+  }));
+  details.restoredDefault60 =
+    restore.mode === '60' &&
+    restore.config?.mode === '60' &&
+    restore.config?.enabled === true &&
+    Number(restore.config?.targetFps) === 60 &&
+    restore.stored === '60' &&
+    restore.buttonText === '补帧 60Hz' &&
+    afterRestore.stateMode === '60' &&
+    afterRestore.stateInterp === true &&
+    afterRestore.framesAfter > restore.framesBefore;
+
+  details.consoleErrorsClean = consoleErrors.length === 0;
+  details.pageErrorsClean = pageErrors.length === 0;
+
+  const allKeys = [
+    'apiMounted',
+    'defaultMode60',
+    'modalOpened',
+    'modeSwitching',
+    'frameLogRecorded',
+    'restoredDefault60',
+    'consoleErrorsClean',
+    'pageErrorsClean',
+  ];
+  return {
+    ok: allKeys.every(k => details[k] === true),
+    details,
+    modeResults,
+    initial,
+    logInfo: { count: logInfo.count, summary: logInfo.summary },
+    afterRestore,
+  };
+}
+
 async function runPageTest(context, { url, screenshotPath, expectedMode, captureModalShot = false }) {
   const startedAt = Date.now();
   const page = await context.newPage();
@@ -762,6 +906,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
   let saveM2 = null;
   let stabilityM4 = null;
   let modifierM3 = null;
+  let fpsM5 = null;
 
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -815,6 +960,11 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
       stabilityM4 = { ok: false, error: String(err?.message || err) };
     }
     try {
+      fpsM5 = await runFpsM5Checks(page, { consoleErrors, pageErrors });
+    } catch (err) {
+      fpsM5 = { ok: false, error: String(err?.message || err) };
+    }
+    try {
       modifierM3 = await runModifierM3Test(context, page, { url, captureModalShot });
     } catch (err) {
       modifierM3 = { ok: false, error: String(err?.message || err) };
@@ -840,6 +990,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     saveM2: saveM2?.ok === true,
     stabilityM4: stabilityM4?.ok === true,
     modifierM3: modifierM3?.ok === true,
+    fpsM5: fpsM5?.ok === true,
   };
 
   const ok = !failure && Object.values(checks).every(Boolean);
@@ -853,6 +1004,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     saveM2,
     stabilityM4,
     modifierM3,
+    fpsM5,
     pageErrors,
     consoleErrors,
   };

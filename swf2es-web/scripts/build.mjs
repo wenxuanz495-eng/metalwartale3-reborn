@@ -8,7 +8,12 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { patchSwf2esRuntimeFixes, patchSwf2esSource, stripWasmDebugSections } from './patch-swf2es.mjs';
+import {
+  patchSwf2esRuntimeFixes,
+  patchSwf2esSource,
+  patchSwf2esRenderChunk,
+  stripWasmDebugSections,
+} from './patch-swf2es.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -250,6 +255,7 @@ function buildSaveRuntimeBundle() {
     'modifier-engine.mjs',
     'modifier-ui.mjs',
     'stability-guard.mjs',
+    'fps-control.mjs',
   ];
   const parts = [];
   for (const name of files) {
@@ -263,7 +269,7 @@ function buildSaveRuntimeBundle() {
     parts.push(`// ---- ${name} ----\n${code.trim()}`);
   }
   return [
-    '// 自动打包生成：M2/M3 官方存档、防双开活体锁与修改器运行时',
+    '// 自动打包生成：M2/M3 官方存档、修改器、M4 稳定性护栏与 M5 高刷补帧控制运行时',
     '(() => {',
     "'use strict';",
     ...parts,
@@ -288,6 +294,7 @@ function buildSaveRuntimeBundle() {
     '  installAudioContextTracker,',
     '  mountStabilityGuard,',
     '  resumeAllAudioContexts,',
+    '  mountFpsControl,',
     '};',
     'window.MwtModifier = {',
     '  loadEditableSave,',
@@ -336,13 +343,26 @@ function build(opts) {
   const multiEngine = {};
   const singleEngine = {};
   let patchStats = null;
+  let renderChunkPatchedCount = 0;
+  let renderChunkPatch = null;
 
   // 引擎文件：多文件版应用通用运行时修复（F）；单文件版应用 F + 离线补丁 A~E 并裁剪 WASM 调试段。
+  // 两种模式都会对 es/chunks/*.js 应用 M5 连续插值渲染 chunk 补丁（锚点 R1/R2）。
   for (const [rel, src] of engineFiles) {
     const raw = fs.readFileSync(src);
+    let sharedBytes = raw;
+
+    if (rel.startsWith('es/chunks/') && rel.endsWith('.js')) {
+      const patchedChunk = patchSwf2esRenderChunk(raw.toString('utf8'));
+      if (patchedChunk.matched) {
+        sharedBytes = Buffer.from(patchedChunk.code, 'utf8');
+        renderChunkPatchedCount++;
+        renderChunkPatch = { rel, stats: patchedChunk.stats };
+      }
+    }
 
     if (buildMultiMode) {
-      let bytes = raw;
+      let bytes = sharedBytes;
       if (rel === 'es/swf2es.js') {
         const patched = patchSwf2esRuntimeFixes(raw.toString('utf8'));
         bytes = Buffer.from(patched.code, 'utf8');
@@ -354,7 +374,7 @@ function build(opts) {
     }
 
     if (buildSingleMode) {
-      let bytes = raw;
+      let bytes = sharedBytes;
       if (rel === 'es/swf2es.js') {
         const patched = patchSwf2esSource(raw.toString('utf8'));
         patchStats = patched.stats;
@@ -366,6 +386,11 @@ function build(opts) {
       addToPayload(singlePayload, rel, bytes);
     }
   }
+
+  if (renderChunkPatchedCount !== 1) {
+    throw new Error(`M5 渲染 chunk 补丁失败：预期命中 1 个，实际命中 ${renderChunkPatchedCount} 个`);
+  }
+  if (patchStats) patchStats.renderChunkPatched = true;
 
   // 游戏资源：多文件版直接落盘，单文件版 gzip + base64 内嵌。
   const resourceManifest = {};
@@ -428,6 +453,12 @@ function build(opts) {
     modes,
     resourceCount: resources.size,
     resources: resourceManifest,
+    renderChunkPatch: {
+      patched: renderChunkPatchedCount === 1,
+      count: renderChunkPatchedCount,
+      rel: renderChunkPatch?.rel || null,
+      stats: renderChunkPatch?.stats || null,
+    },
     outputs,
     timings: {
       swfBuildMs: swfBuild.ms,

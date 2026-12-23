@@ -2,7 +2,7 @@
 // 补丁 swf2es dist/swf2es.js，使其可在单文件 HTML 的 blob: + file:// 环境离线运行。
 // 仅依赖 Node 24 内置模块。
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -82,6 +82,7 @@ export function stripWasmDebugSections(input) {
  * J: 修复内嵌字库（embedFonts=true）缺字时静默丢弃字符或发糊的问题：先在同 SWF 其他内嵌矢量字库中查找对应矢量字形（确保「限时闯关 00:11:47」整句全矢量高清），仍缺字时再回退系统字体。
  * K: 修复后台/切屏返回后的时钟跳变追帧风暴，并在可见时重置时钟、重新布局与唤醒主循环。
  * L: 在播放器构造时挂载 WebGL 上下文丢失/恢复监听与宿主唤醒钩子，并随 unbind 清理。
+ * M: 将 0.5 中点插值升级为按真实帧间经过时间 alpha ∈ [0,1] 的连续补帧（M5 60/120/144/auto/off 五档控制）。
  * @param {string} src
  * @returns {{ code: string, stats: object }}
  */
@@ -118,6 +119,14 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorL =
     /document\.addEventListener\("visibilitychange",this\.shown\),this\.unbind\.push\(\(\)=>document\.removeEventListener\("visibilitychange",this\.shown\)\),this\.resize=new ResizeObserver\(\(\)=>this\.layout\(\)\),this\.resize\.observe\((?<canvasVar>\w+)\),this\.layout\(\)/;
 
+  // M1: step() 连续补帧调度：读取 globalThis.__mwtFpsConfig，按目标帧率节流补帧，支持 60/120/144/auto/off。
+  const anchorM1 =
+    /let (?<smoothFlag>\w+)=!0===(?<fpsCfg>\w+)\.interpolate&&(?<showFlag>\w+)&&this\.player\.frameRate>0&&this\.player\.frameRate<=30&&!this\.stage3D\?\.active&&"visible"===document\.visibilityState;\k<smoothFlag>!==!!this\.smoothing&&\(this\.smoothing=\k<smoothFlag>\?\{finishAt:1\/0\}:null,this\.dirty=!0\);let (?<drewFlag>\w+)=!1;this\.stats\.extraFrame=!1;let (?<smoothVar>\w+)=this\.smoothing;if\(\k<showFlag>&&\(this\.player\.changes!==this\.drawn\|\|this\.dirty\|\|\k<smoothVar>&&\w+\+\.5>=\k<smoothVar>\.finishAt\)\)\{try\{\k<smoothVar>\?this\.drawMotion\(\k<smoothVar>,(?<callNow>\w+),(?<callDelta>\w+),(?<callPlayed>\w+)\):this\.draw\(\)\}catch\((?<errVar>\w+)\)\{this\.report\(\k<errVar>\)\}\k<drewFlag>=!0\}/;
+
+  // M2: drawMotion() 连续插值：用真实 frameElapsed / frameMs 计算 alpha，并传递 { alpha, tick } 给渲染 scene 插值器。
+  const anchorM2 =
+    /drawMotion\((?<mSelf>\w+),(?<mNow>\w+),(?<mDelta>\w+),(?<mPlayed>\w+)\)\{let (?<mPending>\w+)=1\/0!==\k<mSelf>\.finishAt,(?<mHalf>\w+)=500\/this\.player\.frameRate,(?<mMid>\w+)=!this\.dirty&&!\k<mPending>&&1===\k<mPlayed>&&\k<mDelta>>0&&\k<mDelta><=\k<mHalf>\+\.5&&this\.busy<\k<mHalf>&&this\.player\.frameElapsed<\k<mHalf>-\.5;\k<mSelf>\.finishAt=1\/0,this\.draw\(\k<mMid>\?"midpoint":"sample"\)&&\(\k<mSelf>\.finishAt=\k<mNow>\+\k<mHalf>-this\.player\.frameElapsed\),this\.stats\.extraFrame=\k<mPending>&&0===\k<mPlayed>\}/;
+
   const missing = [];
   if (!anchorF.test(src)) missing.push('F(readLibrary 前向位图补齐)');
   if (!anchorG.test(src)) missing.push('G(setHtml <sbr /> 软换行)');
@@ -126,6 +135,8 @@ export function patchSwf2esRuntimeFixes(src) {
   if (!anchorJ.test(src)) missing.push('J(measure 内嵌字库缺字回退系统字体)');
   if (!anchorK.test(src)) missing.push('K(时钟跳变钳制与后台返回唤醒)');
   if (!anchorL.test(src)) missing.push('L(WebGL 上下文丢失恢复与宿主唤醒钩子)');
+  if (!anchorM1.test(src)) missing.push('M1(step 连续补帧调度)');
+  if (!anchorM2.test(src)) missing.push('M2(drawMotion 连续插值)');
   if (missing.length) {
     throw new Error(`swf2es.js 运行时修复锚点未命中：${missing.join('、')}；请检查 swf2es 版本是否变化`);
   }
@@ -187,6 +198,16 @@ export function patchSwf2esRuntimeFixes(src) {
     return `document.addEventListener("visibilitychange",this.shown),this.unbind.push(()=>document.removeEventListener("visibilitychange",this.shown)),this.resize=new ResizeObserver(()=>this.layout()),this.resize.observe(${g.canvasVar});const __mwtCanvas=this.view?.canvas,__mwtOnWebglLost=ev=>{ev.preventDefault?.();this.dirty=!0;this.last=null;globalThis.__mwtOnWebglLost?.();},__mwtOnWebglRestored=()=>{this.dirty=!0;this.last=null;this.layout();!this.destroyed&&!this.frame&&this.run();globalThis.__mwtOnWebglRestored?.();};__mwtCanvas?.addEventListener("webglcontextlost",__mwtOnWebglLost);__mwtCanvas?.addEventListener("webglcontextrestored",__mwtOnWebglRestored);const __mwtWake=()=>{if(this.destroyed)return!1;this.dirty=!0;this.last=null;this.frameTime=null;this.layout();if(!this.frame)this.run();return!0;};globalThis.__mwtWakeHost=__mwtWake;this.unbind.push(()=>{__mwtCanvas?.removeEventListener("webglcontextlost",__mwtOnWebglLost);__mwtCanvas?.removeEventListener("webglcontextrestored",__mwtOnWebglRestored);if(globalThis.__mwtWakeHost===__mwtWake)globalThis.__mwtWakeHost=null;});this.layout()`;
   });
 
+  code = code.replace(anchorM1, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `const __mwtFpsCfg=globalThis.__mwtFpsConfig;let ${g.smoothFlag}=Boolean(__mwtFpsCfg?__mwtFpsCfg.enabled:!0===${g.fpsCfg}.interpolate)&&${g.showFlag}&&this.player.frameRate>0&&this.player.frameRate<=30&&!this.stage3D?.active&&"visible"===document.visibilityState;${g.smoothFlag}!==!!this.smoothing&&(this.smoothing=${g.smoothFlag}?{finishAt:1/0,lastDrawAt:-1e9,moved:!1}:null,this.dirty=!0);let ${g.drewFlag}=!1;this.stats.extraFrame=!1;let ${g.smoothVar}=this.smoothing,__mwtExtra=!1;if(${g.smoothVar}&&${g.smoothVar}.moved&&0===${g.callPlayed}){let __mwtCap=__mwtFpsCfg?("auto"===__mwtFpsCfg.mode?Math.max(30,Number(__mwtFpsCfg.maxAutoFps)||144):Math.max(30,Number(__mwtFpsCfg.targetFps)||60)):60,__mwtMinGap=1e3/__mwtCap;__mwtExtra=${g.callNow}-${g.smoothVar}.lastDrawAt>=__mwtMinGap-1.2}if(${g.showFlag}&&(${g.callPlayed}>0||this.player.changes!==this.drawn||this.dirty||__mwtExtra)){try{${g.smoothVar}?this.drawMotion(${g.smoothVar},${g.callNow},${g.callDelta},${g.callPlayed}):this.draw()}catch(${g.errVar}){this.report(${g.errVar})}${g.drewFlag}=!0}`;
+  });
+
+  code = code.replace(anchorM2, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `drawMotion(${g.mSelf},${g.mNow},${g.mDelta},${g.mPlayed}){let __fr=this.player.frameRate||30,__frameMs=1e3/__fr,__alpha=Math.max(0,Math.min(1,(this.player.frameElapsed||0)/__frameMs)),__moved=this.draw({alpha:__alpha,tick:${g.mPlayed}>0});${g.mSelf}.lastDrawAt=${g.mNow};${g.mSelf}.moved=Boolean(__moved);${g.mSelf}.finishAt=1/0;this.stats.extraFrame=(0===${g.mPlayed})}`;
+  });
+
   return {
     code,
     stats: {
@@ -197,6 +218,7 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorJ: true,
       anchorK: true,
       anchorL: true,
+      anchorM: true,
       bytesBefore: Buffer.byteLength(src, 'utf8'),
       bytesAfter: Buffer.byteLength(code, 'utf8'),
     },
@@ -204,8 +226,181 @@ export function patchSwf2esRuntimeFixes(src) {
 }
 
 /**
- * 对 swf2es.js 源码执行通用引擎修复（F）与单文件离线 A~E 锚点补丁。
- * 关键锚点 A/B/C/D/F 任一未命中都会抛错，防止静默产出坏包。
+ * 对渲染 chunk（含 Positions 场景矩阵插值器）应用 M5 连续插值升级：
+ * R1: renderPositions 将 { alpha, tick } 对象透传给 positions.begin；
+ * R2: class io 连续插值器（280px 位移阈值、镜像翻转拦截、极坐标连续插值）。
+ * 按内容特征识别，不写死 chunk 文件名；若内容特征命中但锚点只命中其一则抛错。
+ * @param {string} src
+ * @returns {{ matched: boolean, code: string, stats: object|null }}
+ */
+export function patchSwf2esRenderChunk(src) {
+  if (typeof src !== 'string' || src.length === 0) {
+    throw new Error('patchSwf2esRenderChunk: 源码必须是非空字符串');
+  }
+
+  const hasRenderPositions = src.includes('renderPositions(');
+  const hasPositionsClass =
+    /class\s+\w+\{allowed;samples=new WeakMap;ancestors=\[\];frame=0;halfway=!1;moved=!1;masks=0;constructor\(\w+\)\{this\.allowed=\w+\}begin\(/.test(src) &&
+    src.includes('changedBeyondMatrixAt');
+
+  if (!hasRenderPositions || !hasPositionsClass) {
+    return { matched: false, code: src, stats: null };
+  }
+
+  // R1: renderPositions 将对象参数（{alpha,tick}）透传给 positions.begin，兼容旧 midpoint 布尔语义。
+  const anchorR1 =
+    /renderPositions\((?<rRoot>\w+),(?<rPos>\w+)\)\{\k<rPos>\?\(this\.positions\|\|\(this\.spans\.drop\(\),this\.positions=new (?<rClass>\w+)\((?<rAllowed>\w+)\)\),this\.positions\.begin\("midpoint"===\k<rPos>\)\):this\.positions=null,/;
+
+  // R2: 捕获整个 class io 的字段/构造/begin/sample 段（保留其后的 maskPlace 原逻辑）。
+  const anchorR2 =
+    /class\s+(?<ioClass>\w+)\{allowed;samples=new WeakMap;ancestors=\[\];frame=0;halfway=!1;moved=!1;masks=0;constructor\((?<ioArg>\w+)\)\{this\.allowed=\k<ioArg>\}begin\((?<ioBegin>\w+)\)\{[\s\S]*?(?=maskPlace\()/;
+
+  const missing = [];
+  if (!anchorR1.test(src)) missing.push('R1(renderPositions begin 入参透传)');
+  if (!anchorR2.test(src)) missing.push('R2(class io 连续插值器)');
+  if (missing.length) {
+    throw new Error(`渲染 chunk 连续插值锚点未命中：${missing.join('、')}；请检查 swf2es 版本或 chunk 内容是否变化`);
+  }
+
+  const r2Match = anchorR2.exec(src);
+  const r2Original = r2Match[0];
+
+  const matrixMatch = /\[([A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*)\]/.exec(r2Original);
+  if (!matrixMatch) {
+    throw new Error('渲染 chunk 锚点 R2 未找到矩阵常量属性表达式（如 eJ.G2）');
+  }
+  const matrixProp = matrixMatch[1];
+
+  const linearMatch = /(\(0,\w+\.\w+\))\(\w+,\w+\)/.exec(r2Original);
+  const sameLinearCallee = linearMatch ? linearMatch[1] : null;
+
+  const orthMatch = /function (\w+)\(\w+\)\{return Math\.abs\(\w+\.a\*\w+\.c\+\w+\.b\*\w+\.d\)<=1e-4\*Math\.abs\(\w+\.a\*\w+\.d-\w+\.b\*\w+\.c\)\}/.exec(src);
+  if (!orthMatch) {
+    throw new Error('渲染 chunk 锚点 R2 未找到正交校验辅助函数（orthogonal）');
+  }
+  const orthFn = orthMatch[1];
+
+  const sameLinearExpr = sameLinearCallee
+    ? `${sameLinearCallee}(__prev,__l)`
+    : '(__prev.a===__l.a&&__prev.b===__l.b&&__prev.c===__l.c&&__prev.d===__l.d)';
+
+  const newClass = `class ${r2Match.groups.ioClass}{
+allowed;samples=new WeakMap;ancestors=[];frame=0;halfway=!1;moved=!1;masks=0;logicEpoch=0;alpha=1;tick=!1;
+constructor(${r2Match.groups.ioArg}){this.allowed=${r2Match.groups.ioArg}}
+begin(${r2Match.groups.ioBegin}){
+  if(${r2Match.groups.ioBegin}&&"object"==typeof ${r2Match.groups.ioBegin}){
+    this.tick=Boolean(${r2Match.groups.ioBegin}.tick);
+    if(this.tick)this.logicEpoch++;
+    this.alpha=Math.max(0,Math.min(1,Number(${r2Match.groups.ioBegin}.alpha)||0));
+    this.halfway=this.alpha<.999;
+  }else{
+    this.tick=!0;
+    this.logicEpoch++;
+    this.alpha=${r2Match.groups.ioBegin} ? .5 : 1;
+    this.halfway=Boolean(${r2Match.groups.ioBegin});
+  }
+  this.frame++;
+  this.moved=!1;
+  this.masks=0;
+}
+sample(e,t,s,i,r){
+  let __n=e.parent?.serial;
+  if(void 0===__n)return null;
+  let __l=e[${matrixProp}],__a=e.changedBeyondMatrixAt,__o=this.samples.get(e);
+  if(!__o){
+    this.samples.set(e,{parent:__n,stamp:__a,epoch:this.logicEpoch,prev:__l,curr:__l,canInterp:!1,sameLinear:!0,frame:this.frame,moving:!1,a:1,b:0,c:0,d:1,tx:0,ty:0});
+    return null;
+  }
+  if(__o.frame===this.frame)return __o.moving?__o:null;
+  __o.frame=this.frame;
+  __o.moving=!1;
+  if(__o.epoch!==this.logicEpoch){
+    let __contig=__o.epoch===this.logicEpoch-1&&__o.parent===__n&&__o.stamp===__a,__prev=__o.curr;
+    __o.prev=__prev;
+    __o.curr=__l;
+    __o.parent=__n;
+    __o.stamp=__a;
+    __o.epoch=this.logicEpoch;
+    __o.canInterp=!1;
+    __o.sameLinear=!0;
+    if(__contig&&__prev!==__l&&this.allowed(e)){
+      let __dx=__l.tx-__prev.tx,__dy=__l.ty-__prev.ty,__same=${sameLinearExpr};
+      if(!(__same&&0===__dx&&0===__dy)){
+        let __sx=t*__dx+i*__dy,__sy=s*__dx+r*__dy;
+        if(__sx*__sx+__sy*__sy<=78400){
+          let __detP=__prev.a*__prev.d-__prev.b*__prev.c,__detC=__l.a*__l.d-__l.b*__l.c;
+          if(__detP*__detC>0){
+            if(__same){
+              __o.canInterp=!0;
+              __o.sameLinear=!0;
+            }else if(${orthFn}(__prev)&&${orthFn}(__l)){
+              let __ok=!0;
+              for(let __col=0;__col<2&&__ok;__col++){
+                let __x0=0===__col?__prev.a:__prev.c,__y0=0===__col?__prev.b:__prev.d,__x1=0===__col?__l.a:__l.c,__y1=0===__col?__l.b:__l.d,__m0=Math.hypot(__x0,__y0),__m1=Math.hypot(__x1,__y1);
+                if(!(__m0>0&&__m1>0)){__ok=!1;break}
+                let __ratio=__m1/__m0,__cos=(__x0*__x1+__y0*__y1)/(__m0*__m1);
+                if(__ratio<2/3||__ratio>1.5||__cos<Math.sqrt(3)/2)__ok=!1;
+              }
+              if(__ok){__o.canInterp=!0;__o.sameLinear=!1}
+            }
+          }
+        }
+      }
+    }
+  }
+  if(!__o.canInterp||__o.parent!==__n||__o.stamp!==__a)return null;
+  this.moved=!0;
+  if(this.alpha>=.999)return null;
+  let __al=this.alpha,__p=__o.prev,__c=__o.curr;
+  __o.tx=__p.tx+(__c.tx-__p.tx)*__al;
+  __o.ty=__p.ty+(__c.ty-__p.ty)*__al;
+  if(__o.sameLinear){
+    __o.a=__c.a;
+    __o.b=__c.b;
+    __o.c=__c.c;
+    __o.d=__c.d;
+  }else{
+    for(let __col=0;__col<2;__col++){
+      let __x0=0===__col?__p.a:__p.c,__y0=0===__col?__p.b:__p.d,__x1=0===__col?__c.a:__c.c,__y1=0===__col?__c.b:__c.d,__m0=Math.hypot(__x0,__y0),__m1=Math.hypot(__x1,__y1),__mm=__m0+(__m1-__m0)*__al,__a0=Math.atan2(__y0,__x0),__a1=Math.atan2(__y1,__x1),__da=__a1-__a0;
+      if(__da>Math.PI)__da-=2*Math.PI;
+      else if(__da<-Math.PI)__da+=2*Math.PI;
+      let __ang=__a0+__da*__al,__xx=Math.cos(__ang)*__mm,__yy=Math.sin(__ang)*__mm;
+      if(0===__col){__o.a=__xx;__o.b=__yy}
+      else{__o.c=__xx;__o.d=__yy}
+    }
+  }
+  __o.moving=!0;
+  return __o;
+}
+`;
+
+  let code = src;
+
+  code = code.replace(anchorR1, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `renderPositions(${g.rRoot},${g.rPos}){${g.rPos}?(this.positions||(this.spans.drop(),this.positions=new ${g.rClass}(${g.rAllowed})),this.positions.begin("object"==typeof ${g.rPos}?${g.rPos}:"midpoint"===${g.rPos})):this.positions=null,`;
+  });
+
+  code = code.replace(anchorR2, () => newClass);
+
+  return {
+    matched: true,
+    code,
+    stats: {
+      anchorR1: true,
+      anchorR2: true,
+      matrixProp,
+      orthogonalHelper: orthFn,
+      sameLinearHelper: sameLinearCallee || 'inline',
+      bytesBefore: Buffer.byteLength(src, 'utf8'),
+      bytesAfter: Buffer.byteLength(code, 'utf8'),
+    },
+  };
+}
+
+/**
+ * 对 swf2es.js 源码执行通用引擎修复（F~M）与单文件离线 A~E 锚点补丁。
+ * 关键锚点 A/B/C/D/F/M 任一未命中都会抛错，防止静默产出坏包。
  * @param {string} src
  * @returns {{ code: string, stats: object }}
  */
@@ -282,6 +477,7 @@ export function patchSwf2esSource(src) {
     anchorJ: runtimePatched.stats.anchorJ,
     anchorK: runtimePatched.stats.anchorK,
     anchorL: runtimePatched.stats.anchorL,
+    anchorM: runtimePatched.stats.anchorM,
     importMetaUrlReplaced,
     bytesBefore: Buffer.byteLength(src, 'utf8'),
     bytesAfter: Buffer.byteLength(code, 'utf8'),
@@ -303,8 +499,28 @@ if (isMain) {
     const wasm = readFileSync(path.join(distDir, 'codegen.wasm'));
     const stripped = stripWasmDebugSections(wasm);
 
+    const chunksDir = path.join(distDir, 'chunks');
+    const chunkFiles = readdirSync(chunksDir).filter(name => name.endsWith('.js'));
+    let renderChunkHits = 0;
+    for (const chunkName of chunkFiles) {
+      const chunkSrc = readFileSync(path.join(chunksDir, chunkName), 'utf8');
+      const renderPatched = patchSwf2esRenderChunk(chunkSrc);
+      if (!renderPatched.matched) continue;
+      renderChunkHits++;
+      if (renderPatched.code === chunkSrc) {
+        throw new Error(`渲染 chunk 未被修改：${chunkName}`);
+      }
+      if (!renderPatched.stats?.anchorR1 || !renderPatched.stats?.anchorR2) {
+        throw new Error(`渲染 chunk 补丁统计不完整：${chunkName}`);
+      }
+    }
+    if (renderChunkHits !== 1) {
+      throw new Error(`渲染 chunk 命中数量应恰好为 1，实际 ${renderChunkHits} 个`);
+    }
+
     console.log('[patch-swf2es] 自测通过');
     console.log(JSON.stringify(stats, null, 2));
+    console.log(`[patch-swf2es] 渲染 chunk 自测通过：命中 ${renderChunkHits} 个`);
     console.log(`[patch-swf2es] codegen.wasm: ${wasm.length} -> ${stripped.length} bytes`);
   } catch (err) {
     console.error('[patch-swf2es] 自测失败：', err?.message || err);

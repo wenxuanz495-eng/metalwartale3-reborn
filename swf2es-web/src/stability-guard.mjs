@@ -65,10 +65,12 @@ function installAudioContextTracker() {
 
   const originalAudioContext = window.AudioContext;
   wrapCtor('AudioContext');
-  if (window.webkitAudioContext) {
-    if (window.webkitAudioContext === originalAudioContext) {
+  let webkitAudioContext = null;
+  try { webkitAudioContext = window.webkitAudioContext; } catch {}
+  if (webkitAudioContext) {
+    if (webkitAudioContext === originalAudioContext) {
       try { window.webkitAudioContext = window.AudioContext; } catch {}
-    } else if (window.webkitAudioContext !== window.AudioContext) {
+    } else if (webkitAudioContext !== window.AudioContext) {
       wrapCtor('webkitAudioContext');
     }
   }
@@ -142,6 +144,9 @@ function mountStabilityGuard(options = {}) {
     if (pressedKeys.size === 0) return 0;
     let player = null;
     try { player = typeof getPlayer === 'function' ? getPlayer() : null; } catch {}
+    if (!player) {
+      try { player = document.querySelector('swf2es-player'); } catch {}
+    }
     const target = player || window;
     let released = 0;
     for (const info of pressedKeys.values()) {
