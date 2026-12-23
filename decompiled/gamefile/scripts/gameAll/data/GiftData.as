@@ -455,16 +455,28 @@ package gameAll.data
       
       public function getUnlock(index0:int) : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          return this.unlock_arr[index0];
       }
       
       public function setUnlock(index0:int) : *
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          this.unlock_arr[index0] = 1;
       }
       
       public function getLevelUnlock(index0:int) : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          return this.levelunlock_arr[index0];
       }
       
@@ -636,6 +648,10 @@ package gameAll.data
       
       public function AddUnionContriGift() : void
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          var lastCount:int = Number(this.unioncontriGift.split("_")[1]);
          var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
          this.unioncontriGift = ndate + getTimer() + "_" + ++lastCount;
@@ -643,6 +659,10 @@ package gameAll.data
       
       public function GetUnionContriGift() : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          var lastDataNum:Number = Number(this.unioncontriGift.split("_")[0]);
          var lastDate:Date = new Date(lastDataNum);
          var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
@@ -661,6 +681,10 @@ package gameAll.data
       
       public function AddStarShopedByID(id:int) : void
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          var ids:String = null;
          var idd:int = 0;
          var count:int = 0;
@@ -731,6 +755,10 @@ package gameAll.data
       
       public function GetStarShopedByID(id:int) : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          var ids:String = null;
          var idd:int = 0;
          var idstr:String = this.starShoped.split("_")[1];
@@ -789,6 +817,10 @@ package gameAll.data
       
       public function AddGrowShopedByID(id:int) : void
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          var ids:String = null;
          var idd:int = 0;
          var count:int = 0;
@@ -859,6 +891,10 @@ package gameAll.data
       
       public function GetGrowShopedByID(id:int) : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          var ids:String = null;
          var idd:int = 0;
          var idstr:String = this.growShoped.split("_")[1];
@@ -949,6 +985,10 @@ package gameAll.data
       
       public function AddPrize51ByID(id:int) : void
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          var ids:String = null;
          var idd:int = 0;
          var count:int = 0;
@@ -979,6 +1019,10 @@ package gameAll.data
       
       public function GetPrize51ByID(id:int) : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          var idstr:String = null;
          var idArr:Array = null;
          var i:int = 0;
@@ -1015,6 +1059,10 @@ package gameAll.data
       
       public function AddPrize51_2ByID(id:int) : void
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          var ids:String = null;
          var idd:int = 0;
          var count:int = 0;
@@ -1044,6 +1092,10 @@ package gameAll.data
       
       public function GetPrize51_2ByID(id:int) : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          var ids:String = null;
          var idd:int = 0;
          var idstr:String = this.prize51_2;
@@ -1473,21 +1525,37 @@ package gameAll.data
       
       public function setLevelUnlock(index0:int) : *
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          this.levelunlock_arr[index0] = 1;
       }
       
       public function getOneUnlock(index0:int) : int
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return 0;
+         }
          return this.onePayArr[index0];
       }
       
       public function setOneUnlock(index0:int) : *
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          this.onePayArr[index0] = 1;
       }
       
       public function getGiftOneUnlock(index0:int) : *
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return;
+         }
          var num0:int = int(this.onePayArr[index0]);
          if(--num0 < 0)
          {

@@ -37,7 +37,7 @@ package UI.gift
       {
          var n:* = undefined;
          var gd0:GoodsDefine = null;
-         if(Game.gameData.giftData.oneYuanB)
+         if(Game.gameData.giftData.oneYuanB && !(Game.gameData != null && Game.gameData.modInfiniteGift))
          {
             this.noBuy_btn.visible = true;
             this.buy_btn.visible = false;

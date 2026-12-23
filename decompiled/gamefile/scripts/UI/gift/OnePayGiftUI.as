@@ -106,14 +106,23 @@ package UI.gift
          var arr1:Array = Game.goodsDefineGroup.getArr_byStrArr(arr0,Game.gameData.level,true,color0);
          this.itemsBox.inData_byArr(arr1);
          var getNum0:int = Game.gameData.giftData.getOneUnlock(index0);
-         this.useNum_txt.htmlText = "该礼包还可领取\n" + "<font color=\'FFFF00\'>" + getNum0 + "</font> 次";
-         if(getNum0 > 0)
+         var infiniteB:Boolean = Game.gameData != null && Game.gameData.modInfiniteGift;
+         if(infiniteB)
          {
+            this.useNum_txt.htmlText = "该礼包还可领取\n" + "<font color=\'FFFF00\'>无限</font> 次";
             this.showBtn(0);
          }
          else
          {
-            this.showBtn(1);
+            this.useNum_txt.htmlText = "该礼包还可领取\n" + "<font color=\'FFFF00\'>" + getNum0 + "</font> 次";
+            if(getNum0 > 0)
+            {
+               this.showBtn(0);
+            }
+            else
+            {
+               this.showBtn(1);
+            }
          }
          var all_M:int = 0;
          for(n in arr1)

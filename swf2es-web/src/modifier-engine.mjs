@@ -51,6 +51,10 @@ export const SPECIAL_FEATURE_FLAGS = [
   ['modCraftFree', '研发无视全部条件'],
   ['modNoExtraCooldown', '副本挑战无冷却'],
   ['modNoTaskCooldown', '任务无冷却时间'],
+  ['modSkillTrainFree', '技能升级无消耗（含人物训练）'],
+  ['modFreeBuy', '购买无需花费（G/M币与材料）'],
+  ['modNoSkillCooldown', '战斗技能无冷却时间'],
+  ['modInfiniteGift', '礼包无限领取（含等级礼包等）'],
   ['disableAutoCollectLifePer', '禁止自动捡取医疗箱'],
 ];
 
@@ -875,6 +879,121 @@ export function chipValueRange(name, level) {
 
 export const PLAYER_MAX_LEVEL = 150;
 export const CHIP_MAX_LEVEL = 156;
+
+export const PLAYER_SKILLS = [
+  { index: 0, key: 'jump', name: '反重力装置', max: 20 },
+  { index: 1, key: 'rocket', name: '火箭推进器', max: 20 },
+  { index: 2, key: 'plasma', name: '等离子护盾', max: 20 },
+  { index: 3, key: 'change', name: '机甲变形', max: 20 },
+  { index: 4, key: 'lighting', name: '卫星闪电炮', max: 20 },
+];
+export const PLAYER_TRAINS = [
+  { key: 'attackAdd', name: '射击训练', max: 150 },
+  { key: 'subAdd', name: '控制训练', max: 150 },
+  { key: 'lifeAdd', name: '耐久（体能）训练', max: 150 },
+  { key: 'defenceAdd', name: '防御训练', max: 150 },
+  { key: 'allAdd', name: '全能训练', max: 10000000 },
+];
+
+// TextWay 5 位字符编码（对齐 decompiled/gamefile/scripts/data/TextWay.as）。
+export function encodeTextWayCode(str) {
+  const s = String(str ?? '');
+  let out = '';
+  for (const ch of s) {
+    out += String(ch.charCodeAt(0)).padStart(5, '0');
+  }
+  return out;
+}
+
+export function decodeTextWayCode(code) {
+  if (code === null || code === undefined) return '';
+  if (typeof code === 'number') return Number.isFinite(code) ? String(Math.trunc(code)) : '';
+  const raw = String(code);
+  if (!raw) return '';
+  // 兼容未编码的纯数字（例如旧数据或外部直接写入的 "5"）。
+  if (!/^\d+$/.test(raw) || raw.length % 5 !== 0) return raw;
+  let out = '';
+  for (let i = 0; i < raw.length; i += 5) {
+    const n = parseInt(raw.slice(i, i + 5), 10);
+    if (!Number.isFinite(n)) return raw;
+    out += String.fromCharCode(n);
+  }
+  return out;
+}
+
+export function readPlayerSkillsAndTrains(data) {
+  const player =
+    data && typeof data === 'object' && data.playerData && typeof data.playerData === 'object'
+      ? data.playerData
+      : {};
+  const skillArr = repairDenseArray(player.skillArr);
+  const skills = {};
+  for (const meta of PLAYER_SKILLS) {
+    const lv = Number(decodeTextWayCode(skillArr[meta.index]));
+    skills[meta.key] = Number.isFinite(lv) ? Math.max(0, Math.min(meta.max, Math.trunc(lv))) : 0;
+  }
+  const trains = {};
+  for (const meta of PLAYER_TRAINS) {
+    const lv = Number(player[meta.key]?.level);
+    trains[meta.key] = Number.isFinite(lv) ? Math.max(0, Math.min(meta.max, Math.trunc(lv))) : 0;
+  }
+  return { skills, trains };
+}
+
+function resolveSkillOrTrainLevel(raw, label, max) {
+  if (raw === '' || raw === null || raw === undefined || typeof raw === 'boolean') {
+    throw new Error(`${label}等级必须是 0～${max} 的整数`);
+  }
+  const lv = Number(raw);
+  if (!Number.isInteger(lv) || lv < 0 || lv > max) {
+    throw new Error(`${label}等级必须是 0～${max} 的整数`);
+  }
+  return lv;
+}
+
+function pickSkillOrTrainInput(source, meta, index) {
+  if (Array.isArray(source)) return source[index];
+  if (source && typeof source === 'object') {
+    if (Object.prototype.hasOwnProperty.call(source, meta.key)) return source[meta.key];
+    if (Object.prototype.hasOwnProperty.call(source, meta.index)) return source[meta.index];
+  }
+  return undefined;
+}
+
+export function applyPlayerSkillsAndTrains(data, { skills, trains } = {}) {
+  if (!data || typeof data !== 'object') throw new Error('存档数据无效');
+  const skillLevels = new Map();
+  for (const meta of PLAYER_SKILLS) {
+    const raw = pickSkillOrTrainInput(skills, meta, meta.index);
+    skillLevels.set(meta.key, resolveSkillOrTrainLevel(raw, `技能「${meta.name}」`, meta.max));
+  }
+  const trainLevels = new Map();
+  PLAYER_TRAINS.forEach((meta, index) => {
+    const raw = pickSkillOrTrainInput(trains, meta, index);
+    trainLevels.set(meta.key, resolveSkillOrTrainLevel(raw, `训练「${meta.name}」`, meta.max));
+  });
+
+  if (!data.playerData || typeof data.playerData !== 'object') data.playerData = {};
+  const player = data.playerData;
+  const existing = repairDenseArray(player.skillArr);
+  const skillArr = [];
+  for (let i = 0; i < 5; i++) skillArr[i] = existing[i];
+  for (const meta of PLAYER_SKILLS) {
+    skillArr[meta.index] = encodeTextWayCode(String(skillLevels.get(meta.key)));
+  }
+  player.skillArr = skillArr;
+
+  for (const meta of PLAYER_TRAINS) {
+    const lv = trainLevels.get(meta.key);
+    if (!player[meta.key] || typeof player[meta.key] !== 'object') player[meta.key] = {};
+    player[meta.key].level = lv;
+    player[meta.key]._value = 74 * lv;
+  }
+  return {
+    skills: { ...Object.fromEntries(skillLevels) },
+    trains: { ...Object.fromEntries(trainLevels) },
+  };
+}
 
 export function applyChipForge(chip, { level, affixes }) {
   const lv = Number(level);

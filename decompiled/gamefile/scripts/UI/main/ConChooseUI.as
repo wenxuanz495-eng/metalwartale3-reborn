@@ -60,7 +60,8 @@ package UI.main
          {
             return;
          }
-         if(Game.gameData.giftData.conClaimed[index0])
+         var infiniteB:Boolean = Game.gameData != null && Game.gameData.modInfiniteGift;
+         if(Game.gameData.giftData.conClaimed[index0] && !infiniteB)
          {
             Game.uiGroup.checkTip.showTip("该星座武器已经领取过了。",1);
             return;
@@ -71,8 +72,11 @@ package UI.main
             return;
          }
          Game.gameData.armsItems.addItems(d0.getLabel());
-         Game.gameData.giftData.conClaimed[index0] = true;
-         Game.gameData.giftData.haveConB = true;
+         if(!infiniteB)
+         {
+            Game.gameData.giftData.conClaimed[index0] = true;
+            Game.gameData.giftData.haveConB = true;
+         }
          Game.uiGroup.checkTip.showTip("领取成功！",1);
          Game.SG.playSound("upgradeArms");
          Game.uiGroup.saveDataNoUI();
@@ -107,15 +111,25 @@ package UI.main
       {
          var i:int = 0;
          var d0:OneArmsDefine = null;
+         var infiniteB:Boolean = Game.gameData != null && Game.gameData.modInfiniteGift;
+         var claimedB:Boolean = false;
          while(i < this.btn_arr.length)
          {
             d0 = this.armsBox.arr[i].itemsData;
-            if(!Game.gameData.giftData.conClaimed[i] && Game.gameData.checkArms_byIDArr([d0.id]) != "")
+            claimedB = Boolean(Game.gameData.giftData.conClaimed[i]) && !infiniteB;
+            if(!claimedB && Game.gameData.checkArms_byIDArr([d0.id]) != "")
             {
-               Game.gameData.giftData.conClaimed[i] = true;
+               if(!infiniteB)
+               {
+                  Game.gameData.giftData.conClaimed[i] = true;
+               }
+               else
+               {
+                  claimedB = false;
+               }
             }
-            this.btn_arr[i].mouseEnabled = !Game.gameData.giftData.conClaimed[i];
-            this.btn_arr[i].alpha = Game.gameData.giftData.conClaimed[i] ? 0.35 : 1;
+            this.btn_arr[i].mouseEnabled = infiniteB || !claimedB;
+            this.btn_arr[i].alpha = infiniteB || !claimedB ? 1 : 0.35;
             i++;
          }
       }

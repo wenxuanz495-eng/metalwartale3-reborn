@@ -131,3 +131,10 @@ items\ItemsBody.as
 UI\book\BookUI.as
 gs\TweenLite.as
 data\Bezier.as
+UI\shop\OneShopUI.as
+UI\gift\OnePayGiftUI.as
+UI\gift\OneYuanUI.as
+UI\gift\FirstPayGiftUI.as
+UI\rank\RankGiftUI.as
+UI\rank\RankUI.as
+UI\main\ConChooseUI.as

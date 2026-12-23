@@ -323,7 +323,14 @@ package UI.shop
                this.buyNum = this.quantityPurchaseMax;
             }
             this.yes_btn.actived = this.buyNum >= 1 && this.buyNum <= this.quantityPurchaseMax;
-            this.shop_mc.price_txt.htmlText = "需要：<font color=\'#FFFF00\'>" + this.buyNum * this.quantityPurchaseUnitPrice + "</font> " + this.quantityPurchaseCurrency;
+            if(Game.gameData != null && Game.gameData.modFreeBuy)
+            {
+               this.shop_mc.price_txt.htmlText = "需要：<font color=\'#00FF00\'>免费</font>（修改器开启）";
+            }
+            else
+            {
+               this.shop_mc.price_txt.htmlText = "需要：<font color=\'#FFFF00\'>" + this.buyNum * this.quantityPurchaseUnitPrice + "</font> " + this.quantityPurchaseCurrency;
+            }
             this.shop_mc.bag_txt.htmlText = this.quantityPurchaseBagText;
             return;
          }
@@ -335,7 +342,14 @@ package UI.shop
                this.buyNum = this.barterMax;
             }
             this.yes_btn.actived = this.buyNum >= 1 && this.buyNum <= this.barterMax;
-            this.shop_mc.price_txt.htmlText = "需要：<font color=\'#FFFF00\'>" + this.buyNum + "</font> 个" + this.barterSourceName;
+            if(Game.gameData != null && Game.gameData.modFreeBuy)
+            {
+               this.shop_mc.price_txt.htmlText = "需要：<font color=\'#00FF00\'>免费</font>（修改器开启）";
+            }
+            else
+            {
+               this.shop_mc.price_txt.htmlText = "需要：<font color=\'#FFFF00\'>" + this.buyNum + "</font> 个" + this.barterSourceName;
+            }
             this.shop_mc.bag_txt.htmlText = "当前可兑换：<font color=\'#00FF00\'>" + this.barterMax + "</font> 个　兑换后获得：<font color=\'#FFFF00\'>" + this.buyNum + "</font> 个" + this.barterTargetName;
             return;
          }
@@ -344,9 +358,17 @@ package UI.shop
          this.buyDefine.fleshPrice_inData(this.goodsDefine);
          trace("buyDefine.baseNum：" + this.buyDefine.baseNum);
          var nowDefine0:GoodsDefine = Game.gameData.getNowGoodsDefine();
-         var buyB0:Boolean = this.buyDefine.getBuyB(nowDefine0);
+         var freeBuyB:Boolean = Game.gameData != null && Game.gameData.modFreeBuy;
+         var buyB0:Boolean = this.buyDefine.getBuyB(nowDefine0) || freeBuyB && this.buyDefine.num > 0;
          this.yes_btn.actived = buyB0;
-         this.shop_mc.price_txt.htmlText = "需要：" + this.buyDefine.getMustText(nowDefine0);
+         if(freeBuyB)
+         {
+            this.shop_mc.price_txt.htmlText = "需要：<font color=\'#00FF00\'>免费</font>（修改器开启）";
+         }
+         else
+         {
+            this.shop_mc.price_txt.htmlText = "需要：" + this.buyDefine.getMustText(nowDefine0);
+         }
          trace("shop_mc.price_txt：" + this.shop_mc.price_txt.text);
          var bagName0:String = "目标背包";
          if(this.goodsDefine.type == "car")

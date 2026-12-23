@@ -9,6 +9,10 @@ import {
   CHIP_AFFIXES,
   PLAYER_MAX_LEVEL,
   CHIP_MAX_LEVEL,
+  PLAYER_SKILLS,
+  PLAYER_TRAINS,
+  readPlayerSkillsAndTrains,
+  applyPlayerSkillsAndTrains,
   CAR_AFFIXES,
   CAR_QUALITIES,
   CAR_ARMORS,
@@ -99,6 +103,41 @@ const QUICK_GROUPS = [
     ],
   },
 ];
+
+const SKILL_UI_ORDER = ['jump', 'rocket', 'plasma', 'lighting', 'change'];
+
+function renderSkillTrainCard(d) {
+  const { skills, trains } = readPlayerSkillsAndTrains(d);
+  const skillMetaByKey = new Map(PLAYER_SKILLS.map(meta => [meta.key, meta]));
+  const skillInputs = SKILL_UI_ORDER.map(key => {
+    const meta = skillMetaByKey.get(key);
+    if (!meta) return '';
+    return `<label class="mwt-mod-field"><span>${modEscapeHtml(meta.name)}</span><input class="mwt-mod-input" type="number" min="0" max="${meta.max}" step="1" data-skill-level data-skill-key="${meta.key}" data-skill-index="${meta.index}" value="${Number(skills[meta.key] ?? 0)}"></label>`;
+  }).join('');
+  const trainInputs = PLAYER_TRAINS.map(meta => (
+    `<label class="mwt-mod-field"><span>${modEscapeHtml(meta.name)}</span><input class="mwt-mod-input" type="number" min="0" max="${meta.max}" step="1" data-train-level data-train-key="${meta.key}" value="${Number(trains[meta.key] ?? 0)}"></label>`
+  )).join('');
+  return `
+    <div class="mwt-mod-card" id="mwt-mod-skill-train-card">
+      <h3>自定义技能等级与人物训练（测试用）</h3>
+      <div class="mwt-mod-muted">技能等级 0～20；射击/控制/耐久/防御训练 0～150；全能训练 0～10000000。保存时会同步写入训练等级与 _value = 74 × 等级。</div>
+      <div class="mwt-mod-grid">
+        <div>
+          <div class="mwt-mod-muted">人物技能（输入框与存档 skillArr 索引严格对应）</div>
+          <div class="mwt-mod-grid">${skillInputs}</div>
+        </div>
+        <div>
+          <div class="mwt-mod-muted">人物训练（等级与加成值联动）</div>
+          <div class="mwt-mod-grid">${trainInputs}</div>
+        </div>
+      </div>
+      <div class="mwt-mod-row">
+        <button type="button" class="mwt-mod-btn" data-mod-action="skill-train-fill-max">一键满级（5技能20级 + 4常规训练150级）</button>
+        <button type="button" class="mwt-mod-btn is-primary" data-mod-action="save-skill-train">保存技能与训练（自动备份）</button>
+      </div>
+    </div>
+  `;
+}
 
 function modEscapeHtml(text) {
   return String(text ?? '')
@@ -604,13 +643,19 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
           const dispVal = type === 'level' ? Math.max(1, Math.min(PLAYER_MAX_LEVEL, (Number(rawVal) || 0) + 1)) : rawVal ?? '';
           const inputType = type === 'text' ? 'text' : 'number';
           const step = type === 'level' || type === 'merit' ? '1' : 'any';
-          const extraAttrs = type === 'level' ? ` min="1" max="${PLAYER_MAX_LEVEL}"` : '';
+          const trainMatch = /^playerData\.(allAdd|attackAdd|subAdd|lifeAdd|defenceAdd)\.level$/.exec(path);
+          const trainMeta = trainMatch ? PLAYER_TRAINS.find(meta => meta.key === trainMatch[1]) : null;
+          const extraAttrs = type === 'level'
+            ? ` min="1" max="${PLAYER_MAX_LEVEL}"`
+            : trainMeta
+              ? ` min="0" max="${trainMeta.max}"`
+              : '';
           return `<label class="mwt-mod-field"><span>${modEscapeHtml(label)}</span><input class="mwt-mod-input" type="${inputType}" step="${step}"${extraAttrs} data-basic-path="${path}" data-basic-type="${type}" value="${modEscapeHtml(dispVal)}"></label>`;
         })
         .join('');
       return `<div class="mwt-mod-card"><h3>${modEscapeHtml(group.title)}</h3>${fieldsHtml}</div>`;
     });
-    panels.basic.innerHTML = `<div class="mwt-mod-grid">${cards.join('')}</div>`;
+    panels.basic.innerHTML = `<div class="mwt-mod-grid">${cards.join('')}</div>${renderSkillTrainCard(d)}`;
   }
 
   function renderFeaturesTab() {
@@ -1188,10 +1233,31 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
           d.level = lv - 1;
           dirty = true;
         } else if (type === 'number') {
-          const n = Number(t.value);
-          if (!Number.isFinite(n)) throw new Error('请输入有效数字');
-          modSetPath(d, path, n);
-          dirty = true;
+          const trainMatch = /^playerData\.(allAdd|attackAdd|subAdd|lifeAdd|defenceAdd)\.level$/.exec(path);
+          if (trainMatch) {
+            const meta = PLAYER_TRAINS.find(item => item.key === trainMatch[1]);
+            const raw = String(t.value).trim();
+            if (raw === '') throw new Error(`请填写「${meta.name}」等级`);
+            const parsed = Number(raw);
+            if (!Number.isFinite(parsed)) throw new Error('请输入有效数字');
+            const lv = Math.max(0, Math.min(meta.max, Math.trunc(parsed)));
+            if (lv !== parsed) {
+              t.value = String(lv);
+              showToast(`${meta.name}等级已限制在 0～${meta.max} 级范围内。`, 'warn');
+            }
+            if (!d.playerData || typeof d.playerData !== 'object') d.playerData = {};
+            if (!d.playerData[trainMatch[1]] || typeof d.playerData[trainMatch[1]] !== 'object') {
+              d.playerData[trainMatch[1]] = {};
+            }
+            d.playerData[trainMatch[1]].level = lv;
+            d.playerData[trainMatch[1]]._value = 74 * lv;
+            dirty = true;
+          } else {
+            const n = Number(t.value);
+            if (!Number.isFinite(n)) throw new Error('请输入有效数字');
+            modSetPath(d, path, n);
+            dirty = true;
+          }
         } else {
           modSetPath(d, path, String(t.value));
           dirty = true;
@@ -1374,6 +1440,20 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         t.value = String(CHIP_MAX_LEVEL);
         syncChipForgeUiState();
       }
+    } else if (t.matches('[data-skill-level]')) {
+      const v = Number(t.value);
+      const meta = PLAYER_SKILLS.find(item => item.index === Number(t.dataset.skillIndex));
+      if (meta && Number.isFinite(v) && v > meta.max) {
+        t.value = String(meta.max);
+        showToast(`${meta.name}等级上限为 ${meta.max} 级，已自动封顶。`, 'warn');
+      }
+    } else if (t.matches('[data-train-level]')) {
+      const v = Number(t.value);
+      const meta = PLAYER_TRAINS.find(item => item.key === t.dataset.trainKey);
+      if (meta && Number.isFinite(v) && v > meta.max) {
+        t.value = String(meta.max);
+        showToast(`${meta.name}等级上限为 ${meta.max} 级，已自动封顶。`, 'warn');
+      }
     } else if (t.matches('[data-chip-affix-val]')) {
       const row = t.closest('[data-chip-affix-row]');
       const name = row?.querySelector('[data-chip-affix-name]')?.value;
@@ -1510,6 +1590,40 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         const vipNames = ['无 VIP', '青铜', '白银', '黄金', '钻石'];
         const vipSuffix = res.vipFollow ? `，VIP 已随关卡同步为「${vipNames[res.vipRank] || '无 VIP'}」` : '';
         await persistCurrentRoot('story', `剧情进度已设为「${res.label}」${vipSuffix}`);
+      } else if (action === 'skill-train-fill-max') {
+        for (const meta of PLAYER_SKILLS) {
+          const input = panels.basic.querySelector(`[data-skill-index="${meta.index}"]`);
+          if (input) input.value = String(meta.max);
+        }
+        for (const meta of PLAYER_TRAINS) {
+          const input = panels.basic.querySelector(`[data-train-key="${meta.key}"]`);
+          if (!input) continue;
+          if (meta.key === 'allAdd') {
+            const cur = String(input.value ?? '').trim();
+            if (cur === '' || !Number.isFinite(Number(cur))) input.value = '150';
+          } else {
+            input.value = String(meta.max);
+          }
+        }
+        showToast('已填入 5 项技能 20 级 + 4 项常规训练 150 级（全能训练保持原值，为空时填 150），请点击「保存技能与训练（自动备份）」生效。', 'ok');
+      } else if (action === 'save-skill-train') {
+        if (featuresDirty) syncFeaturesFormToData(d);
+        const skills = {};
+        for (const meta of PLAYER_SKILLS) {
+          const input = panels.basic.querySelector(`[data-skill-index="${meta.index}"]`);
+          const raw = String(input?.value ?? '').trim();
+          if (raw === '') throw new Error(`请填写「${meta.name}」等级（0～${meta.max}）`);
+          skills[meta.key] = Number(raw);
+        }
+        const trains = {};
+        for (const meta of PLAYER_TRAINS) {
+          const input = panels.basic.querySelector(`[data-train-key="${meta.key}"]`);
+          const raw = String(input?.value ?? '').trim();
+          if (raw === '') throw new Error(`请填写「${meta.name}」等级（0～${meta.max}）`);
+          trains[meta.key] = Number(raw);
+        }
+        applyPlayerSkillsAndTrains(d, { skills, trains });
+        await persistCurrentRoot('skill-train', '已保存技能等级与人物训练（训练加成 _value = 74 × 等级已同步）');
       } else if (action === 'card-delta') {
         if (featuresDirty) syncFeaturesFormToData(d);
         const cardName = btn.dataset.card;

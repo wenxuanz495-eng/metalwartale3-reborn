@@ -247,6 +247,12 @@ package gameAll.vip
       
       public function getGiftCooldownRemaining() : Number
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            this.giftReadyAt = 0;
+            this.giftGetB = false;
+            return 0;
+         }
          var remain:Number = this.giftReadyAt - new Date().time;
          if(remain <= 0)
          {
@@ -265,6 +271,12 @@ package gameAll.vip
       
       public function startGiftCooldown() : *
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            this.giftReadyAt = 0;
+            this.giftGetB = false;
+            return;
+         }
          this.giftReadyAt = new Date().time + 3 * 60 * 60 * 1000;
          this.giftGetB = true;
       }

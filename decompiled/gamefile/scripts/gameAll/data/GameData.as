@@ -206,6 +206,14 @@ package gameAll.data
       
       public var modVipFollowStory:Boolean = true;
       
+      public var modSkillTrainFree:Boolean = false;
+      
+      public var modFreeBuy:Boolean = false;
+      
+      public var modNoSkillCooldown:Boolean = false;
+      
+      public var modInfiniteGift:Boolean = false;
+      
       public var autoCollectLifePer:Boolean = true;
 
       public var disableAutoCollectLifePer:Boolean = true;
@@ -320,6 +328,10 @@ package gameAll.data
       
       public function delNowGoodsDefine(d0:GoodsDefine) : *
       {
+         if(this.modFreeBuy)
+         {
+            return;
+         }
          this.addCoin(-d0.price);
          this.materialsItems.useItemsNum("superalloy_X",d0.Xprice);
          this.materialsItems.useItemsNum("superalloy_Y",d0.Yprice);
@@ -409,6 +421,10 @@ package gameAll.data
          }
          this.modAllLevelsPassed = obj.hasOwnProperty("modAllLevelsPassed") ? Boolean(obj.modAllLevelsPassed) : false;
          this.modVipFollowStory = obj.hasOwnProperty("modVipFollowStory") ? Boolean(obj.modVipFollowStory) : true;
+         this.modSkillTrainFree = obj.hasOwnProperty("modSkillTrainFree") ? Boolean(obj.modSkillTrainFree) : false;
+         this.modFreeBuy = obj.hasOwnProperty("modFreeBuy") ? Boolean(obj.modFreeBuy) : false;
+         this.modNoSkillCooldown = obj.hasOwnProperty("modNoSkillCooldown") ? Boolean(obj.modNoSkillCooldown) : false;
+         this.modInfiniteGift = obj.hasOwnProperty("modInfiniteGift") ? Boolean(obj.modInfiniteGift) : false;
          this.vipAideAutoB = obj.hasOwnProperty("vipAideAutoB") ? Boolean(obj.vipAideAutoB) : false;
          this.isZuobi = false;
          this.zuobiStr = "";
@@ -546,7 +562,6 @@ package gameAll.data
       private function completeModCraftResearch() : void
       {
          var n:* = undefined;
-         var skill0:* = undefined;
          for(n = 0; n < this.armsItems.equMaxNum; n++)
          {
             this.armsItems.unlockSite(int(n));
@@ -554,15 +569,6 @@ package gameAll.data
          for(n = 0; n < this.subItems.equMaxNum; n++)
          {
             this.subItems.unlockSite(int(n));
-         }
-         for each(skill0 in Game.defineGroup.skill.arr)
-         {
-            // The anti-gravity device is a normal player upgrade. The crafting
-            // modifier must not change its saved level.
-            if(skill0.name != "jump")
-            {
-               this.playerData.setSkillLevel(skill0.name,skill0.maxLevel);
-            }
          }
       }
 

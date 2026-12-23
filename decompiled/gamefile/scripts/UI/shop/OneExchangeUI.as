@@ -314,7 +314,7 @@ package UI.shop
             mc["buy_btn2"]["txt"].text = "已经兑换";
             return;
          }
-         if(gd[gtype] >= dt.ed.EPayCount)
+         if((Game.gameData != null && Game.gameData.modFreeBuy) || gd[gtype] >= dt.ed.EPayCount)
          {
             mc["buy_btn"].visible = true;
             mc["buy_btn2"].visible = false;
@@ -426,21 +426,24 @@ package UI.shop
                }
             }
          }
-         switch(ed.EPayType)
+         if(!(Game.gameData != null && Game.gameData.modFreeBuy))
          {
-            case "金币":
-               value = 0;
-               value = Math.ceil(Game.gameData.vipData.discount * ed.EPayCount);
-               Game.gameData.addCoin(-value);
-               break;
-            case "超合金X":
-               this.GD.materialsItems.useItemsNum("superalloy_X",ed.EPayCount);
-               break;
-            case "超合金Y":
-               this.GD.materialsItems.useItemsNum("superalloy_Y",ed.EPayCount);
-               break;
-            case "荣誉勋章":
-               this.GD.propsItems.useItemsNum("justice_badge",ed.EPayCount);
+            switch(ed.EPayType)
+            {
+               case "金币":
+                  value = 0;
+                  value = Math.ceil(Game.gameData.vipData.discount * ed.EPayCount);
+                  Game.gameData.addCoin(-value);
+                  break;
+               case "超合金X":
+                  this.GD.materialsItems.useItemsNum("superalloy_X",ed.EPayCount);
+                  break;
+               case "超合金Y":
+                  this.GD.materialsItems.useItemsNum("superalloy_Y",ed.EPayCount);
+                  break;
+               case "荣誉勋章":
+                  this.GD.propsItems.useItemsNum("justice_badge",ed.EPayCount);
+            }
          }
          var giftName:String = ed.DropGroup[maxI];
          var gd:GoodsDefine = this.GDG.GetGoodsByName(giftName);
@@ -464,7 +467,10 @@ package UI.shop
                   {
                      Game.uiGroup.checkTip.showCheck2("该物品需要集齐地虎,风鹰,黑犀,雪獒,炎龙5辆战车才能兑换!",1);
                      this._tempDT.flag = 0;
-                     this.refundPay(ed);
+                     if(!(Game.gameData != null && Game.gameData.modFreeBuy))
+                     {
+                        this.refundPay(ed);
+                     }
                      return;
                   }
                }

@@ -55,7 +55,14 @@ package body.skill
              }
              else if(this.define.skillType == "number")
              {
-                --this.nowNum;
+                if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+                {
+                   this.nowNum = this.levelDefine.maxNum;
+                }
+                else
+                {
+                   --this.nowNum;
+                }
                 if(this.timeTimeFun is Function)
                 {
                    this.timeUseB = true;
@@ -71,7 +78,11 @@ package body.skill
           if(this.define.skillType == "time")
           {
              this.timeUseB = false;
-             if(this.levelDefine.coolingTime > 0)
+             if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+             {
+                this.cool_t = -1;
+             }
+             else if(this.levelDefine.coolingTime > 0)
              {
                 this.cool_t = 0;
              }
@@ -84,10 +95,18 @@ package body.skill
           {
              this.timeUseB = false;
           }
+          if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+          {
+             this.cool_t = -1;
+          }
        }
       
       public function getUseB() : Boolean
       {
+         if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+         {
+            return this.enabled;
+         }
          if(!this.enabled)
          {
             return false;
@@ -132,6 +151,12 @@ package body.skill
       
       private function numberTimer() : *
       {
+         if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+         {
+            this.nowNum = this.levelDefine.maxNum;
+            this.cool_t = -1;
+            return;
+         }
          if(this.nowNum < this.levelDefine.maxNum)
          {
             if(this.cool_t < 0)
@@ -156,6 +181,7 @@ package body.skill
       
       private function timeTimer() : *
       {
+         var noCoolB:Boolean = Game.gameData != null && Game.gameData.modNoSkillCooldown;
          if(this.timeUseB)
          {
             if(this.time_t <= 0)
@@ -175,7 +201,11 @@ package body.skill
           else
           {
              this.jump_t = 10000;
-             if(this.time_t >= this.levelDefine.maxTime)
+             if(noCoolB)
+             {
+                this.time_t = this.levelDefine.maxTime;
+             }
+             else if(this.time_t >= this.levelDefine.maxTime)
              {
                 this.time_t = this.levelDefine.maxTime;
              }
@@ -187,7 +217,11 @@ package body.skill
              {
                 this.time_t = this.levelDefine.maxTime;
              }
-            if(this.cool_t >= 0 && this.levelDefine.coolingTime > 0)
+            if(noCoolB)
+            {
+               this.cool_t = -1;
+            }
+            else if(this.cool_t >= 0 && this.levelDefine.coolingTime > 0)
             {
                this.cool_t += 1 / 30;
                if(this.cool_t >= this.levelDefine.coolingTime)
@@ -199,6 +233,10 @@ package body.skill
             {
                this.cool_t = -1;
             }
+         }
+         if(noCoolB)
+         {
+            this.cool_t = -1;
          }
       }
       

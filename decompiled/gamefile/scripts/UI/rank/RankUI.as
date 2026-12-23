@@ -126,7 +126,7 @@ package UI.rank
          }
          else
          {
-            this.gettingReward_btn.actived = !Game.gameData.rankAdd.rankGiftB;
+            this.gettingReward_btn.actived = !Game.gameData.rankAdd.rankGiftB || Game.gameData != null && Game.gameData.modInfiniteGift;
          }
       }
       

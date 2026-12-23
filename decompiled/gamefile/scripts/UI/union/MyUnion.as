@@ -117,8 +117,11 @@ package UI.union
                break;
             case "btn_getWelfare":
                Game.gameData.giftData.AddUnionContriGift();
-               this.mc_box.btn_getWelfare.alpha = 0.3;
-               this.mc_box.btn_getWelfare.mouseEnabled = false;
+               if(!(Game.gameData != null && Game.gameData.modInfiniteGift))
+               {
+                  this.mc_box.btn_getWelfare.alpha = 0.3;
+                  this.mc_box.btn_getWelfare.mouseEnabled = false;
+               }
                Game.uiGroup.checkTip.showCheck2("领取成功!",2);
                Game.uiGroup.addGift_byArr(this._unionDayGift,true,Game.gameData.level,false);
                Game.uiGroup.changeUI.materialsUI.fleshAll();
