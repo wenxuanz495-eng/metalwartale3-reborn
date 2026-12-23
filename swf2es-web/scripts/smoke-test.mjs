@@ -377,8 +377,12 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
     await page.screenshot({ path: modifierModalShot, fullPage: true });
   }
 
-  // 4. 在「开关与剧情」开无敌 + 钻石 VIP 并保存
+  // 4. 在「开关与剧情」先确认新/旧存档默认勾选「跟随关卡」，再开无敌 + 固定钻石 VIP 并保存
   await page.click('#mwt-modifier-modal [data-mod-tab="features"]');
+  const defaultFollowChecked = await page.evaluate(() => {
+    const r = document.querySelector('#mwt-mod-tab-features input[name="mwtModVip"][value="-1"]');
+    return Boolean(r && r.checked);
+  });
   await page.check('#mwt-mod-tab-features input[data-flag-key="modGod"]');
   await page.check('#mwt-mod-tab-features input[name="mwtModVip"][value="4"]');
   await page.click('#mwt-mod-tab-features [data-mod-action="save-features"]');
@@ -412,7 +416,7 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
     };
   });
   details.currencySync = verified.currencySync;
-  details.featuresOk = verified.featuresOk;
+  details.featuresOk = defaultFollowChecked && verified.featuresOk;
   details.gearAndCardOk = verified.gearAndCardOk;
   details.hasPreModifierBackup = verified.hasPreModifierBackup;
 

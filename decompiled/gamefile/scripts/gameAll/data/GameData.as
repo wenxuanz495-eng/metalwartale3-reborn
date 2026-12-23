@@ -204,7 +204,7 @@ package gameAll.data
       
       public var modAllLevelsPassed:Boolean = false;
       
-      public var modVipFollowStory:Boolean = false;
+      public var modVipFollowStory:Boolean = true;
       
       public var autoCollectLifePer:Boolean = true;
 
@@ -408,7 +408,7 @@ package gameAll.data
             this.autoNextLevel = false;
          }
          this.modAllLevelsPassed = obj.hasOwnProperty("modAllLevelsPassed") ? Boolean(obj.modAllLevelsPassed) : false;
-         this.modVipFollowStory = obj.hasOwnProperty("modVipFollowStory") ? Boolean(obj.modVipFollowStory) : false;
+         this.modVipFollowStory = obj.hasOwnProperty("modVipFollowStory") ? Boolean(obj.modVipFollowStory) : true;
          this.vipAideAutoB = obj.hasOwnProperty("vipAideAutoB") ? Boolean(obj.vipAideAutoB) : false;
          this.isZuobi = false;
          this.zuobiStr = "";

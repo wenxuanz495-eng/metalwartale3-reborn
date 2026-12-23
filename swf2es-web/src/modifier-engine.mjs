@@ -351,6 +351,10 @@ export function getVipRank(data) {
   return 0;
 }
 
+export function isVipFollowStory(data) {
+  return data?.modVipFollowStory !== false;
+}
+
 export function computeStoryVipRank(data) {
   if (!data || typeof data !== 'object') return 0;
   if (data.modAllLevelsPassed) return 4;
@@ -480,7 +484,7 @@ export function applyStoryProgressToLevel(data, clearedIndex, options = {}) {
     throw new Error('未知关卡进度');
   }
   const hasExplicitFollow = Boolean(options && typeof options === 'object' && Object.prototype.hasOwnProperty.call(options, 'followVip'));
-  const followVip = hasExplicitFollow ? Boolean(options.followVip) : Boolean(data.modVipFollowStory);
+  const followVip = hasExplicitFollow ? Boolean(options.followVip) : isVipFollowStory(data);
 
   if (!data.newLevelData || typeof data.newLevelData !== 'object') {
     data.newLevelData = {

@@ -19,6 +19,7 @@ import {
   commitEditableSave,
   applyRankToSlotData,
   getVipRank,
+  isVipFollowStory,
   computeStoryVipRank,
   applySpecialFeatureFlags,
   applyVipRank,
@@ -620,7 +621,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       return `<label class="mwt-mod-check"><input type="checkbox" data-flag-key="${key}"${checked ? ' checked' : ''}><span>${modEscapeHtml(label)}</span></label>`;
     }).join('');
 
-    const vipFollow = Boolean(d.modVipFollowStory);
+    const vipFollow = isVipFollowStory(d);
     const curVip = getVipRank(d);
     const storyVip = computeStoryVipRank(d);
     const vipLabels = ['无 VIP', '青铜', '白银', '黄金', '钻石'];
@@ -1380,7 +1381,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
           applyRawJsonFormToData();
           await persistCurrentRoot('raw-json', '已应用并保存原始 JSON 修改');
         } else {
-          syncFeaturesFormToData(d);
+          if (featuresDirty) syncFeaturesFormToData(d);
           if (carForgeDirty) {
             const cars = listEditableCars(d);
             if (cars[selectedCarIdx]) applyCarForgeFormToData(d);
@@ -1398,7 +1399,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         if (featuresDirty) syncFeaturesFormToData(d, { excludeStoryOverrides: true });
         const levelIdx = Number(panels.features.querySelector('#mwt-mod-story')?.value);
         const vipChecked = panels.features.querySelector('input[name="mwtModVip"]:checked');
-        const followVip = vipChecked ? Number(vipChecked.value) < 0 : Boolean(d.modVipFollowStory);
+        const followVip = vipChecked ? Number(vipChecked.value) < 0 : isVipFollowStory(d);
         const res = applyStoryProgressToLevel(d, levelIdx, { followVip });
         if (!followVip && vipChecked) applyVipRank(d, Number(vipChecked.value));
         const vipNames = ['无 VIP', '青铜', '白银', '黄金', '钻石'];
