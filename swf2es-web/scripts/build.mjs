@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { patchSwf2esSource, stripWasmDebugSections } from './patch-swf2es.mjs';
+import { patchSwf2esRuntimeFixes, patchSwf2esSource, stripWasmDebugSections } from './patch-swf2es.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -333,15 +333,20 @@ function build(opts) {
   const singleEngine = {};
   let patchStats = null;
 
-  // 引擎文件：多文件版保留原版 swf2es.js；单文件版使用补丁版并裁剪 WASM 调试段。
+  // 引擎文件：多文件版应用通用运行时修复（F）；单文件版应用 F + 离线补丁 A~E 并裁剪 WASM 调试段。
   for (const [rel, src] of engineFiles) {
     const raw = fs.readFileSync(src);
 
     if (buildMultiMode) {
+      let bytes = raw;
+      if (rel === 'es/swf2es.js') {
+        const patched = patchSwf2esRuntimeFixes(raw.toString('utf8'));
+        bytes = Buffer.from(patched.code, 'utf8');
+      }
       const dest = path.join(multiOutDir, rel);
       ensureDir(path.dirname(dest));
-      fs.writeFileSync(dest, raw);
-      multiEngine[rel] = { size: raw.length, sha256: sha256(raw) };
+      fs.writeFileSync(dest, bytes);
+      multiEngine[rel] = { size: bytes.length, sha256: sha256(bytes) };
     }
 
     if (buildSingleMode) {

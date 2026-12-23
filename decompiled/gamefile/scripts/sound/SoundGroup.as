@@ -287,6 +287,32 @@ package sound
          }
       }
 
+      public function stopAllFlashMusic() : *
+      {
+         var n:* = undefined;
+         var s0:OneMusic = null;
+         for(n in this.arr2)
+         {
+            s0 = this.arr2[n];
+            s0.stopFlashOnly();
+         }
+      }
+
+      private function syncFlashMusicGain() : *
+      {
+         var n:* = undefined;
+         var s0:OneMusic = null;
+         var gain:Number = this.getMusicGain();
+         for(n in this.arr2)
+         {
+            s0 = this.arr2[n];
+            if(s0.SC != null)
+            {
+               s0.SC.soundTransform = new SoundTransform(gain);
+            }
+         }
+      }
+
       public function setSoundVolume(value:Number) : *
       {
          var n:* = undefined;
@@ -458,6 +484,7 @@ package sound
             this.customPlaylistBGMEnabled = false;
          }
          this.restartCurrentExternalBGM();
+         this.syncFlashMusicGain();
       }
 
       public function setCustomPlaylistBGMEnabled(value:Boolean) : *
@@ -475,6 +502,7 @@ package sound
          {
             this.externalBGMRequest("/api/bgm/stop");
          }
+         this.syncFlashMusicGain();
       }
 
       private function playlistBGMEnabled() : Boolean
@@ -709,7 +737,15 @@ package sound
 
       public function getMusicGain() : Number
       {
-         return this.bgmEnabled && !this.playlistBGMEnabled() ? this.musicVolume * this.bgmBoost : 0;
+         if(this.bgmEnabled && !this.playlistBGMEnabled())
+         {
+            return this.musicVolume * this.bgmBoost;
+         }
+         if(!this.externalBGMReady && this.playlistBGMEnabled())
+         {
+            return this.musicVolume * this.bgmBoost;
+         }
+         return 0;
       }
 
       public function playExternalMusic(owner:OneMusic) : Boolean
@@ -761,7 +797,11 @@ package sound
          }
          this.externalBGMOwner = null;
          this.externalBGMLabel = "";
-         if(this.externalBGMReady && !this.playlistBGMEnabled())
+         if(!this.externalBGMReady)
+         {
+            return false;
+         }
+         if(!this.playlistBGMEnabled())
          {
             this.scheduleExternalBGMStop();
          }

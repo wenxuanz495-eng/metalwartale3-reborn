@@ -60,9 +60,16 @@ package sound
       
       public function stop() : *
       {
-         if(this.getPlayB())
+         if(this.SC is SoundChannel)
          {
-            this.SC.stop();
+            try
+            {
+               this.SC.stop();
+            }
+            catch(error:Error)
+            {
+            }
+            this.SC = null;
             trace("停止");
          }
       }

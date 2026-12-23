@@ -22,15 +22,15 @@ package sound
          {
             return;
          }
+         Game.SG.stopAllFlashMusic();
+         super.stop();
          this.SC = this.s.play(0,_loopNum,new SoundTransform(_v0 * Game.SG.getMusicGain()));
       }
 
       override public function stop() : *
       {
-         if(!Game.SG.stopExternalMusic(this.label))
-         {
-            super.stop();
-         }
+         Game.SG.stopExternalMusic(this.label);
+         super.stop();
       }
 
       public function stopFlashOnly() : *

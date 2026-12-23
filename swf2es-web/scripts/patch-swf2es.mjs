@@ -74,8 +74,43 @@ export function stripWasmDebugSections(input) {
 }
 
 /**
- * 对 swf2es.js 源码执行 A~E 锚点补丁。
- * 关键锚点 A/B/C/D 任一未命中都会抛错，防止静默产出坏包。
+ * 对 swf2es.js 源码应用通用引擎修复（多文件版与单文件版共用）。
+ * F: 修复 SWF 中 DefineShape 先于 DefineBits 定义（前向引用贴图）导致渲染纯红块的问题。
+ * @param {string} src
+ * @returns {{ code: string, stats: object }}
+ */
+export function patchSwf2esRuntimeFixes(src) {
+  if (typeof src !== 'string' || src.length === 0) {
+    throw new Error('patchSwf2esRuntimeFixes: 源码必须是非空字符串');
+  }
+
+  // F: 在 readLibrary 完成 timelineOf 后，补齐所有 TagShape.bitmaps 中因前向引用留空的位图。
+  const anchorF =
+    /((\w+)\.store\.seal\(\);let\s+(\w+)=new\s+\w+\.\w+\(\w+\);for\(let\s+(\w+)\s+of\s+(\w+)\.values\(\)\)"font"===\4\.type&&\3\.add\(\4\.font\);)(return\{characters:\5,)/;
+
+  if (!anchorF.test(src)) {
+    throw new Error('swf2es.js 运行时修复锚点未命中：F(readLibrary 前向位图补齐)；请检查 swf2es 版本是否变化');
+  }
+
+  const code = src.replace(
+    anchorF,
+    (_, prefix, _intoVar, _fontsVar, itemVar, charsVar, returnPrefix) =>
+      `${prefix}for(let ${itemVar} of ${charsVar}.values())if("shape"===${itemVar}.type&&${itemVar}.bitmaps)for(let [__id,__bmp] of ${itemVar}.bitmaps)if(!__bmp){let __c=${charsVar}.get(__id);__c?.type==="bitmap"&&${itemVar}.bitmaps.set(__id,__c);}${returnPrefix}`,
+  );
+
+  return {
+    code,
+    stats: {
+      anchorF: true,
+      bytesBefore: Buffer.byteLength(src, 'utf8'),
+      bytesAfter: Buffer.byteLength(code, 'utf8'),
+    },
+  };
+}
+
+/**
+ * 对 swf2es.js 源码执行通用引擎修复（F）与单文件离线 A~E 锚点补丁。
+ * 关键锚点 A/B/C/D/F 任一未命中都会抛错，防止静默产出坏包。
  * @param {string} src
  * @returns {{ code: string, stats: object }}
  */
@@ -83,6 +118,9 @@ export function patchSwf2esSource(src) {
   if (typeof src !== 'string' || src.length === 0) {
     throw new Error('patchSwf2esSource: 源码必须是非空字符串');
   }
+
+  const runtimePatched = patchSwf2esRuntimeFixes(src);
+  const baseSrc = runtimePatched.code;
 
   // A: 替换 import.meta.url 自动路径推导，固定单文件虚拟源。
   const anchorA = /let\s+(\w+)\s*=\s*new URL\(import\.meta\.url\);[\s\S]{0,800}?(\w+)\.p\s*=\s*`\$\{\1\.href\}\/dist\/`;[\s\S]{0,800}?\2\.u\s*=\s*(?:\([^)]*\)|\w+)\s*=>\s*`\$\{\w+\}\/dist\/\$\{\w+\([^)]*\)\}`\s*\}/;
@@ -100,15 +138,15 @@ export function patchSwf2esSource(src) {
   const anchorE = /(\w+)\.exports\s*=\s*(\w+)\.p\s*\+\s*"capture-worklet\.js"/;
 
   const missing = [];
-  if (!anchorA.test(src)) missing.push('A(import.meta.url 自动路径推导)');
-  if (!anchorB.test(src)) missing.push('B(chunk 动态 import)');
-  if (!anchorC.test(src)) missing.push('C(chunks/ 前缀)');
-  if (!anchorD.test(src)) missing.push('D(workerUrl 钩子)');
+  if (!anchorA.test(baseSrc)) missing.push('A(import.meta.url 自动路径推导)');
+  if (!anchorB.test(baseSrc)) missing.push('B(chunk 动态 import)');
+  if (!anchorC.test(baseSrc)) missing.push('C(chunks/ 前缀)');
+  if (!anchorD.test(baseSrc)) missing.push('D(workerUrl 钩子)');
   if (missing.length) {
     throw new Error(`swf2es.js 关键锚点未命中：${missing.join('、')}；请检查 swf2es 版本是否变化`);
   }
 
-  let code = src;
+  let code = baseSrc;
   let importMetaUrlReplaced = 0;
 
   code = code.replace(anchorA, (_, _urlVar, requireVar) => `${requireVar}.p="${MWT_ORIGIN}"`);
@@ -142,6 +180,7 @@ export function patchSwf2esSource(src) {
     anchorC: true,
     anchorD: true,
     anchorE: hasE,
+    anchorF: runtimePatched.stats.anchorF,
     importMetaUrlReplaced,
     bytesBefore: Buffer.byteLength(src, 'utf8'),
     bytesAfter: Buffer.byteLength(code, 'utf8'),
