@@ -7,6 +7,7 @@ import {
   CUSTOM_WEAPONS,
   SPECIAL_FEATURE_FLAGS,
   CHIP_AFFIXES,
+  PLAYER_MAX_LEVEL,
   CHIP_MAX_LEVEL,
   CAR_AFFIXES,
   CAR_QUALITIES,
@@ -48,7 +49,7 @@ const QUICK_GROUPS = [
     title: '角色基础',
     fields: [
       ['玩家名称', 'playerName', 'text'],
-      ['人物等级（显示值）', 'level', 'level'],
+      ['人物等级（1～150 封顶）', 'level', 'level'],
       ['当前经验', 'nowExp', 'number'],
     ],
   },
@@ -592,10 +593,11 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
             return `<label class="mwt-mod-field"><span>${modEscapeHtml(label)}</span><select class="mwt-mod-select" data-basic-path="${path}" data-basic-type="rank">${opts}</select></label>`;
           }
           const rawVal = modGetPath(d, path);
-          const dispVal = type === 'level' ? (Number(rawVal) || 0) + 1 : rawVal ?? '';
+          const dispVal = type === 'level' ? Math.max(1, Math.min(PLAYER_MAX_LEVEL, (Number(rawVal) || 0) + 1)) : rawVal ?? '';
           const inputType = type === 'text' ? 'text' : 'number';
           const step = type === 'level' || type === 'merit' ? '1' : 'any';
-          return `<label class="mwt-mod-field"><span>${modEscapeHtml(label)}</span><input class="mwt-mod-input" type="${inputType}" step="${step}" data-basic-path="${path}" data-basic-type="${type}" value="${modEscapeHtml(dispVal)}"></label>`;
+          const extraAttrs = type === 'level' ? ` min="1" max="${PLAYER_MAX_LEVEL}"` : '';
+          return `<label class="mwt-mod-field"><span>${modEscapeHtml(label)}</span><input class="mwt-mod-input" type="${inputType}" step="${step}"${extraAttrs} data-basic-path="${path}" data-basic-type="${type}" value="${modEscapeHtml(dispVal)}"></label>`;
         })
         .join('');
       return `<div class="mwt-mod-card"><h3>${modEscapeHtml(group.title)}</h3>${fieldsHtml}</div>`;
@@ -1101,7 +1103,10 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
           renderBasicTab();
         } else if (type === 'level') {
           const lv = Number(t.value);
-          if (!Number.isInteger(lv) || lv < 1) throw new Error('人物等级必须是大于等于 1 的整数');
+          if (!Number.isInteger(lv) || lv < 1 || lv > PLAYER_MAX_LEVEL) {
+            t.value = String(Math.max(1, Math.min(PLAYER_MAX_LEVEL, (Number(d.level) || 0) + 1)));
+            throw new Error(`人物等级必须在 1～${PLAYER_MAX_LEVEL} 级之间（已封顶防坏档）`);
+          }
           d.level = lv - 1;
           dirty = true;
         } else if (type === 'number') {

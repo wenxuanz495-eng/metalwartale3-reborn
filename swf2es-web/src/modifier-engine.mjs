@@ -267,9 +267,27 @@ export async function loadEditableSave(saveManager) {
   };
 }
 
+export function validatePlayerLevelLimits(root) {
+  if (!root || typeof root !== 'object' || !Array.isArray(root.localSlots)) return;
+  for (let i = 0; i < 8; i++) {
+    const slot = root.localSlots[i];
+    if (!slot || typeof slot !== 'object' || !slot.data || typeof slot.data !== 'object') continue;
+    if (Object.prototype.hasOwnProperty.call(slot.data, 'level') && slot.data.level != null) {
+      const stored = Number(slot.data.level);
+      if (!Number.isInteger(stored) || stored < 0 || stored > PLAYER_MAX_LEVEL - 1) {
+        const displayNo = String(rawIndexToDisplaySlot(i)).padStart(2, '0');
+        throw new Error(
+          `槽位 ${displayNo} 的人物等级超出合法上限：显示等级必须是 1～${PLAYER_MAX_LEVEL} 级（底层值 0～${PLAYER_MAX_LEVEL - 1}），已拒绝写入以防坏档`,
+        );
+      }
+    }
+  }
+}
+
 export async function commitEditableSave(saveManager, root, { expectedSha256 = null, label = 'modifier' } = {}) {
   const normalized = normalizeAMFArrayMaps(root);
   normalizeCurrencyMirrors(normalized);
+  validatePlayerLevelLimits(normalized);
   validateCarLevelLimits(normalized);
   validateEditorValue(normalized);
   const encoded = await encodeSavePayload(normalized);
@@ -718,6 +736,7 @@ export function chipValueRange(name, level) {
   return [chipStoredEndpoint(lowRange[0], mode), chipStoredEndpoint(highRange[1], mode, true)];
 }
 
+export const PLAYER_MAX_LEVEL = 150;
 export const CHIP_MAX_LEVEL = 156;
 
 export function applyChipForge(chip, { level, affixes }) {
