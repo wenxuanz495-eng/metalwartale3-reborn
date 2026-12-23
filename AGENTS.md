@@ -1,141 +1,52 @@
-# AGENTS.md — 协作与代理工作规则
+# AGENTS.md — `feat/swf2es-web` 分支协作与代理工作规则
 
-> 本文件是 AI Agent 与协作者的项目宪法：动手前先读这里。文档全量索引见 [docs/README.md](docs/README.md)。
-> 约定：使用中文交流与注释；不确定就先问，不要猜。
+> 本文件是 `feat/swf2es-web` 分支（`swf2es` 下一代高帧率 Web 路线）的协作宪法：动手前先读这里。
+> 分支开发大纲、任务打卡清单与更新标签（Tag）账本见 [`更新总结/swf2es高帧率专项/开发大纲与任务清单.md`](更新总结/swf2es高帧率专项/开发大纲与任务清单.md)。
+> 原版 FlashPlayer + Go 服务端桌面线完整保留在主分支 `main`，本分支已移除旧 Flash/Go 封装外壳。
+> 约定：使用中文交流与注释；执行前先确认方案与许可，不确定就先问，不要猜。
 
-## 1. 项目介绍
+## 1. 本分支定位与路线
 
-《超合金战记》（Metal Wartale）民间重制版：把原本依赖 4399 页面、登录、支付与远程存档的 Flash 网游，改造成可长期保存、可维护、可扩展的单机/合作版。
+- **长期技术路线**：Flash 离线版 → **`swf2es` 高帧率 Web 方案（兼顾电脑端与未来手机端）** → 远期 Godot。
+- **已放弃 / 雪藏路线**：Adobe AIR 原生编译链（`port/dev-chain-v2`）已雪藏；Ruffle 路线已正式放弃。
+- **双层构建结构**：
+  1. **游戏 SWF 逻辑层（仍保留 FFDec 最小补丁链）**：改游戏逻辑/数值在 `decompiled/` 与 `config/build/` 进行，经 `scripts\build_swf.bat` + `tools\packaging\ffdec\` 生成 `build\game.swf`；分包素材源在 `swf/`。
+  2. **Web 引擎与封装层（`swf2es-web/`）**：使用 Windows 原生绿色工具区 `D:\superalloy\web-tools\`（Node v24 / Python 3.12 / pnpm 10.21 / Bun 1.5 / Zig 0.17 / `swf2es`；**不使用 WSL**），将 `build\game.swf` 与 `swf/` 封装为单文件 HTML 或多文件目录版，并承载存档管理、官方网页修改器与高刷补帧。
 
-- 游戏本体：Flash/ActionScript。可维护源码在 `decompiled/`；构建以 `swf/baselines/1.26.2.1-BAT.game.swf` 为不可变基线，仅打显式最小补丁。
-- 服务端：Go（`server/`），本地 HTTP + AMF + SQLite 存档；另有 Go 启动器（`launcher/`）。
-- 构建与启动：由根目录 `.bat` 脚本驱动。构建链以 BAT 为主体：服务端/启动器编译与 SWF 最小补丁不调用 PowerShell；runtime 资源准备自 2026-08-30 起由 `prepare_build_runtime.ps1` 执行清单校验与复制（见 [docs/build/BUILD_SOURCE_OF_TRUTH.md](docs/build/BUILD_SOURCE_OF_TRUTH.md)）。
-
-## 2. 项目结构
+## 2. 目录结构（瘦身后现行结构）
 
 ```text
 AGENTS.md          本文件：协作红线（AI 必读）
-docs/              文档索引与分区（build/runtime/gameplay/status/postmortems/guides/baselines）
-decompiled/        ActionScript 源码与嵌入 XML 配置；改游戏规则以这里为源
+README.md          本分支说明与快速入口
+swf2es-web/        swf2es Web 高帧率路线工程目录（封装脚本、页面壳、存档与修改器、补帧改造）
+decompiled/        ActionScript 源码与嵌入 XML 配置（游戏逻辑 SSOT）
 swf/               SWF 资源 SSOT（含 baselines/ 不可变基线）
-server/            Go 后端唯一源码目录
-launcher/          启动器源码（Go）
-config/            构建输入：补丁清单、BGM、资源覆盖
-assets/            UI 素材（构建输入，构建时复制进 build/）
-scripts/           构建与启动内部脚本（build_all.bat、launch_game.bat 等）
-tools/             本地工具链（Flash Player SA、Debug Player、FFDec CLI 等）
-build/             构建产物输出目录（git 忽略，本地重建）
-runtime/           已弃用为主运行路径；保留玩家说明文档与旧入口
-archive/           旧构建脚本归档（只读）
-更新总结/           所有更新的任务总结（版本 / 武器家族 / bug 维护 / 未完成重点任务）
-*.bat / *.exe      玩家入口，见红线第 2 条
+config/            构建输入：补丁清单、资源哈希清单、配置
+assets/            UI 素材
+scripts/           SWF 构建与资源校验脚本（build_swf.bat、prepare_build_runtime.*、manifest 校验等）
+tools/             FFDec CLI（tools/packaging/ffdec/）与弹速维护脚本
+runtime/           仅保留游戏内公告正文（游戏更新公告.txt、感谢公告.txt）
+build/             本地构建输出目录（git 忽略，本地重建）
+modifier.html      原版端游修改器源码（留作 M3 网页专属修改器词条与数据结构参考）
+docs/              工程文档与避坑复盘（见 docs/README.md）
+更新总结/           任务总结与本分支专属大纲（swf2es高帧率专项/开发大纲与任务清单.md）
 ```
 
 ## 3. 红线（按优先级）
 
-1. **构建唯一入口**：`构建.bat`（内部为 `scripts\build_all.bat`）。禁止运行旧 `scripts\build_swf.ps1`，禁止从任何发行目录复制 `game.swf`。见 [docs/build/BUILD_SOURCE_OF_TRUTH.md](docs/build/BUILD_SOURCE_OF_TRUTH.md)。（2026-11-15 勘误：原注"build.bat 为内容相同的孪生副本"所指文件经四树核实均已不存在，句删。）
-2. **根目录 .bat 与 exe 是玩家入口**：不移动、不重命名、不合并、不「整理」。`.bat` 文件保持 CRLF 行尾与 ASCII 内容（`.gitattributes` 强制 `*.bat text eol=crlf`）。
-3. **修改武器弹速字段前必读** [docs/guides/AI武器弹速维护提示.md](docs/guides/AI武器弹速维护提示.md)：不能只改 `bulletSpeed`，改后必须同步 [docs/baselines/](docs/baselines/) 名单，并从最终 `build\game.swf` 导出 BinaryData 核对。
-4. **改 UI / 构造函数 / 启动期初始化后卡在旧加载界面 = AS 运行时异常**：按 [docs/【重要必读】修改UI后卡在旧加载界面.md](docs/【重要必读】修改UI后卡在旧加载界面.md) 排查（flashlog.txt 与 `build\saves\client_errors.log`，搜 `boot-fail`、`Error #2008`），完整手册见 docs/postmortems/。
-5. **FFDec 重编译存在已知控制流回归**（ch1-5 卡死）：复杂控制流先读 [docs/postmortems/FFDEC_CONTROL_FLOW_REGRESSION.md](docs/postmortems/FFDEC_CONTROL_FLOW_REGRESSION.md)，高风险类完成 P-code 审批。
-6. **改动与文档同步**：修改行为必须同步更新对应 docs 文档；只改代码不更文档视为未完成。
-7. **只读与谨慎区**：`archive/` 只读（旧构建遗留）；`decompiled/` 谨慎修改，必须走 FFDec 重编译流程并验证；`swf/` 是资源 SSOT，禁止不可追踪的二进制修改。
-8. **日志与产物不入库**：`logs/`、`build/` 已在 .gitignore；各 AI 工具的会话留痕与本地缓存目录（如 `.zcode/`、`.codex/`、`.claude/`、`.agents/cache/`）一律不要提交。
-9. **存档路径 [待维护者裁定]**：[docs/gameplay/SEAL_RULES.md](docs/gameplay/SEAL_RULES.md)（`saves/game_save.bin`）与根目录《发布装包规范.txt》（根目录 `saves`）同 docs/runtime/ 下 SAVES、DEV_RUN、BAT_RUNTIME（`build/saves/`）表述不一致。裁定前以 SEAL_RULES.md 为准；禁止引入第三处存档路径，相关修复随裁定结果统一进行。
-10. **机器本地路径警告**：旧文档中的 `D:\superalloy\...`（黄金基线、发行目录等）仅原作者电脑有效，对任何其他克隆无效，不要在代码或脚本中引用。
+1. **大文件严禁入库（GitHub 100 MB 红线）**：`swf2es-web/` 产出的单文件 HTML（约 140 MB）、构建缓存、`build/`、`node_modules/` 一律由 `.gitignore` 忽略，禁止提交进 Git；正式成品走 GitHub Release 附件或本地封装目录。
+2. **工具统一使用 Windows 原生 `D:\superalloy\web-tools\`**：不跑 WSL，不污染系统全局环境；自检脚本见 `D:\superalloy\web-tools\check-tools.ps1`。
+3. **SWF 逻辑改动仍须遵守最小补丁链纪律**：改 `decompiled/` 必须同步登记 `config\build\swf-script-patches.txt`，走 `scripts\build_swf.bat` 生成 `build\game.swf`，禁止从外部发行包直接拷贝覆盖 `game.swf`。
+4. **修改武器弹速字段前必读** [`docs/guides/AI武器弹速维护提示.md`](docs/guides/AI武器弹速维护提示.md)：改后同步 `docs/baselines/` 并核对导出数据。
+5. **FFDec 重编译控制流回归红线**：复杂控制流先读 [`docs/postmortems/FFDEC_CONTROL_FLOW_REGRESSION.md`](docs/postmortems/FFDEC_CONTROL_FLOW_REGRESSION.md)，高风险类遵守 P-code 审批。
+6. **改 UI / 启动期初始化排查红线**：出现加载异常或卡界面先参考 [`docs/【重要必读】修改UI后卡在旧加载界面.md`](docs/【重要必读】修改UI后卡在旧加载界面.md)。
+7. **感谢公告禁令**：`runtime\感谢公告.txt` 中的致谢名单**只许追加、严禁删减或替换**。
+8. **里程碑打卡与更新标签（Tag）同步**：每完成大纲中的一个阶段（`M0` ~ `M8`），必须同步更新 [`更新总结/swf2es高帧率专项/开发大纲与任务清单.md`](更新总结/swf2es高帧率专项/开发大纲与任务清单.md) 打对勾，并挂载对应里程碑标签 `swf2es-m<编号>`。
+9. **日志与 AI 留痕不入库**：`logs/`、`build/`、`.zcode/`、`.codex/`、`.claude/`、`.agents/cache/` 一律不提交。
 
-## 4. 注意事项（代码导航）
+## 4. 行为准则（Code of Conduct for AI）
 
-- 运行链路（启动脚本 → Go server → FlashPlayer HTTP）：[docs/runtime/OFFLINE_ARCHITECTURE.md](docs/runtime/OFFLINE_ARCHITECTURE.md)（注意其过时部分标注）。
-- 玩家入口与自检/冒烟命令：[docs/runtime/BAT_RUNTIME.md](docs/runtime/BAT_RUNTIME.md)。
-- 构建补丁与审批流程：[docs/build/REPRODUCIBLE_BUILD.md](docs/build/REPRODUCIBLE_BUILD.md)。
-- 已知坑集中地：[docs/postmortems/](docs/postmortems/README.md)——改 UI、改启动链、动 SWF 前先扫一遍。
-- 玩法规则唯一权威：[docs/gameplay/SEAL_RULES.md](docs/gameplay/SEAL_RULES.md)。
-
-## 5. 对话要求
-
-- 不确定先问：涉及玩法数值、存档、发布包的动作先确认再动手。
-- 先说方案再改代码；方案获认可后按方案执行，执行中不临时换方案。
-- 默认排除 `archive/` 与 `runtime/` 旧脚本，不在其中寻找「现行实现」。
-- 提交信息用简短中文，一批修改一个提交。
-
-## 6. 参考文档
-
-- [docs/README.md](docs/README.md)：全量文档索引（含阅读顺序）。
-- [docs/guides/AI武器弹速维护提示.md](docs/guides/AI武器弹速维护提示.md)：改弹速必读。
-- 各发行包根目录的 `公告.txt`：版本与更新进度的权威来源。
-
-## 7. 行为准则（Code of Conduct for AI）
-
-Behavioral guidelines to reduce common LLM coding mistakes.
-
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
-
-### 1. Think Before Coding
-
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-### 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-### 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-### 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
-
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
-
-**Project-specific verification**: build via `构建.bat`, then run the static self-checks and smoke tests defined in [docs/runtime/BAT_RUNTIME.md](docs/runtime/BAT_RUNTIME.md).
-
----
-
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
-
----
-
-## 附：遗留说明（自旧版 AGENTS.md 保留）
-
-- 黄金基线 `D:\superalloy\1.26.2.1-BAT` 是早期只读参考版，仅用于完整性校验与行为对照，**不是**源码工作区，且仅存在于原作者电脑；仓库内的对应校验数据在 [docs/baselines/](docs/baselines/)。
-- 本仓库是唯一源码工作区（SSOT）。
+1. **先想清楚再动手（Think Before Coding）**：不猜、不藏假设；涉及架构、存档、删改范围先和用户确认。
+2. **简洁优先（Simplicity First）**：用最少、最清晰的代码解决问题，不做没有需求的过度抽象或花哨实验（防“AI 精神病”）。
+3. **精准手术（Surgical Changes）**：只动任务必须改的文件，不顺手重写无关代码。
+4. **目标驱动验证（Goal-Driven Execution）**：每步改动都要有可验证的验收标准（构建成功、哈希/校验通过、浏览器实测通过），未实测不宣称完成。
