@@ -242,19 +242,27 @@ function addToPayload(payload, key, bytes) {
 
 function buildSaveRuntimeBundle() {
   const srcDir = path.join(webRoot, 'src');
-  const files = ['save-codec.mjs', 'save-manager.mjs', 'save-ui.mjs'];
+  const files = [
+    'save-codec.mjs',
+    'save-manager.mjs',
+    'save-ui.mjs',
+    'tab-lock.mjs',
+    'modifier-engine.mjs',
+    'modifier-ui.mjs',
+  ];
   const parts = [];
   for (const name of files) {
     const filePath = path.join(srcDir, name);
-    if (!fs.existsSync(filePath)) throw new Error(`缺少存档模块源文件：${filePath}`);
+    if (!fs.existsSync(filePath)) throw new Error(`缺少运行时模块源文件：${filePath}`);
     const code = fs
       .readFileSync(filePath, 'utf8')
       .replace(/^import\s+\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+      .replace(/^export\s+\{[\s\S]*?\};?\s*$/gm, '')
       .replace(/^export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm, '');
     parts.push(`// ---- ${name} ----\n${code.trim()}`);
   }
   return [
-    '// 自动打包生成：M2 官方存档运行时（由 save-codec.mjs + save-manager.mjs + save-ui.mjs 合并）',
+    '// 自动打包生成：M2/M3 官方存档、防双开活体锁与修改器运行时',
     '(() => {',
     "'use strict';",
     ...parts,
@@ -263,6 +271,8 @@ function buildSaveRuntimeBundle() {
     '  sha256Hex,',
     '  bytesToBase64,',
     '  base64ToBytes,',
+    '  decodeSaveContainer,',
+    '  normalizeToV2Container,',
     '  inspectSaveBytes,',
     '  rawIndexToDisplaySlot,',
     '  displaySlotToRawIndex,',
@@ -271,6 +281,15 @@ function buildSaveRuntimeBundle() {
     '  encodeMinimalTestSaveV2,',
     '  createSaveManager,',
     '  mountSaveUI,',
+    '  createTabLock,',
+    '  createTabLockOverlay,',
+    '  mountModifierUI,',
+    '};',
+    'window.MwtModifier = {',
+    '  loadEditableSave,',
+    '  commitEditableSave,',
+    '  getSortedEditableSlots,',
+    '  mountModifierUI,',
     '};',
     '})();',
     '',

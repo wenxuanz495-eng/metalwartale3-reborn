@@ -591,7 +591,7 @@ function buildSummaryText(slots) {
   return `${slots.length} 个角色（${desc}${suffix}）`;
 }
 
-async function decodeSaveContainer(rawInput) {
+export async function decodeSaveContainer(rawInput) {
   const bytes = toUint8Array(rawInput);
   if (!bytes || bytes.byteLength === 0) {
     return { ok: false, error: '存档文件为空（0 字节）' };
@@ -886,7 +886,7 @@ function deepCloneSaveValue(val, seen = new Map()) {
   return obj;
 }
 
-function normalizeToV2Container(decoded) {
+export function normalizeToV2Container(decoded) {
   const slots = new Array(8).fill(null);
   if (!decoded || !decoded.ok) {
     return { localSaveVersion: 2, localSlots: slots };

@@ -15,6 +15,8 @@ const distDir = path.join(webRoot, 'dist');
 const multiShot = path.join(distDir, 'smoke-multi.png');
 const singleShot = path.join(distDir, 'smoke-single.png');
 const saveModalShot = path.join(distDir, 'smoke-save-modal.png');
+const modifierModalShot = path.join(distDir, 'smoke-modifier-modal.png');
+const tabLockShot = path.join(distDir, 'smoke-tab-lock.png');
 const singleHtml = path.join(distDir, 'MWT3-swf2es-single.html');
 const reportFile = path.join(distDir, 'smoke-report.json');
 
@@ -296,6 +298,158 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
   };
 }
 
+async function runModifierM3Test(context, page, { url, captureModalShot = false }) {
+  const details = {};
+
+  // 1. 先准备一份带完整背包结构的存档，并确保 sessionTouchedSave === true（模拟游玩中）
+  await page.evaluate(async () => {
+    const richSave = await window.MwtSave.encodeMinimalTestSaveV2([
+      {
+        index: 2,
+        playerName: '修改测试号',
+        level: 49,
+        extraData: {
+          GCoin: 100,
+          GCoin2: 100,
+          MCoin: 50,
+          MCoin2: 50,
+          propsItems: { arr: [], bagMaxNum: 100, lastID: 1 },
+          materialsItems: {
+            arr: [
+              { id: '1', name: 'green_chip', cnName: '绿色芯片', type: 'chip', affixLevel: 59, nowNum: 1, addArr: ['dps:1800'] },
+            ],
+            bagMaxNum: 100,
+            lastID: 2,
+          },
+          armsItems: { arr: [], equArr: [], bagMaxNum: 50, lastID: 1 },
+          subItems: { arr: [], equArr: [], bagMaxNum: 50, lastID: 1 },
+          carItems: { arr: [], equArr: [], bagMaxNum: 50, lastID: 1 },
+        },
+      },
+    ]);
+    await window.__mwtSaveManager.importBytes(richSave, 'm3-base.bin');
+    await fetch('api/game-save'); // 触发 sessionTouchedSave = true
+  });
+
+  // 2. 游玩中点「修改器」必须先弹出强制安全警告框，点确认后干净退回标题界面并打开修改器
+  await page.click('button[data-milestone="M3"]');
+  await page.waitForSelector('#mwt-modifier-gate:not([hidden])', { timeout: 5000 });
+  details.inGameGateTriggered = true;
+
+  await page.click('#mwt-modifier-gate [data-gate-action="confirm"]');
+  await page.waitForSelector('#mwt-modifier-modal:not([hidden])', { timeout: 20000 });
+  const afterReset = await page.evaluate(() => ({
+    inGame: window.__mwtSessionInGame(),
+    started: window.__mwtState?.started === true,
+  }));
+  details.resetToTitleClean = afterReset.inGame === false && afterReset.started === true;
+
+  // 3. 在「常用基础」改 G 币 / M 币并保存，验证镜像字段 GCoin2/MCoin2 与修改前自动备份
+  await page.fill('#mwt-mod-tab-basic input[data-basic-path="GCoin"]', '554433');
+  await page.dispatchEvent('#mwt-mod-tab-basic input[data-basic-path="GCoin"]', 'change');
+  await page.fill('#mwt-mod-tab-basic input[data-basic-path="MCoin"]', '998877');
+  await page.dispatchEvent('#mwt-mod-tab-basic input[data-basic-path="MCoin"]', 'change');
+  await page.click('#mwt-modifier-modal [data-mod-action="save-all"]');
+  await page.waitForSelector('#mwt-mod-toast[data-tone="ok"]:not([hidden])', { timeout: 5000 });
+
+  if (captureModalShot) {
+    fs.mkdirSync(path.dirname(modifierModalShot), { recursive: true });
+    await page.screenshot({ path: modifierModalShot, fullPage: true });
+  }
+
+  // 4. 在「开关与剧情」开无敌 + 钻石 VIP 并保存
+  await page.click('#mwt-modifier-modal [data-mod-tab="features"]');
+  await page.check('#mwt-mod-tab-features input[data-flag-key="modGod"]');
+  await page.check('#mwt-mod-tab-features input[name="mwtModVip"][value="4"]');
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-features"]');
+  await page.waitForTimeout(250);
+
+  // 5. 在「道具与定制」发 1 张研发升级卡、发擎天柱战车、发龙之怒主武器
+  await page.click('#mwt-modifier-modal [data-mod-tab="items"]');
+  await page.click('#mwt-mod-tab-items [data-mod-action="card-delta"][data-card="research_upgrade_card"][data-delta="1"]');
+  await page.waitForTimeout(200);
+  await page.selectOption('#mwt-mod-custom-car', 'optimusPrime');
+  await page.click('#mwt-mod-tab-items [data-mod-action="add-custom-car"]');
+  await page.waitForTimeout(200);
+  await page.selectOption('#mwt-mod-custom-weapon', '0');
+  await page.click('#mwt-mod-tab-items [data-mod-action="add-custom-weapon"]');
+  await page.waitForTimeout(200);
+
+  // 6. 校验全部修改落盘 + 镜像同步 + pre-modifier 自动备份存在
+  const verified = await page.evaluate(async () => {
+    const bytes = await window.__mwtSaveManager.getPrimaryBytes();
+    const decoded = await window.MwtSave.decodeSaveContainer(bytes);
+    const d = decoded?.root?.localSlots?.[2]?.data;
+    const bks = await window.__mwtSaveManager.listBackups();
+    return {
+      currencySync: d?.GCoin === 554433 && d?.GCoin2 === 554433 && d?.MCoin === 998877 && d?.MCoin2 === 998877,
+      featuresOk: d?.modGod === true && d?.vipData?.nowVip === 'vipCard_14',
+      gearAndCardOk:
+        Boolean(d?.carItems?.arr?.some(c => c && c.baseLabel === 'optimusPrime')) &&
+        Boolean(d?.armsItems?.arr?.some(w => w && w.baseLabel === 'dragonHead_lv1')) &&
+        Boolean(d?.propsItems?.arr?.some(p => p && p.name === 'research_upgrade_card' && p.nowNum >= 1)),
+      hasPreModifierBackup: bks.some(b => b.reason === 'pre-modifier'),
+    };
+  });
+  details.currencySync = verified.currencySync;
+  details.featuresOk = verified.featuresOk;
+  details.gearAndCardOk = verified.gearAndCardOk;
+  details.hasPreModifierBackup = verified.hasPreModifierBackup;
+
+  // 关闭修改器弹窗，再测一次“标题界面未进档直接点开”（不应弹出警告门）
+  await page.click('#mwt-modifier-modal [data-mod-action="close"]');
+  await page.click('button[data-milestone="M3"]');
+  await page.waitForSelector('#mwt-modifier-modal:not([hidden])', { timeout: 5000 });
+  const gateHiddenOnTitle = await page.evaluate(() => Boolean(document.getElementById('mwt-modifier-gate')?.hidden));
+  details.titleDirectOpen = gateHiddenOnTitle;
+  await page.click('#mwt-modifier-modal [data-mod-action="close"]');
+
+  // 7. 同浏览器双开活体锁测试：开第二个标签页 -> 被拦截锁定 -> 关第一个 -> 点重试立刻放行
+  const page2 = await context.newPage();
+  let dualBlocked = false;
+  let unlockedAfterClose = false;
+  try {
+    await page2.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page2.waitForSelector('#mwt-tab-lock-overlay:not([hidden])', { timeout: 10000 });
+    dualBlocked = await page2.evaluate(() => window.__mwtState?.started === false);
+    if (captureModalShot) {
+      fs.mkdirSync(path.dirname(tabLockShot), { recursive: true });
+      await page2.screenshot({ path: tabLockShot, fullPage: true });
+    }
+    // 关闭第一个页面（触发 pagehide 0ms 释放锁），再在第二个页面点「重新检查」
+    await page.close();
+    await page2.waitForTimeout(250);
+    await page2.click('#mwt-tab-lock-overlay [data-lock-action="retry"]');
+    await page2.waitForSelector('#mwt-tab-lock-overlay[hidden]', { state: 'attached', timeout: 10000 });
+    await page2.waitForFunction(
+      () => window.__mwtState && window.__mwtState.started === true && window.__mwtState.frames >= 10,
+      null,
+      { timeout: 60000 },
+    );
+    unlockedAfterClose = true;
+  } finally {
+    await page2.close().catch(() => {});
+  }
+  details.dualTabBlocked = dualBlocked;
+  details.unlockedAfterOldClosed = unlockedAfterClose;
+
+  const allKeys = [
+    'inGameGateTriggered',
+    'resetToTitleClean',
+    'currencySync',
+    'featuresOk',
+    'gearAndCardOk',
+    'hasPreModifierBackup',
+    'titleDirectOpen',
+    'dualTabBlocked',
+    'unlockedAfterOldClosed',
+  ];
+  return {
+    ok: allKeys.every(k => details[k] === true),
+    details,
+  };
+}
+
 async function runPageTest(context, { url, screenshotPath, expectedMode, captureModalShot = false }) {
   const startedAt = Date.now();
   const page = await context.newPage();
@@ -311,6 +465,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
   let failure = null;
   let state = null;
   let saveM2 = null;
+  let modifierM3 = null;
 
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -358,9 +513,14 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     } catch (err) {
       saveM2 = { ok: false, error: String(err?.message || err) };
     }
+    try {
+      modifierM3 = await runModifierM3Test(context, page, { url, captureModalShot });
+    } catch (err) {
+      modifierM3 = { ok: false, error: String(err?.message || err) };
+    }
   }
 
-  await page.close().catch(() => {});
+  if (!page.isClosed()) await page.close().catch(() => {});
 
   const checks = {
     mode: state?.mode === expectedMode,
@@ -376,6 +536,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     pageErrors: pageErrors.length === 0,
     fontUrl: typeof state?.fontUrl === 'string' && state.fontUrl.length > 0,
     saveM2: saveM2?.ok === true,
+    modifierM3: modifierM3?.ok === true,
   };
 
   const ok = !failure && Object.values(checks).every(Boolean);
@@ -387,6 +548,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     checks,
     state,
     saveM2,
+    modifierM3,
     pageErrors,
     consoleErrors,
   };

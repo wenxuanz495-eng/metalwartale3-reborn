@@ -279,14 +279,90 @@ const saveManager = window.MwtSave.createSaveManager({
     saveUi?.handleSaveEvent(evt);
   },
 });
+let modifierUi = null;
+let lockOverlay = null;
+let playerInstance = null;
+let singleRuntimeReady = false;
+let sessionTouchedSave = false;
+
 window.__mwtSaveManager = saveManager;
+window.__mwtSessionInGame = () => sessionTouchedSave;
+
+function destroyPlayerInstance() {
+  if (playerInstance) {
+    try { playerInstance.frameListener = null; } catch {}
+    try { playerInstance.remove(); } catch {}
+    playerInstance = null;
+  }
+  stageEl.innerHTML = '';
+}
+
+async function mountAndLoadPlayer() {
+  destroyPlayerInstance();
+  sessionTouchedSave = false;
+
+  const player = document.createElement('swf2es-player');
+  player.setAttribute('allowscriptaccess', 'never');
+  player.setAttribute('cache', 'false');
+  player.setAttribute('width', '960');
+  player.setAttribute('height', '560');
+  player.addEventListener('error', event => {
+    pushError(String(event.detail?.error || event.error || event.message || event));
+  });
+  player.frameListener = snapshot => {
+    if (!snapshot) return;
+    const delta = Number(snapshot.frames) || 0;
+    if (delta > 0) {
+      state.frames += delta;
+      state.ready = true;
+    }
+    state.fps = Number(snapshot.frameRate) || state.fps;
+    state.playMs = Number(snapshot.play) || state.playMs;
+    state.drawMs = Number(snapshot.draw) || state.drawMs;
+    statsEl.textContent = `${state.fps} Hz · 逻辑 ${fmt(state.playMs)} ms · 绘制 ${fmt(state.drawMs)} ms · 累计帧 ${state.frames}`;
+  };
+  stageEl.append(player);
+  playerInstance = player;
+
+  await player.load('game.swf');
+  state.started = true;
+  statusEl.textContent = '单文件 HTML · 本地离线运行';
+}
+
 saveUi = window.MwtSave.mountSaveUI({
   button: document.querySelector('button[data-milestone="M2"]'),
   saveManager,
   statusEl,
 });
 
+modifierUi = window.MwtSave.mountModifierUI({
+  button: document.querySelector('button[data-milestone="M3"]'),
+  saveManager,
+  isInGameSession: () => sessionTouchedSave,
+  resetToTitleScreen: async () => {
+    await mountAndLoadPlayer();
+    statusEl.textContent = '已干净退回标题界面 · 可安全修改存档';
+  },
+});
+window.__mwtModifierUi = modifierUi;
+
+const tabLock = window.MwtSave.createTabLock({
+  scopeKey: 'mwt3-swf2es-save-lock-v1',
+  onLostLock: reason => {
+    saveManager.setWriteBlocked(reason);
+    destroyPlayerInstance();
+    state.started = false;
+    modifierUi?.close();
+    saveUi?.close();
+    lockOverlay?.showLost(reason);
+  },
+});
+window.__mwtTabLock = tabLock;
+
 async function handleApi(key, method, body) {
+  if (key === 'api/game-save') {
+    sessionTouchedSave = true;
+  }
   const saveRes = await saveManager.handleApiRequest(key, method, body);
   if (saveRes) {
     if (saveRes.bytes) return reply(saveRes.bytes, saveRes.status, saveRes.type);
@@ -354,9 +430,13 @@ const progress = p => {
   $('bar').style.width = Math.round(p * 100) + '%';
 };
 
-(async () => {
-  try {
-    await saveManager.init();
+async function bootSingleGame() {
+  saveManager.setWriteBlocked('');
+  await saveManager.init();
+
+  if (!singleRuntimeReady) {
+    $('boot').hidden = false;
+    $('bootmsg').textContent = '正在解压本地资源…';
     const keys = Object.keys(RAW);
     const total = keys.length;
     let done = 0;
@@ -406,35 +486,38 @@ const progress = p => {
       url: ORIGIN,
       fetch: localFetch,
     });
+    singleRuntimeReady = true;
+  }
 
-    const player = document.createElement('swf2es-player');
-    player.setAttribute('allowscriptaccess', 'never');
-    player.setAttribute('cache', 'false');
-    player.setAttribute('width', '960');
-    player.setAttribute('height', '560');
-    player.addEventListener('error', event => {
-      pushError(String(event.detail?.error || event.error || event.message || event));
-    });
-    player.frameListener = snapshot => {
-      if (!snapshot) return;
-      const delta = Number(snapshot.frames) || 0;
-      if (delta > 0) {
-        state.frames += delta;
-        state.ready = true;
-      }
-      state.fps = Number(snapshot.frameRate) || state.fps;
-      state.playMs = Number(snapshot.play) || state.playMs;
-      state.drawMs = Number(snapshot.draw) || state.drawMs;
-      statsEl.textContent = `${state.fps} Hz · 逻辑 ${fmt(state.playMs)} ms · 绘制 ${fmt(state.drawMs)} ms · 累计帧 ${state.frames}`;
-    };
-    stageEl.append(player);
-    progress(0.9);
+  progress(0.9);
+  await mountAndLoadPlayer();
+  progress(1);
+  $('boot').hidden = true;
+}
 
-    await player.load('game.swf');
-    progress(1);
-    $('boot').hidden = true;
-    state.started = true;
-    statusEl.textContent = '单文件 HTML · 本地离线运行';
+lockOverlay = window.MwtSave.createTabLockOverlay({
+  tabLock,
+  onAcquired: async () => {
+    try {
+      await bootSingleGame();
+    } catch (err) {
+      pushError(String(err?.message || err));
+      $('bootmsg').textContent = '启动失败：' + (err?.message || err);
+    }
+  },
+});
+
+(async () => {
+  try {
+    const lockRes = await tabLock.acquire();
+    if (!lockRes.acquired) {
+      saveManager.setWriteBlocked('检测到同浏览器双开标签页，当前页面已锁定并禁止写档。');
+      $('boot').hidden = true;
+      statusEl.textContent = '防双开保护已触发：请回到原游戏标签页或关闭旧页后重试';
+      lockOverlay.showBlocked(lockRes);
+      return;
+    }
+    await bootSingleGame();
   } catch (err) {
     pushError(String(err?.message || err));
     $('bootmsg').textContent = '启动失败：' + (err?.message || err);

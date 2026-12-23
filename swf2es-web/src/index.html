@@ -239,6 +239,12 @@
   }
 
   let saveUi = null;
+  let modifierUi = null;
+  let lockOverlay = null;
+  let playerInstance = null;
+  let swf2esConfigured = false;
+  let sessionTouchedSave = false;
+
   const saveManager = window.MwtSave.createSaveManager({
     mode: 'multi',
     getEmptyTemplateBytes: () => readResource('swf/empty-save-template.bin'),
@@ -247,13 +253,114 @@
     },
   });
   window.__mwtSaveManager = saveManager;
+  window.__mwtSessionInGame = () => sessionTouchedSave;
+
+  function destroyPlayerInstance() {
+    if (playerInstance) {
+      try { playerInstance.frameListener = null; } catch {}
+      try { playerInstance.remove(); } catch {}
+      playerInstance = null;
+    }
+    stageEl.innerHTML = '';
+  }
+
+  async function mountAndLoadPlayer() {
+    destroyPlayerInstance();
+    sessionTouchedSave = false;
+
+    if (!swf2esConfigured) {
+      const mod = await import('./es/swf2es.js');
+      mod.configure({
+        base: BASE.href,
+        url: BASE.href,
+        fetch: localFetch,
+      });
+      swf2esConfigured = true;
+    }
+
+    const player = document.createElement('swf2es-player');
+    player.setAttribute('allowscriptaccess', 'never');
+    player.setAttribute('cache', 'false');
+    player.setAttribute('width', '960');
+    player.setAttribute('height', '560');
+    player.addEventListener('error', event => {
+      pushError(String(event.detail?.error || event.error || event.message || event));
+    });
+    player.frameListener = snapshot => {
+      if (!snapshot) return;
+      const delta = Number(snapshot.frames) || 0;
+      if (delta > 0) {
+        state.frames += delta;
+        state.ready = true;
+      }
+      state.fps = Number(snapshot.frameRate) || state.fps;
+      state.playMs = Number(snapshot.play) || state.playMs;
+      state.drawMs = Number(snapshot.draw) || state.drawMs;
+      statsEl.textContent = `${state.fps} Hz · 逻辑 ${fmt(state.playMs)} ms · 绘制 ${fmt(state.drawMs)} ms · 累计帧 ${state.frames}`;
+    };
+    stageEl.append(player);
+    playerInstance = player;
+
+    await player.load('game.swf');
+    state.started = true;
+    statusEl.textContent = '多文件目录模式 · 本地 HTTP 调试';
+  }
+
   saveUi = window.MwtSave.mountSaveUI({
     button: document.querySelector('button[data-milestone="M2"]'),
     saveManager,
     statusEl,
   });
 
+  modifierUi = window.MwtSave.mountModifierUI({
+    button: document.querySelector('button[data-milestone="M3"]'),
+    saveManager,
+    isInGameSession: () => sessionTouchedSave,
+    resetToTitleScreen: async () => {
+      await mountAndLoadPlayer();
+      statusEl.textContent = '已干净退回标题界面 · 可安全修改存档';
+    },
+  });
+  window.__mwtModifierUi = modifierUi;
+
+  const tabLock = window.MwtSave.createTabLock({
+    scopeKey: 'mwt3-swf2es-save-lock-v1',
+    onLostLock: reason => {
+      saveManager.setWriteBlocked(reason);
+      destroyPlayerInstance();
+      state.started = false;
+      modifierUi?.close();
+      saveUi?.close();
+      lockOverlay?.showLost(reason);
+    },
+  });
+  window.__mwtTabLock = tabLock;
+
+  async function bootGame() {
+    saveManager.setWriteBlocked('');
+    await saveManager.init();
+    window.__fontUrl = new URL('./mwt.otf', BASE).href;
+    if (document.fonts?.load) {
+      await document.fonts.load("16px 'MWTFont'").catch(() => {});
+    }
+    await mountAndLoadPlayer();
+  }
+
+  lockOverlay = window.MwtSave.createTabLockOverlay({
+    tabLock,
+    onAcquired: async () => {
+      try {
+        await bootGame();
+      } catch (err) {
+        pushError(String(err?.message || err));
+      }
+    },
+  });
+
   async function handleApi(key, method, body) {
+    if (key === 'api/game-save') {
+      sessionTouchedSave = true;
+    }
     const saveRes = await saveManager.handleApiRequest(key, method, body);
     if (saveRes) {
       if (saveRes.bytes) return reply(saveRes.bytes, saveRes.status, saveRes.type);
@@ -325,44 +432,14 @@
 
   (async () => {
     try {
-      await saveManager.init();
-      window.__fontUrl = new URL('./mwt.otf', BASE).href;
-      if (document.fonts?.load) {
-        await document.fonts.load("16px 'MWTFont'").catch(() => {});
+      const lockRes = await tabLock.acquire();
+      if (!lockRes.acquired) {
+        saveManager.setWriteBlocked('检测到同浏览器双开标签页，当前页面已锁定并禁止写档。');
+        statusEl.textContent = '防双开保护已触发：请回到原游戏标签页或关闭旧页后重试';
+        lockOverlay.showBlocked(lockRes);
+        return;
       }
-
-      const mod = await import('./es/swf2es.js');
-      mod.configure({
-        base: BASE.href,
-        url: BASE.href,
-        fetch: localFetch,
-      });
-
-      const player = document.createElement('swf2es-player');
-      player.setAttribute('allowscriptaccess', 'never');
-      player.setAttribute('cache', 'false');
-      player.setAttribute('width', '960');
-      player.setAttribute('height', '560');
-      player.addEventListener('error', event => {
-        pushError(String(event.detail?.error || event.error || event.message || event));
-      });
-      player.frameListener = snapshot => {
-        if (!snapshot) return;
-        const delta = Number(snapshot.frames) || 0;
-        if (delta > 0) {
-          state.frames += delta;
-          state.ready = true;
-        }
-        state.fps = Number(snapshot.frameRate) || state.fps;
-        state.playMs = Number(snapshot.play) || state.playMs;
-        state.drawMs = Number(snapshot.draw) || state.drawMs;
-        statsEl.textContent = `${state.fps} Hz · 逻辑 ${fmt(state.playMs)} ms · 绘制 ${fmt(state.drawMs)} ms · 累计帧 ${state.frames}`;
-      };
-      stageEl.append(player);
-
-      await player.load('game.swf');
-      state.started = true;
-      statusEl.textContent = '多文件目录模式 · 本地 HTTP 调试';
+      await bootGame();
     } catch (err) {
       pushError(String(err?.message || err));
       statusEl.textContent = `启动失败：${err?.message || err}`;

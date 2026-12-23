@@ -28,6 +28,7 @@ const BACKUP_REASON_LABELS = {
   'manual': '手动备份',
   'in-game': '游戏内备份',
   'pre-import': '导入前自动保护',
+  'pre-modifier': '修改前自动保护',
   'pre-restore': '回滚前自动保护',
   'pre-clear': '清空前自动保护',
 };
@@ -173,6 +174,7 @@ export function createSaveManager(options = {}) {
 
   let primaryRecord = null;
   let backupsCache = []; // 完整列表按 createdAt 倒序排列（内存缓存，与持久化同步）
+  let writeBlockedReason = '';
 
   function emit(type, detail = {}) {
     try {
@@ -512,6 +514,14 @@ export function createSaveManager(options = {}) {
       }
 
       if (method === 'POST') {
+        if (writeBlockedReason) {
+          emit('rejected', { error: writeBlockedReason });
+          return {
+            status: 423,
+            type: 'application/json; charset=utf-8',
+            text: JSON.stringify({ ok: false, error: writeBlockedReason }),
+          };
+        }
         const bytes = copyBytes(rawBody);
         if (!bytes || bytes.byteLength === 0) {
           emit('rejected', { error: '游戏提交了空存档数据，已拦截保护原有进度' });
@@ -818,15 +828,60 @@ export function createSaveManager(options = {}) {
     return { ok: true, backupCreated };
   }
 
+  function setWriteBlocked(reason = '') {
+    writeBlockedReason = String(reason || '');
+  }
+
+  async function saveModifiedBytes(rawInput, { expectedSha256 = null, label = 'modifier' } = {}) {
+    await init();
+    if (writeBlockedReason) {
+      return { ok: false, error: writeBlockedReason };
+    }
+    const bytes = copyBytes(rawInput);
+    if (!bytes || bytes.byteLength === 0) {
+      return { ok: false, error: '修改后的存档数据为空，已拒绝写入' };
+    }
+    if (expectedSha256 && primaryRecord && primaryRecord.sha256 && primaryRecord.sha256 !== expectedSha256) {
+      return {
+        ok: false,
+        error: '检测到存档已被其他操作或标签页更新，请关闭重开修改器后再保存，防止覆盖最新进度。',
+      };
+    }
+
+    const summary = await inspectSaveBytes(bytes);
+    if (!summary.ok) {
+      return { ok: false, error: `修改后存档校验未通过，已放弃写入：${summary.error}` };
+    }
+
+    let backupCreated = null;
+    if (primaryRecord && primaryRecord.bytes && primaryRecord.bytes.byteLength > 0) {
+      const bk = await createSnapshotFromRecord(primaryRecord, 'pre-modifier', { force: true });
+      backupCreated = stripBackupMeta(bk);
+    }
+
+    await writePrimaryRecord(bytes, summary, `modifier:${label}`);
+    emit('modified', { label, summary, backupCreated, size: bytes.byteLength, sha256: summary.sha256 });
+    return {
+      ok: true,
+      label,
+      summary,
+      backupCreated,
+      size: bytes.byteLength,
+      sha256: summary.sha256,
+    };
+  }
+
   return {
     init,
     getStorageInfo,
     getStatus,
     getPrimaryBytes,
+    setWriteBlocked,
     handleApiRequest,
     inspectFileBytes,
     importBytes,
     importSelectedSlots,
+    saveModifiedBytes,
     exportPrimary,
     createBackup,
     listBackups,
