@@ -90,3 +90,12 @@ Desktop.ini
 /tmp-*/
 /tools/ffmpeg/
 
+# swf2es Web high-FPS build outputs (single-file HTML >100MB, never commit to GitHub)
+/swf2es-web/dist/
+/swf2es-web/out/
+/swf2es-web/.cache/
+/swf2es-web/node_modules/
+/swf2es-web/**/MWT3-*.html
+/swf2es-web/**/*.bundle.html
+
+
