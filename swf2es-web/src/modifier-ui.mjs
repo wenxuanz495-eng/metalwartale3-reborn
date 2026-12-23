@@ -7,6 +7,7 @@ import {
   CUSTOM_WEAPONS,
   SPECIAL_FEATURE_FLAGS,
   CHIP_AFFIXES,
+  CHIP_MAX_LEVEL,
   CAR_AFFIXES,
   CAR_QUALITIES,
   CAR_ARMORS,
@@ -458,19 +459,19 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     button.title = '打开网页版官方存档修改器（修改前自动备份）';
   }
 
-  // 1. 游玩中进入修改器前的强制安全提醒弹窗
+  // 1. 进入过存档后再点修改器时的重置画面提醒弹窗
   const gateBackdrop = document.createElement('div');
   gateBackdrop.id = 'mwt-modifier-gate';
   gateBackdrop.className = 'mwt-mod-backdrop';
   gateBackdrop.hidden = true;
   gateBackdrop.innerHTML = `
     <div class="mwt-mod-gate" role="alertdialog" aria-modal="true" aria-label="修改器安全提示">
-      <h2>使用修改器前需先退回标题界面</h2>
-      <p>检测到你已经进入过读档列表或正在游玩中。为防止游戏内存里的旧进度与修改器互相覆盖，使用修改器前必须先<strong>强制退出当前进度、回到读档前的标题界面</strong>。</p>
-      <div class="mwt-mod-tip">提醒：如果你刚打完关卡但还没在游戏内点「保存」，请先点下方「取消」，回游戏保存一次后再打开修改器。</div>
+      <h2>打开修改器前需要重新载入主题界面</h2>
+      <p>检测到本轮游戏已经进入过存档。为彻底清理游戏内存残留、防止大厅或关卡里的旧数据覆盖你的修改结果，打开修改器前需要先<strong>重新载入主题界面</strong>（约 1 秒，不刷新整个网页）。</p>
+      <div class="mwt-mod-tip">提醒：如果你当前还停在大厅界面或刚打完关卡尚未保存，请先点「取消」回游戏点一次保存；如果你已经退回到了主题界面，直接点下方按钮重新载入即可。</div>
       <div class="mwt-mod-row">
-        <button type="button" class="mwt-mod-btn is-primary" data-gate-action="confirm">强制退回标题界面并打开修改器</button>
-        <button type="button" class="mwt-mod-btn" data-gate-action="cancel">取消，继续游玩</button>
+        <button type="button" class="mwt-mod-btn is-primary" data-gate-action="confirm">重新载入主题界面并打开修改器</button>
+        <button type="button" class="mwt-mod-btn" data-gate-action="cancel">取消</button>
       </div>
     </div>
   `;
@@ -843,7 +844,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     const chip = chips[selectedChipIdx];
     const lvInput = panels.chipForge.querySelector('#mwt-chip-lv');
     if (!chip || !lvInput) return;
-    const lv = Math.max(1, Math.min(999, Number(lvInput.value) || 1));
+    const lv = Math.max(1, Math.min(CHIP_MAX_LEVEL, Number(lvInput.value) || 1));
     const cap = chipAffixCap(chip);
     const rows = [...panels.chipForge.querySelectorAll('[data-chip-affix-row]')];
     const selects = rows.map(r => r.querySelector('[data-chip-affix-name]'));
@@ -877,7 +878,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     const chipOpts = chips
       .map((c, i) => `<option value="${i}"${i === selectedChipIdx ? ' selected' : ''}>${modEscapeHtml(c.cnName || c.name || '芯片')} · ${Number(c.affixLevel || 0) + 1} 级 · ${repairDenseArray(c.addArr).length} 词条</option>`)
       .join('');
-    const lv = Math.max(1, Math.min(999, Number(chip.affixLevel || 0) + 1));
+    const lv = Math.max(1, Math.min(CHIP_MAX_LEVEL, Number(chip.affixLevel || 0) + 1));
     const cap = chipAffixCap(chip);
     const entries = repairDenseArray(chip.addArr)
       .map(s => {
@@ -889,10 +890,10 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
 
     panels.chipForge.innerHTML = `
       <div class="mwt-mod-card">
-        <h3>芯片洗练（严格按游戏 AdditionalDefine.as 规则校验）</h3>
+        <h3>芯片洗练（严格按原版 AdditionalDefine.as 校验；146 级起词条满档，150 级紫芯片共鸣满级）</h3>
         <div class="mwt-mod-grid">
           <label class="mwt-mod-field"><span>选择材料背包中的芯片</span><select id="mwt-chip-select" class="mwt-mod-select">${chipOpts}</select></label>
-          <label class="mwt-mod-field"><span>芯片等级（1～999）</span><input id="mwt-chip-lv" class="mwt-mod-input" type="number" min="1" max="999" step="1" value="${lv}"></label>
+          <label class="mwt-mod-field"><span>芯片等级（1～${CHIP_MAX_LEVEL}）</span><input id="mwt-chip-lv" class="mwt-mod-input" type="number" min="1" max="${CHIP_MAX_LEVEL}" step="1" value="${lv}"></label>
         </div>
         <div id="mwt-chip-count" class="mwt-mod-muted"></div>
         ${isPurpleChip(chip) ? `<div id="mwt-chip-growth" class="mwt-mod-purple-box"></div>` : ''}
@@ -1012,7 +1013,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     loadedSha = res.sha256;
     dirty = false;
     const bkNote = res.backupCreated ? '（已自动存入「修改前自动保护」备份）' : '';
-    showToast(`${okMsg}${bkNote} — 关掉本弹窗后，直接点游戏标题界面的「读取存档」即可载入新进度。`, 'ok');
+    showToast(`${okMsg}${bkNote} — 关掉本弹窗后，直接点主题界面的「读取存档」即可载入新进度。`, 'ok');
     await reloadData(selectedRawIndex);
     return true;
   }
@@ -1055,7 +1056,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     if (btn.dataset.gateAction === 'confirm') {
       btn.disabled = true;
       const oldText = btn.textContent;
-      btn.textContent = '正在退回标题界面…';
+      btn.textContent = '正在重新载入主题界面…';
       try {
         if (typeof resetToTitleScreen === 'function') {
           await resetToTitleScreen();
@@ -1065,7 +1066,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       } catch (err) {
         gateBackdrop.hidden = true;
         await openModifierDirectly();
-        showToast(`退回标题界面时遇到提示：${err?.message || err}`, 'warn');
+        showToast(`重新载入主题界面时遇到提示：${err?.message || err}`, 'warn');
       } finally {
         btn.disabled = false;
         btn.textContent = oldText;
@@ -1311,7 +1312,9 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         syncChipForgeUiState();
       } else if (action === 'chip-fill-max') {
         const lv = Number(panels.chipForge.querySelector('#mwt-chip-lv').value);
-        if (!Number.isInteger(lv) || lv < 1 || lv > 999) throw new Error('芯片等级必须是 1～999 的整数');
+        if (!Number.isInteger(lv) || lv < 1 || lv > CHIP_MAX_LEVEL) {
+          throw new Error(`芯片等级必须是 1～${CHIP_MAX_LEVEL} 的整数`);
+        }
         let cnt = 0;
         for (const row of panels.chipForge.querySelectorAll('[data-chip-affix-row]')) {
           const n = row.querySelector('[data-chip-affix-name]').value;

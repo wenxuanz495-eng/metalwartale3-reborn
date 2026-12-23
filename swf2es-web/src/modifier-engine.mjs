@@ -718,9 +718,13 @@ export function chipValueRange(name, level) {
   return [chipStoredEndpoint(lowRange[0], mode), chipStoredEndpoint(highRange[1], mode, true)];
 }
 
+export const CHIP_MAX_LEVEL = 156;
+
 export function applyChipForge(chip, { level, affixes }) {
   const lv = Number(level);
-  if (!Number.isInteger(lv) || lv < 1 || lv > 999) throw new Error('芯片等级必须是 1～999 的整数');
+  if (!Number.isInteger(lv) || lv < 1 || lv > CHIP_MAX_LEVEL) {
+    throw new Error(`芯片等级必须是 1～${CHIP_MAX_LEVEL} 的整数（原版满级人物自然产出上限为 156 级）`);
+  }
   const cap = chipAffixCap(chip);
   if (affixes.length > cap) throw new Error(`词条数量超过上限（最多 ${cap} 条）`);
   if (isPurpleChip(chip) && affixes.length !== PURPLE_COMBAT_AFFIXES.length) {

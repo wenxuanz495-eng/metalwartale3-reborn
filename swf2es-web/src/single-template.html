@@ -341,7 +341,7 @@ modifierUi = window.MwtSave.mountModifierUI({
   isInGameSession: () => sessionTouchedSave,
   resetToTitleScreen: async () => {
     await mountAndLoadPlayer();
-    statusEl.textContent = '已干净退回标题界面 · 可安全修改存档';
+    statusEl.textContent = '已重新载入主题界面 · 可安全修改存档';
   },
 });
 window.__mwtModifierUi = modifierUi;
