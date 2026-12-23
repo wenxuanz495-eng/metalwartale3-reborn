@@ -107,12 +107,6 @@ export const CAR_ARMORS = {
 const CAR_LATE_DEFENCE = [[1900, 2150], [2300, 2600], [2700, 3000], [3200, 3600], [3800, 4500], [4500, 5200], [5300, 6400], [6800, 8000]];
 const CAR_LATE_LIFE = [[120000, 150000], [160000, 210000], [220000, 290000], [300000, 380000], [400000, 520000], [500000, 640000], [700000, 850000], [900000, 1000000]];
 
-export const DIFFICULTY_LEVELS = [
-  { index: 0, label: '普通' },
-  { index: 1, label: '噩梦' },
-  { index: 2, label: '地狱' },
-  { index: 3, label: '炼狱' },
-];
 export const P1_LEVEL_COUNT = 70;
 export const P2_LEVEL_COUNT = 101;
 export const P2_SCORE_OFFSET = 100;
@@ -356,12 +350,26 @@ export function getVipRank(data) {
   return 0;
 }
 
+export function computeStoryVipRank(data) {
+  if (!data || typeof data !== 'object') return 0;
+  if (data.modAllLevelsPassed) return 4;
+  const cleared = detectClearedLevelIndex(data);
+  if (cleared >= 52) return 4;
+  if (cleared >= 37) return 3;
+  if (cleared >= 30) return 2;
+  if (cleared >= 13) return 1;
+  return 0;
+}
+
 export function applyVipRank(data, rank) {
   if (!data.vipData || typeof data.vipData !== 'object') data.vipData = {};
   const vip = data.vipData;
   if (typeof vip.giftGetB !== 'boolean') vip.giftGetB = false;
   if (typeof vip.experienceTime !== 'number') vip.experienceTime = 0;
-  const r = Math.max(0, Math.min(4, Math.trunc(Number(rank) || 0)));
+  const isFollow = rank === 'follow' || Number(rank) < 0;
+  data.modVipFollowStory = isFollow;
+  const resolved = isFollow ? computeStoryVipRank(data) : Number(rank);
+  const r = Math.max(0, Math.min(4, Math.trunc(resolved || 0)));
   if (r <= 0) {
     vip.nowVip = '';
     vip.durationTime = '';
@@ -424,25 +432,22 @@ export function freeHeartLabel(lv) {
   return lv.chapter === '序章' ? `${packName} · 序章 ${lv.name}` : `${packName} · ${lv.chapter} ${lv.section}-${lv.name}`;
 }
 
-export function detectClearedLevelByDifficulty(data, diff = 0) {
-  const d = Math.max(0, Math.min(3, Math.trunc(Number(diff) || 0)));
+export function detectClearedLevelIndex(data) {
   const scoreObj = data?.newLevelData?.scoreObj;
   const entries = scoreObj && typeof scoreObj === 'object' ? Object.entries(scoreObj) : [];
   let best = -1;
   for (const [k, rawV] of entries) {
     const score = Number(rawV);
     if (!Number.isFinite(score) || score < 0) continue;
-    let m = /^p1_(\d+)_(\d+)$/.exec(k);
+    let m = /^p1_0_(\d+)$/.exec(k);
     if (m) {
-      if (Number(m[1]) !== d) continue;
-      const lv = Number(m[2]);
+      const lv = Number(m[1]);
       if (lv >= 0 && lv < P1_LEVEL_COUNT && lv > best) best = lv;
       continue;
     }
-    m = /^p2_(\d+)_(\d+)$/.exec(k);
+    m = /^p2_0_(\d+)$/.exec(k);
     if (m) {
-      if (Number(m[1]) !== d) continue;
-      const rawLv = Number(m[2]);
+      const rawLv = Number(m[1]);
       if (rawLv >= P2_SCORE_OFFSET && rawLv < P2_SCORE_OFFSET + P2_LEVEL_COUNT) {
         const unified = P1_LEVEL_COUNT + (rawLv - P2_SCORE_OFFSET);
         if (unified > best) best = unified;
@@ -450,7 +455,7 @@ export function detectClearedLevelByDifficulty(data, diff = 0) {
     }
   }
   if (best >= 0) return best;
-  if (d === 0 && entries.length === 0 && data?.newLevelData) {
+  if (entries.length === 0 && data?.newLevelData) {
     const nld = data.newLevelData;
     const p2Lock = Math.trunc(Number(nld.p2?.lockNum || 0));
     if (p2Lock >= 2) {
@@ -466,29 +471,14 @@ export function detectClearedLevelByDifficulty(data, diff = 0) {
   return -1;
 }
 
-export function detectAllDifficultyProgress(data) {
-  return DIFFICULTY_LEVELS.map(({ index, label }) => {
-    const clearedIndex = detectClearedLevelByDifficulty(data, index);
-    const clearedLabel = clearedIndex >= 0 && STORY_LEVELS[clearedIndex] ? freeHeartLabel(STORY_LEVELS[clearedIndex]) : '未开始';
-    return { index, label, clearedIndex, clearedLabel };
-  });
-}
-
-export function detectClearedLevelIndex(data) {
-  return detectClearedLevelByDifficulty(data, 0);
-}
-
-export function applyStoryProgressToLevel(data, clearedIndex, difficulty = 0) {
+export function applyStoryProgressToLevel(data, clearedIndex, options = {}) {
   if (!data || typeof data !== 'object') throw new Error('存档数据无效');
   const idx = Number(clearedIndex);
   if (!Number.isInteger(idx) || idx < -1 || idx > STORY_LEVELS.length - 1) {
     throw new Error('未知关卡进度');
   }
-  const diffNum = Number(difficulty);
-  if (!Number.isInteger(diffNum) || diffNum < 0 || diffNum > 3) {
-    throw new Error('未知难度档位');
-  }
-  const diff = diffNum;
+  const hasExplicitFollow = Boolean(options && typeof options === 'object' && Object.prototype.hasOwnProperty.call(options, 'followVip'));
+  const followVip = hasExplicitFollow ? Boolean(options.followVip) : Boolean(data.modVipFollowStory);
 
   if (!data.newLevelData || typeof data.newLevelData !== 'object') {
     data.newLevelData = {
@@ -537,51 +527,36 @@ export function applyStoryProgressToLevel(data, clearedIndex, difficulty = 0) {
     keptOther[key] = rawV;
   }
 
-  // 方案 A：目标难度精确写入 0..idx，删除 > idx。
-  const target = byDiff[diff];
-  for (const u of [...target.keys()]) {
-    if (u > idx) target.delete(u);
-  }
-  for (let u = 0; u <= idx; u++) {
-    if (!target.has(u)) target.set(u, u === 0 ? 1 : 10050);
-  }
-
-  // 更低难度补齐 0..idx，保留其 > idx 的已有记录。
-  for (let d = 0; d < diff; d++) {
-    const map = byDiff[d];
-    for (let u = 0; u <= idx; u++) {
-      if (!map.has(u)) map.set(u, u === 0 ? 1 : 10050);
-    }
-  }
-
-  // 更高难度仅裁剪 > idx 的记录，<= idx 原样保留。
-  for (let d = diff + 1; d <= 3; d++) {
+  // 四难度共用同一解锁线：普通难度写入 0..idx，同时四难度一律裁掉 > idx 的记录（<= idx 高难度星级原样保留）。
+  for (let d = 0; d <= 3; d++) {
     const map = byDiff[d];
     for (const u of [...map.keys()]) {
       if (u > idx) map.delete(u);
     }
   }
+  const normalMap = byDiff[0];
+  for (let u = 0; u <= idx; u++) {
+    if (!normalMap.has(u)) normalMap.set(u, u === 0 ? 1 : 10050);
+  }
 
   const scoreObj = { ...keptOther };
-  let maxCleared = -1;
   for (let d = 0; d <= 3; d++) {
     for (const [u, score] of byDiff[d]) {
       scoreObj[storyLevelScoreKey(u, d)] = score;
-      if (u > maxCleared) maxCleared = u;
     }
   }
   nld.scoreObj = scoreObj;
 
-  if (maxCleared < 0) {
+  if (idx < 0) {
     nld.p1.lockNum = 1;
     nld.p2.lockNum = 0;
     nld.levelPack = 'p1';
-  } else if (maxCleared < P1_LEVEL_COUNT) {
-    nld.p1.lockNum = Math.min(P1_LEVEL_COUNT, maxCleared + 2);
+  } else if (idx < P1_LEVEL_COUNT) {
+    nld.p1.lockNum = Math.min(P1_LEVEL_COUNT, idx + 2);
     nld.p2.lockNum = nld.p1.lockNum >= 67 ? 1 : 0;
     nld.levelPack = 'p1';
   } else {
-    const p2Cleared = maxCleared - P1_LEVEL_COUNT;
+    const p2Cleared = idx - P1_LEVEL_COUNT;
     nld.p1.lockNum = P1_LEVEL_COUNT;
     nld.p2.lockNum = Math.min(P2_LEVEL_COUNT, p2Cleared + 2);
     nld.levelPack = 'p2';
@@ -591,15 +566,20 @@ export function applyStoryProgressToLevel(data, clearedIndex, difficulty = 0) {
   data.modUnlockAll = false;
   data.modAllLevelsPassed = false;
 
-  const difficultyLabel = DIFFICULTY_LEVELS[diff].label;
+  if (followVip) {
+    applyVipRank(data, -1);
+  } else if (hasExplicitFollow) {
+    data.modVipFollowStory = false;
+  }
+
   const label = idx >= 0 && STORY_LEVELS[idx] ? freeHeartLabel(STORY_LEVELS[idx]) : '未开始（仅解锁第一关）';
   return {
     label,
-    difficulty: diff,
-    difficultyLabel,
     index: idx,
     p1LockNum: nld.p1.lockNum,
     p2LockNum: nld.p2.lockNum,
+    vipFollow: Boolean(data.modVipFollowStory),
+    vipRank: getVipRank(data),
   };
 }
 

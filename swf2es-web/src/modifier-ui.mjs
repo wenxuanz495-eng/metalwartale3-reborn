@@ -13,18 +13,16 @@ import {
   CAR_QUALITIES,
   CAR_ARMORS,
   FREE_HEART_LEVELS,
-  DIFFICULTY_LEVELS,
   STORY_LEVELS,
   repairDenseArray,
   loadEditableSave,
   commitEditableSave,
   applyRankToSlotData,
   getVipRank,
+  computeStoryVipRank,
   applySpecialFeatureFlags,
   freeHeartLabel,
   detectClearedLevelIndex,
-  detectClearedLevelByDifficulty,
-  detectAllDifficultyProgress,
   applyStoryProgressToLevel,
   countSpecialCard,
   adjustSpecialCard,
@@ -452,20 +450,6 @@ function injectModifierStyles() {
       color: #ffd7b5;
       font-size: 12.5px;
     }
-    .mwt-mod-story-progress {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .mwt-mod-story-chip {
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: #0e1620;
-      border: 1px solid #2b4055;
-      color: #b9ccdc;
-      font-size: 12px;
-    }
-    .mwt-mod-story-chip b { color: #ffbe85; font-weight: 600; }
   `;
   document.head.append(style);
 }
@@ -553,7 +537,6 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
   let selectedRawIndex = -1;
   let selectedCarIdx = 0;
   let selectedChipIdx = 0;
-  let selectedStoryDiff = 0;
   let itemQuery = '';
   let fieldQuery = '';
   let dirty = false;
@@ -632,16 +615,20 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       return `<label class="mwt-mod-check"><input type="checkbox" data-flag-key="${key}"${checked ? ' checked' : ''}><span>${modEscapeHtml(label)}</span></label>`;
     }).join('');
 
+    const vipFollow = Boolean(d.modVipFollowStory);
     const curVip = getVipRank(d);
+    const storyVip = computeStoryVipRank(d);
     const vipLabels = ['无 VIP', '青铜', '白银', '黄金', '钻石'];
-    const vipHtml = vipLabels
-      .map(
-        (lb, i) =>
-          `<label class="mwt-mod-radio"><input type="radio" name="mwtModVip" value="${i}"${curVip === i ? ' checked' : ''}><span>${lb}</span></label>`,
-      )
-      .join('');
+    const vipHtml =
+      `<label class="mwt-mod-radio"><input type="radio" name="mwtModVip" value="-1"${vipFollow ? ' checked' : ''}><span>跟随关卡（当前：${vipLabels[storyVip]}）</span></label>` +
+      vipLabels
+        .map(
+          (lb, i) =>
+            `<label class="mwt-mod-radio"><input type="radio" name="mwtModVip" value="${i}"${!vipFollow && curVip === i ? ' checked' : ''}><span>${lb}</span></label>`,
+        )
+        .join('');
 
-    const cleared = detectClearedLevelByDifficulty(d, selectedStoryDiff);
+    const cleared = detectClearedLevelIndex(d);
     let storyOpts = `<option value="-1"${cleared < 0 ? ' selected' : ''}>未开始（仅解锁第一关）</option>`;
     let curGroup = null;
     for (const lv of STORY_LEVELS) {
@@ -655,18 +642,6 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     }
     if (curGroup !== null) storyOpts += '</optgroup>';
 
-    const diffOpts = DIFFICULTY_LEVELS.map(
-      ({ index, label }) =>
-        `<option value="${index}"${index === selectedStoryDiff ? ' selected' : ''}>${modEscapeHtml(label)}</option>`,
-    ).join('');
-
-    const progressHtml = detectAllDifficultyProgress(d)
-      .map(
-        p =>
-          `<span class="mwt-mod-story-chip"><b>${modEscapeHtml(p.label)}</b>：${modEscapeHtml(p.clearedIndex >= 0 ? p.clearedLabel : '未开始')}</span>`,
-      )
-      .join('');
-
     panels.features.innerHTML = `
       <div class="mwt-mod-card">
         <h3>战斗与功能开关（仅作用于当前选中槽位）</h3>
@@ -675,21 +650,19 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       <div class="mwt-mod-card">
         <h3>VIP 等级（永久离线生效）</h3>
         <div class="mwt-mod-radios">${vipHtml}</div>
+        <div class="mwt-mod-muted">「跟随关卡」按游戏原版剧情节点自动解锁 VIP（自由之心 2-7 青铜 / 4-9 白银 / 5-7 黄金 / 7-10 钻石；「所有关卡通关」自动钻石）；选择右侧 5 项则固定为指定 VIP。</div>
         <div class="mwt-mod-row">
           <button type="button" class="mwt-mod-btn is-primary" data-mod-action="save-features">保存开关与 VIP（自动备份）</button>
         </div>
       </div>
       <div id="mwt-mod-story-card" class="mwt-mod-card">
-        <h3>剧情进度精准跳关（自由之心 70 关 + 月球危机 101 关 · 按难度控制）</h3>
-        <div id="mwt-mod-story-override" class="mwt-mod-tip" hidden>⚠️ 当前已勾选「关卡全解锁 / 所有关卡通关」，保存开关后将直接覆盖下方精准剧情进度（并一并解锁序章）。如需按难度精准跳关，请先取消勾选这两项。</div>
-        <div class="mwt-mod-story-progress">${progressHtml}</div>
-        <div class="mwt-mod-muted">选择「难度」与「已通关到某关」后，该难度该关及之前记为通关、下一关解锁、后续锁定；不会改动你的等级、装备或 VIP。</div>
+        <h3>剧情进度精准跳关（自由之心 70 关 + 月球危机 101 关）</h3>
+        <div id="mwt-mod-story-override" class="mwt-mod-tip" hidden>⚠️ 当前已勾选「关卡全解锁 / 所有关卡通关」，保存开关后将直接覆盖下方精准剧情进度（并一并解锁序章）。如需精准跳关，请先取消勾选这两项。</div>
+        <div class="mwt-mod-muted">本游戏 4 个难度共用同一条解锁线：选择普通难度已通关到哪一关后，该关及之前记为通关、下一关解锁、后续四难度同步锁定（高难度星级请进游戏挑战或直接勾选上方「所有关卡通关」）。</div>
         <div class="mwt-mod-row">
-          <select id="mwt-mod-story-diff" class="mwt-mod-select" style="flex:0 1 120px">${diffOpts}</select>
-          <select id="mwt-mod-story" class="mwt-mod-select" style="flex:1 1 300px">${storyOpts}</select>
-          <button type="button" class="mwt-mod-btn is-primary" data-mod-action="save-story">应用该难度进度（自动备份）</button>
+          <select id="mwt-mod-story" class="mwt-mod-select" style="flex:1 1 320px">${storyOpts}</select>
+          <button type="button" class="mwt-mod-btn is-primary" data-mod-action="save-story">应用剧情进度（自动备份）</button>
         </div>
-        <div class="mwt-mod-muted">按游戏原版规则：提高高难度进度时，更低难度会同步补齐到同一关；若把低难度往回调，高于它的难度也会同步裁齐。</div>
       </div>
     `;
     syncFeaturesOverrideState();
@@ -702,13 +675,11 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     const passAllCb = container.querySelector('[data-flag-key="modAllLevelsPassed"]');
     const overridden = Boolean(unlockAllCb?.checked || passAllCb?.checked);
     const banner = container.querySelector('#mwt-mod-story-override');
-    const diffSel = container.querySelector('#mwt-mod-story-diff');
     const storySel = container.querySelector('#mwt-mod-story');
     const saveBtn = container.querySelector('[data-mod-action="save-story"]');
     const storyCard = container.querySelector('#mwt-mod-story-card');
     const prologueCb = container.querySelector('[data-flag-key="modUnlockPrologue"]');
     if (banner) banner.hidden = !overridden;
-    if (diffSel) diffSel.disabled = overridden;
     if (storySel) storySel.disabled = overridden;
     if (saveBtn) saveBtn.disabled = overridden;
     if (storyCard) storyCard.style.opacity = overridden ? '0.58' : '1';
@@ -1163,16 +1134,6 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       return;
     }
 
-    if (t.id === 'mwt-mod-story-diff') {
-      selectedStoryDiff = Number(t.value) || 0;
-      if (!Number.isInteger(selectedStoryDiff) || selectedStoryDiff < 0 || selectedStoryDiff > 3) {
-        selectedStoryDiff = 0;
-      }
-      const storySel = panels.features.querySelector('#mwt-mod-story');
-      if (storySel) storySel.value = String(detectClearedLevelByDifficulty(d, selectedStoryDiff));
-      return;
-    }
-
     if (t.matches('[data-basic-path]')) {
       const path = t.dataset.basicPath;
       const type = t.dataset.basicType;
@@ -1328,10 +1289,13 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         syncFeaturesFormToData(d);
         await persistCurrentRoot('features', '已保存功能开关与 VIP 设置');
       } else if (action === 'save-story') {
-        const diff = Number(panels.features.querySelector('#mwt-mod-story-diff')?.value || 0);
         const levelIdx = Number(panels.features.querySelector('#mwt-mod-story')?.value);
-        const res = applyStoryProgressToLevel(d, levelIdx, diff);
-        await persistCurrentRoot('story', `「${res.difficultyLabel}」难度进度已设为「${res.label}」`);
+        const vipChecked = panels.features.querySelector('input[name="mwtModVip"]:checked');
+        const followVip = vipChecked ? Number(vipChecked.value) < 0 : Boolean(d.modVipFollowStory);
+        const res = applyStoryProgressToLevel(d, levelIdx, { followVip });
+        const vipNames = ['无 VIP', '青铜', '白银', '黄金', '钻石'];
+        const vipSuffix = res.vipFollow ? `，VIP 已随关卡同步为「${vipNames[res.vipRank] || '无 VIP'}」` : '';
+        await persistCurrentRoot('story', `剧情进度已设为「${res.label}」${vipSuffix}`);
       } else if (action === 'card-delta') {
         const cardName = btn.dataset.card;
         const delta = Number(btn.dataset.delta);

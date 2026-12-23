@@ -424,11 +424,11 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
   details.titleDirectOpen = gateHiddenOnTitle;
   await page.click('#mwt-modifier-modal [data-mod-action="close"]');
 
-  // 6b. 综合校验：四难度精准跳关 + 独立解锁序章 + 全局覆盖联动
+  // 6b. 综合校验：双战役精准跳关 + VIP 跟随关卡 + 独立解锁序章（含右上角总保存）+ 全局覆盖联动
   await page.click('button[data-milestone="M3"]');
   await page.waitForSelector('#mwt-modifier-modal:not([hidden])', { timeout: 5000 });
   await page.click('#mwt-modifier-modal [data-mod-tab="features"]');
-  await page.waitForSelector('#mwt-mod-tab-features #mwt-mod-story-diff', { timeout: 5000 });
+  await page.waitForSelector('#mwt-mod-tab-features #mwt-mod-story', { timeout: 5000 });
   const waitOkToast = text =>
     page.waitForFunction(
       expected => {
@@ -439,13 +439,13 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
       { timeout: 10000 },
     );
 
-  await page.selectOption('#mwt-mod-tab-features #mwt-mod-story-diff', '2');
+  // 先把进度推到月球危机最后一关 170（攻占大厅下），验证双战役解锁与 +100 偏移
   await page.selectOption('#mwt-mod-tab-features #mwt-mod-story', '170');
   await page.click('#mwt-mod-tab-features [data-mod-action="save-story"]');
-  await waitOkToast('「地狱」难度进度已设为「月球危机 · 第十四章 42-攻占大厅下」');
+  await waitOkToast('剧情进度已设为「月球危机 · 第十四章 42-攻占大厅下」');
   await page.waitForTimeout(350);
 
-  const storyApplied = await page.evaluate(async () => {
+  const storyFull = await page.evaluate(async () => {
     const bytes = await window.__mwtSaveManager.getPrimaryBytes();
     const decoded = await window.MwtSave.decodeSaveContainer(bytes);
     const d = decoded?.root?.localSlots?.[2]?.data;
@@ -453,23 +453,48 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
     return {
       p1Lock: d?.newLevelData?.p1?.lockNum,
       p2Lock: d?.newLevelData?.p2?.lockNum,
-      p2_2_200: so.p2_2_200,
       p2_0_200: so.p2_0_200,
-      p2_1_200: so.p2_1_200,
-      hasP2_3_200: Object.prototype.hasOwnProperty.call(so, 'p2_3_200'),
       unlockAll: d?.modUnlockAll,
       allPassed: d?.modAllLevelsPassed,
     };
   });
+
+  // 再切 VIP 为「跟随关卡」并把剧情回调到第 27 关（第四章 6-铁鸦的末日），验证后续关卡干净锁定且 VIP 自动变为青铜（vipCard_11）
+  await page.check('#mwt-mod-tab-features input[name="mwtModVip"][value="-1"]');
+  await page.selectOption('#mwt-mod-tab-features #mwt-mod-story', '27');
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-story"]');
+  await waitOkToast('剧情进度已设为「自由之心 · 第四章 6-铁鸦的末日」');
+  await page.waitForTimeout(350);
+
+  const storyRollback = await page.evaluate(async () => {
+    const bytes = await window.__mwtSaveManager.getPrimaryBytes();
+    const decoded = await window.MwtSave.decodeSaveContainer(bytes);
+    const d = decoded?.root?.localSlots?.[2]?.data;
+    const so = d?.newLevelData?.scoreObj || {};
+    return {
+      p1Lock: d?.newLevelData?.p1?.lockNum,
+      p2Lock: d?.newLevelData?.p2?.lockNum,
+      p1_0_27: so.p1_0_27,
+      hasP1_0_28: Object.prototype.hasOwnProperty.call(so, 'p1_0_28'),
+      hasP2_0_200: Object.prototype.hasOwnProperty.call(so, 'p2_0_200'),
+      vipNow: d?.vipData?.nowVip,
+      vipFollow: d?.modVipFollowStory,
+    };
+  });
+
   const storyProgressOk =
-    storyApplied.p1Lock === 70 &&
-    storyApplied.p2Lock === 101 &&
-    Number(storyApplied.p2_2_200) >= 0 &&
-    Number(storyApplied.p2_0_200) >= 0 &&
-    Number(storyApplied.p2_1_200) >= 0 &&
-    storyApplied.hasP2_3_200 === false &&
-    storyApplied.unlockAll === false &&
-    storyApplied.allPassed === false;
+    storyFull.p1Lock === 70 &&
+    storyFull.p2Lock === 101 &&
+    Number(storyFull.p2_0_200) >= 0 &&
+    storyFull.unlockAll === false &&
+    storyFull.allPassed === false &&
+    storyRollback.p1Lock === 29 &&
+    storyRollback.p2Lock === 0 &&
+    Number(storyRollback.p1_0_27) >= 0 &&
+    storyRollback.hasP1_0_28 === false &&
+    storyRollback.hasP2_0_200 === false &&
+    storyRollback.vipNow === 'vipCard_11' &&
+    storyRollback.vipFollow === true;
 
   // 独立勾选「解锁序章」并测试右上角总保存按钮「保存修改（自动备份）」也能生效
   await page.check('#mwt-mod-tab-features input[data-flag-key="modUnlockPrologue"]');
