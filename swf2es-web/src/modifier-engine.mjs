@@ -55,7 +55,8 @@ export const SPECIAL_FEATURE_FLAGS = [
   ['modFreeBuy', '购买无需花费（G/M币与材料）'],
   ['modNoSkillCooldown', '战斗技能无冷却时间'],
   ['modInfiniteGift', '礼包无限领取（含等级礼包等）'],
-  ['disableAutoCollectLifePer', '禁止自动捡取医疗箱'],
+  ['disableAutoCollectLifePer', '（非托管时）禁止自动拾取医疗箱'],
+  ['autoCollectLifePerInAuto', '（托管时）自动拾取医疗箱'],
 ];
 
 export const CHIP_AFFIXES = [

@@ -667,6 +667,10 @@ package items
          {
             if(items0.addType == "lifePer")
             {
+               if(this.hero != null && this.hero.level_ai != null && this.hero.level_ai.enabled)
+               {
+                  return this.GD.autoCollectLifePerInAuto;
+               }
                return !this.GD.disableAutoCollectLifePer;
             }
             return true;

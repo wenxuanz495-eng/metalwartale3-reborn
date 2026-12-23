@@ -662,7 +662,10 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     const d = currentSlotData();
     if (!d) return;
     const checksHtml = SPECIAL_FEATURE_FLAGS.map(([key, label]) => {
-      const checked = key === 'disableAutoCollectLifePer' ? d[key] !== false : Boolean(d[key]);
+      const checked =
+        key === 'disableAutoCollectLifePer' || key === 'autoCollectLifePerInAuto'
+          ? d[key] !== false
+          : Boolean(d[key]);
       return `<label class="mwt-mod-check"><input type="checkbox" data-flag-key="${key}"${checked ? ' checked' : ''}><span>${modEscapeHtml(label)}</span></label>`;
     }).join('');
 

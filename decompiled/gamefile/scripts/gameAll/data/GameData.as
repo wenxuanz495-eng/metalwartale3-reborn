@@ -218,6 +218,8 @@ package gameAll.data
 
       public var disableAutoCollectLifePer:Boolean = true;
 
+      public var autoCollectLifePerInAuto:Boolean = true;
+
       public var autoSellWhiteChip:Boolean = false;
 
       public var autoSellGreenChip:Boolean = false;
@@ -403,6 +405,7 @@ package gameAll.data
          this.modNoTaskCooldown = obj.hasOwnProperty("modNoTaskCooldown") ? Boolean(obj.modNoTaskCooldown) : false;
          this.autoCollectLifePer = obj.hasOwnProperty("autoCollectLifePer") ? Boolean(obj.autoCollectLifePer) : true;
          this.disableAutoCollectLifePer = obj.hasOwnProperty("disableAutoCollectLifePer") ? Boolean(obj.disableAutoCollectLifePer) : true;
+         this.autoCollectLifePerInAuto = obj.hasOwnProperty("autoCollectLifePerInAuto") ? Boolean(obj.autoCollectLifePerInAuto) : true;
          this.autoSellWhiteChip = obj.hasOwnProperty("autoSellWhiteChip") ? Boolean(obj.autoSellWhiteChip) : false;
          this.autoSellGreenChip = obj.hasOwnProperty("autoSellGreenChip") ? Boolean(obj.autoSellGreenChip) : false;
          this.autoSellBlueChip = obj.hasOwnProperty("autoSellBlueChip") ? Boolean(obj.autoSellBlueChip) : false;
