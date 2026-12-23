@@ -777,7 +777,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     return `
       <div class="mwt-mod-affix-row" data-car-affix-row>
         <select class="mwt-mod-select" data-car-affix-name>${opts}</select>
-        <input class="mwt-mod-input" type="number" step="0.001" data-car-affix-val value="${Number(value)}">
+        <input class="mwt-mod-input" type="number" min="${range[0]}" max="${range[1]}" step="0.001" data-car-affix-val value="${Number(value)}">
         <span class="mwt-mod-muted" data-car-affix-range>允许 ${range[0]} ～ ${range[1]}</span>
         <button type="button" class="mwt-mod-btn is-sm is-danger" data-mod-action="car-del-affix">删除</button>
       </div>
@@ -800,8 +800,13 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     });
     rows.forEach(row => {
       const n = row.querySelector('[data-car-affix-name]').value;
+      const valInput = row.querySelector('[data-car-affix-val]');
       const r = carAffixRange(n, lv);
       row.querySelector('[data-car-affix-range]').textContent = r ? `允许 ${r[0]} ～ ${r[1]}` : '不可用';
+      if (valInput && r) {
+        valInput.min = String(r[0]);
+        valInput.max = String(r[1]);
+      }
     });
     if (countEl) {
       countEl.textContent = `当前词条 ${rows.length} 条（${q[0]}品质合法范围：${q[2] === q[3] ? q[2] : `${q[2]}～${q[3]}`} 条，基础倍率 ×${q[1]}）`;
@@ -873,7 +878,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     return `
       <div class="mwt-mod-affix-row" data-chip-affix-row>
         <select class="mwt-mod-select" data-chip-affix-name${purple ? ' disabled' : ''}>${opts}</select>
-        <input class="mwt-mod-input" type="number" step="0.001" data-chip-affix-val value="${Number(value)}">
+        <input class="mwt-mod-input" type="number" min="${range[0]}" max="${range[1]}" step="0.001" data-chip-affix-val value="${Number(value)}">
         <span class="mwt-mod-muted" data-chip-affix-range>允许 ${range[0]} ～ ${range[1]}</span>
         <button type="button" class="mwt-mod-btn is-sm is-danger" data-mod-action="chip-del-affix"${purple ? ' disabled' : ''}>删除</button>
       </div>
@@ -896,8 +901,13 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     });
     rows.forEach(row => {
       const n = row.querySelector('[data-chip-affix-name]').value;
+      const valInput = row.querySelector('[data-chip-affix-val]');
       const r = chipValueRange(n, lv);
       row.querySelector('[data-chip-affix-range]').textContent = r ? `允许 ${r[0]} ～ ${r[1]}` : '当前等级不可用';
+      if (valInput && r) {
+        valInput.min = String(r[0]);
+        valInput.max = String(r[1]);
+      }
     });
     const growthEl = panels.chipForge.querySelector('#mwt-chip-growth');
     if (growthEl) growthEl.textContent = `紫色芯片成长共鸣（固定）：成长等级 ${purpleGrowthLevel(lv)}（随芯片等级自动计算，不可更改）`;
@@ -1219,8 +1229,41 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     ) {
       carForgeDirty = true;
       dirty = true;
+      const lvInput = panels.carForge.querySelector('#mwt-car-vehicle-lv');
+      if (t.id === 'mwt-car-vehicle-lv' && lvInput) {
+        const rawLv = Number(lvInput.value);
+        const clampedLv = Number.isFinite(rawLv) ? Math.max(1, Math.min(210, Math.trunc(rawLv))) : 1;
+        if (String(clampedLv) !== String(lvInput.value)) {
+          lvInput.value = String(clampedLv);
+          showToast('战车等级已限制在 1～210 级范围内。', 'warn');
+        }
+      }
       if (t.id === 'mwt-car-vehicle-lv' || t.id === 'mwt-car-quality' || t.matches('[data-car-affix-name]')) {
         syncCarForgeUiState();
+      }
+      const curLv = Math.max(1, Math.min(210, Math.trunc(Number(lvInput?.value) || 1)));
+      const targetRows = t.matches('[data-car-affix-val]')
+        ? [t.closest('[data-car-affix-row]')].filter(Boolean)
+        : (t.id === 'mwt-car-vehicle-lv' || t.matches('[data-car-affix-name]')
+          ? [...panels.carForge.querySelectorAll('[data-car-affix-row]')]
+          : []);
+      let clampedCount = 0;
+      for (const row of targetRows) {
+        const name = row.querySelector('[data-car-affix-name]')?.value;
+        const valInput = row.querySelector('[data-car-affix-val]');
+        const r = name ? carAffixRange(name, curLv) : null;
+        if (!valInput || !r) continue;
+        const rawVal = Number(valInput.value);
+        const clamped = !Number.isFinite(rawVal) || valInput.value === ''
+          ? r[0]
+          : Math.max(r[0], Math.min(r[1], Math.round(rawVal * 1000) / 1000));
+        if (!Number.isFinite(rawVal) || valInput.value === '' || Math.abs(clamped - rawVal) > 1e-9) {
+          valInput.value = String(clamped);
+          clampedCount++;
+        }
+      }
+      if (clampedCount > 0) {
+        showToast(`已有 ${clampedCount} 条战车词条超出当前等级合法范围，已自动修正到允许上下限内。`, 'warn');
       }
       return;
     }
@@ -1233,8 +1276,41 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     if (t.id === 'mwt-chip-lv' || t.matches('[data-chip-affix-name]') || t.matches('[data-chip-affix-val]')) {
       chipForgeDirty = true;
       dirty = true;
+      const lvInput = panels.chipForge.querySelector('#mwt-chip-lv');
+      if (t.id === 'mwt-chip-lv' && lvInput) {
+        const rawLv = Number(lvInput.value);
+        const clampedLv = Number.isFinite(rawLv) ? Math.max(1, Math.min(CHIP_MAX_LEVEL, Math.trunc(rawLv))) : 1;
+        if (String(clampedLv) !== String(lvInput.value)) {
+          lvInput.value = String(clampedLv);
+          showToast(`芯片等级已限制在 1～${CHIP_MAX_LEVEL} 级范围内。`, 'warn');
+        }
+      }
       if (t.id === 'mwt-chip-lv' || t.matches('[data-chip-affix-name]')) {
         syncChipForgeUiState();
+      }
+      const curLv = Math.max(1, Math.min(CHIP_MAX_LEVEL, Math.trunc(Number(lvInput?.value) || 1)));
+      const targetRows = t.matches('[data-chip-affix-val]')
+        ? [t.closest('[data-chip-affix-row]')].filter(Boolean)
+        : (t.id === 'mwt-chip-lv' || t.matches('[data-chip-affix-name]')
+          ? [...panels.chipForge.querySelectorAll('[data-chip-affix-row]')]
+          : []);
+      let clampedCount = 0;
+      for (const row of targetRows) {
+        const name = row.querySelector('[data-chip-affix-name]')?.value;
+        const valInput = row.querySelector('[data-chip-affix-val]');
+        const r = name ? chipValueRange(name, curLv) : null;
+        if (!valInput || !r) continue;
+        const rawVal = Number(valInput.value);
+        const clamped = !Number.isFinite(rawVal) || valInput.value === ''
+          ? r[0]
+          : Math.max(r[0], Math.min(r[1], Math.round(rawVal * 1000) / 1000));
+        if (!Number.isFinite(rawVal) || valInput.value === '' || Math.abs(clamped - rawVal) > 1e-9) {
+          valInput.value = String(clamped);
+          clampedCount++;
+        }
+      }
+      if (clampedCount > 0) {
+        showToast(`已有 ${clampedCount} 条芯片词条超出当前等级合法范围，已自动修正到允许上下限内。`, 'warn');
       }
       return;
     }
@@ -1276,6 +1352,35 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     } else if (t.id === 'mwt-mod-json') {
       jsonDirty = true;
       dirty = true;
+    } else if (t.matches('[data-basic-path][data-basic-type="level"]')) {
+      const v = Number(t.value);
+      if (Number.isFinite(v) && v > PLAYER_MAX_LEVEL) t.value = String(PLAYER_MAX_LEVEL);
+    } else if (t.id === 'mwt-car-vehicle-lv') {
+      const v = Number(t.value);
+      if (Number.isFinite(v) && v > 210) {
+        t.value = '210';
+        syncCarForgeUiState();
+      }
+    } else if (t.matches('[data-car-affix-val]')) {
+      const row = t.closest('[data-car-affix-row]');
+      const name = row?.querySelector('[data-car-affix-name]')?.value;
+      const lv = Math.max(1, Math.min(210, Math.trunc(Number(panels.carForge.querySelector('#mwt-car-vehicle-lv')?.value) || 1)));
+      const r = name ? carAffixRange(name, lv) : null;
+      const v = Number(t.value);
+      if (r && Number.isFinite(v) && v > r[1]) t.value = String(r[1]);
+    } else if (t.id === 'mwt-chip-lv') {
+      const v = Number(t.value);
+      if (Number.isFinite(v) && v > CHIP_MAX_LEVEL) {
+        t.value = String(CHIP_MAX_LEVEL);
+        syncChipForgeUiState();
+      }
+    } else if (t.matches('[data-chip-affix-val]')) {
+      const row = t.closest('[data-chip-affix-row]');
+      const name = row?.querySelector('[data-chip-affix-name]')?.value;
+      const lv = Math.max(1, Math.min(CHIP_MAX_LEVEL, Math.trunc(Number(panels.chipForge.querySelector('#mwt-chip-lv')?.value) || 1)));
+      const r = name ? chipValueRange(name, lv) : null;
+      const v = Number(t.value);
+      if (r && Number.isFinite(v) && v > r[1]) t.value = String(r[1]);
     }
   });
 
