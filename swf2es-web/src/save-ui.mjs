@@ -397,6 +397,48 @@ function injectSaveUiStyles() {
     .mwt-slot-hint.is-ok { color: #8be5ae; }
     .mwt-slot-hint.is-warn { color: #ffbe88; }
     .mwt-slot-hint.is-err { color: #ff9c94; font-weight: 600; }
+    .mwt-save-guard-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10120;
+      background: rgba(4, 8, 14, 0.84);
+      backdrop-filter: blur(3px);
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      font: 14px/1.55 'Noto Sans CJK SC', 'MWTFont', system-ui, sans-serif;
+      color: #e4eef7;
+    }
+    .mwt-save-guard-backdrop[hidden] { display: none; }
+    .mwt-save-guard-box {
+      width: min(480px, 100%);
+      background: #141e2b;
+      border: 2px solid #e74c3c;
+      border-radius: 10px;
+      padding: 20px 22px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .mwt-save-guard-box h3 {
+      margin: 0;
+      font-size: 17px;
+      color: #ff9c94;
+    }
+    .mwt-save-guard-box p {
+      margin: 0;
+      font-size: 13.5px;
+      color: #d6e3ef;
+    }
+    .mwt-save-guard-warn {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: rgba(231, 76, 60, 0.16);
+      border-left: 3px solid #e74c3c;
+      color: #ffc5bf;
+      font-size: 13px;
+    }
   `;
   document.head.append(style);
 }
@@ -476,6 +518,60 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
   const inlineConfirmEl = backdrop.querySelector('#mwt-save-inline-confirm');
   const backupsTitleEl = backdrop.querySelector('#mwt-save-backups-title');
   const backupsEl = backdrop.querySelector('#mwt-save-backups');
+
+  // 独立防呆二次确认弹窗（z-index 高于存档弹窗）：游玩中替换/覆盖/回滚/重置主存档前必弹「是 / 否」
+  const guardBackdrop = document.createElement('div');
+  guardBackdrop.id = 'mwt-save-guard-modal';
+  guardBackdrop.className = 'mwt-save-guard-backdrop';
+  guardBackdrop.hidden = true;
+  guardBackdrop.innerHTML = `
+    <div class="mwt-save-guard-box" role="alertdialog" aria-modal="true" aria-label="主存档替换防呆确认">
+      <h3 id="mwt-save-guard-title">⚠️ 您正在游玩的主存档即将被替换</h3>
+      <p id="mwt-save-guard-desc"></p>
+      <div class="mwt-save-guard-warn" id="mwt-save-guard-warn">
+        检测到本轮已经进入过存档。点击「是」将会强制退出当前进度、重新载入主题界面（约 1 秒），并替换当前主存档；如有未保存的关卡进度，请先点「否」回游戏保存。
+      </div>
+      <div class="mwt-save-actions">
+        <button type="button" class="mwt-save-btn is-danger" data-guard-action="yes">是，确认替换并退回主题界面</button>
+        <button type="button" class="mwt-save-btn" data-guard-action="no">否，取消操作</button>
+      </div>
+    </div>
+  `;
+  document.body.append(guardBackdrop);
+
+  const guardTitleEl = guardBackdrop.querySelector('#mwt-save-guard-title');
+  const guardDescEl = guardBackdrop.querySelector('#mwt-save-guard-desc');
+  const guardYesBtn = guardBackdrop.querySelector('[data-guard-action="yes"]');
+  let guardResolve = null;
+
+  function askInGameReplaceConfirm({ title, desc, yesText }) {
+    if (!inGameFn()) return Promise.resolve(true);
+    guardTitleEl.textContent = title || '⚠️ 您正在游玩的主存档即将被替换';
+    guardDescEl.textContent = desc || '继续操作将会替换您当前正在游玩的主存档，并自动退回重新载入主题界面。';
+    guardYesBtn.textContent = yesText || '是，确认替换并退回主题界面';
+    guardBackdrop.hidden = false;
+    return new Promise(resolve => {
+      guardResolve = resolve;
+    });
+  }
+
+  function finishGuard(accepted) {
+    guardBackdrop.hidden = true;
+    if (guardResolve) {
+      const fn = guardResolve;
+      guardResolve = null;
+      fn(Boolean(accepted));
+    }
+  }
+
+  guardBackdrop.addEventListener('click', event => {
+    const btn = event.target.closest('[data-guard-action]');
+    if (!btn) {
+      if (event.target === guardBackdrop) finishGuard(false);
+      return;
+    }
+    finishGuard(btn.dataset.guardAction === 'yes');
+  });
 
   let pendingImport = null; // { filename, bytes, summary, slotMap, currentSlotMap, checkedSet, targetMap }
   let pendingConfirm = null; // { type: 'clear' | 'restore' | 'delete', backupId?, label }
@@ -810,6 +906,12 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
           sourceIndex,
           targetIndex: targetMap.get(sourceIndex) ?? sourceIndex,
         }));
+      const ok = await askInGameReplaceConfirm({
+        title: '⚠️ 您正在游玩的主存档即将被替换',
+        desc: `即将按槽位合并导入「${filename}」中的 ${selections.length} 个槽位（导入前会自动为旧档存恢复点）。确认继续吗？`,
+        yesText: '是，确认导入并退回主题界面',
+      });
+      if (!ok) return;
       const didReset = await ensureSafeTitleScreenBeforeMutation();
       const res = await saveManager.importSelectedSlots(bytes, selections, filename);
       if (res.ok) {
@@ -842,6 +944,12 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
     }
     if (action === 'confirm-import' && pendingImport) {
       const { filename, bytes } = pendingImport;
+      const ok = await askInGameReplaceConfirm({
+        title: '⚠️ 您正在游玩的主存档即将被整文件替换',
+        desc: `即将用「${filename}」整文件替换当前的全部 8 个槽位（替换前会自动为旧档存恢复点）。确认继续吗？`,
+        yesText: '是，确认替换并退回主题界面',
+      });
+      if (!ok) return;
       const didReset = await ensureSafeTitleScreenBeforeMutation();
       const res = await saveManager.importBytes(bytes, filename);
       hideConfirmPanels();
@@ -929,8 +1037,14 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
     }
     if (action === 'confirm-inline' && pendingConfirm) {
       const job = pendingConfirm;
-      hideConfirmPanels();
       if (job.type === 'clear') {
+        const ok = await askInGameReplaceConfirm({
+          title: '⚠️ 您正在游玩的主存档即将被清空重置',
+          desc: '确认将当前主存档重置为初始空档？（旧进度会先自动存进历史备份保险箱，随时可回滚。）',
+          yesText: '是，确认重置并退回主题界面',
+        });
+        if (!ok) return;
+        hideConfirmPanels();
         const didReset = await ensureSafeTitleScreenBeforeMutation();
         const res = await saveManager.clearPrimary();
         if (res.ok) {
@@ -944,6 +1058,13 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
           await render();
         }
       } else if (job.type === 'restore') {
+        const ok = await askInGameReplaceConfirm({
+          title: '⚠️ 您正在游玩的主存档即将被历史备份替换',
+          desc: '确认回滚到所选历史备份？（当前进度会先自动存一份恢复点，随时可再回退。）',
+          yesText: '是，确认回滚并退回主题界面',
+        });
+        if (!ok) return;
+        hideConfirmPanels();
         const didReset = await ensureSafeTitleScreenBeforeMutation();
         const res = await saveManager.restoreBackup(job.backupId);
         if (res.ok) {
@@ -959,6 +1080,7 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
           showToast(res.error || '回滚失败', 'error');
         }
       } else if (job.type === 'delete') {
+        hideConfirmPanels();
         const res = await saveManager.deleteBackup(job.backupId);
         if (res.ok) {
           showToast('已删除该条历史备份。', 'ok');
@@ -1007,8 +1129,9 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
   });
 
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !backdrop.hidden) {
-      close();
+    if (event.key === 'Escape') {
+      if (!guardBackdrop.hidden) finishGuard(false);
+      else if (!backdrop.hidden) close();
     }
   });
 

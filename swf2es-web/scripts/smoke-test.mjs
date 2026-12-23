@@ -15,6 +15,7 @@ const distDir = path.join(webRoot, 'dist');
 const multiShot = path.join(distDir, 'smoke-multi.png');
 const singleShot = path.join(distDir, 'smoke-single.png');
 const saveModalShot = path.join(distDir, 'smoke-save-modal.png');
+const saveGuardShot = path.join(distDir, 'smoke-save-guard.png');
 const modifierModalShot = path.join(distDir, 'smoke-modifier-modal.png');
 const tabLockShot = path.join(distDir, 'smoke-tab-lock.png');
 const singleHtml = path.join(distDir, 'MWT3-swf2es-single.html');
@@ -164,8 +165,26 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
     await page.screenshot({ path: saveModalShot, fullPage: true });
   }
   await page.click('#mwt-save-import-preview [data-action="confirm-import-slots"]');
-  await page.waitForSelector('#mwt-save-import-preview[hidden]', { state: 'attached', timeout: 5000 });
+  // 此时本轮已读过档（sessionTouchedSave=true），必须先弹出「是 / 否」防呆确认弹窗！
+  await page.waitForSelector('#mwt-save-guard-modal:not([hidden])', { timeout: 5000 });
+  if (captureModalShot) {
+    fs.mkdirSync(path.dirname(saveGuardShot), { recursive: true });
+    await page.screenshot({ path: saveGuardShot, fullPage: true });
+  }
+  // 先点「否，取消操作」，确认主存档纹丝不动！
+  await page.click('#mwt-save-guard-modal [data-guard-action="no"]');
+  await page.waitForSelector('#mwt-save-guard-modal[hidden]', { state: 'attached', timeout: 5000 });
+  const stillUnchangedAfterNo = await page.evaluate(async expectedSha => {
+    const b = await window.__mwtSaveManager.getPrimaryBytes();
+    return Boolean(b && window.MwtSave.sha256Hex(b) === expectedSha);
+  }, prep.shaA);
+  // 再点一次导入并在防呆弹窗点「是」，确认退回主题界面并完成按槽位合并导入！
+  await page.click('#mwt-save-import-preview [data-action="confirm-import-slots"]');
+  await page.waitForSelector('#mwt-save-guard-modal:not([hidden])', { timeout: 5000 });
+  await page.click('#mwt-save-guard-modal [data-guard-action="yes"]');
+  await page.waitForSelector('#mwt-save-import-preview[hidden]', { state: 'attached', timeout: 15000 });
   await page.waitForSelector('#mwt-save-reload-banner:not([hidden])', { timeout: 5000 });
+  details.inGameSaveGuardYesNo = stillUnchangedAfterNo && (await page.evaluate(() => window.__mwtSessionInGame() === false));
 
   const afterSlotMerge = await page.evaluate(async () => {
     const st = await window.__mwtSaveManager.getStatus();
@@ -285,6 +304,7 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
     'modalShowsRole',
     'rejectsInvalidImport',
     'importPreviewShowsRoles',
+    'inGameSaveGuardYesNo',
     'slotSelectiveImport',
     'exportExactMatch',
     'autoPreImportBackup',
