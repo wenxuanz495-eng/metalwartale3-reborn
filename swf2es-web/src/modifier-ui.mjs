@@ -744,7 +744,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
   }
 
   function syncCarForgeUiState() {
-    const levelInput = panels.carForge.querySelector('#mwt-car-equip-lv');
+    const levelInput = panels.carForge.querySelector('#mwt-car-vehicle-lv');
     const qualitySel = panels.carForge.querySelector('#mwt-car-quality');
     const countEl = panels.carForge.querySelector('#mwt-car-affix-count');
     const addBtn = panels.carForge.querySelector('[data-mod-action="car-add-affix"]');
@@ -781,11 +781,11 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     const carOpts = cars
       .map((c, i) => {
         const qName = CAR_QUALITIES[c.color]?.[0] || c.color || '未知';
-        return `<option value="${i}"${i === selectedCarIdx ? ' selected' : ''}>${modEscapeHtml(c.cnName || c.name || c.baseLabel || '战车')} · ${qName} · 装备 ${Number(c.affixLevel || 1)} 级</option>`;
+        const showLv = Math.max(1, Math.min(210, Number(c.levelOverride || c.affixLevel || 1)));
+        return `<option value="${i}"${i === selectedCarIdx ? ' selected' : ''}>${modEscapeHtml(c.cnName || c.name || c.baseLabel || '战车')} · ${qName} · 战车 ${showLv} 级</option>`;
       })
       .join('');
     const vehicleLv = Math.max(1, Math.min(210, Number(car.levelOverride || car.affixLevel || 1)));
-    const equipLv = Math.max(1, Math.min(210, Number(car.affixLevel || vehicleLv)));
     const qOpts = Object.entries(CAR_QUALITIES)
       .map(([k, q]) => `<option value="${k}"${k === String(car.color || 'white') ? ' selected' : ''}>${q[0]}（倍率 ×${q[1]}，词条 ${q[2] === q[3] ? q[2] : `${q[2]}～${q[3]}`}）</option>`)
       .join('');
@@ -798,18 +798,17 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
 
     panels.carForge.innerHTML = `
       <div class="mwt-mod-card">
-        <h3>战车改造（战车/词条等级上限 210，严格按原版数值区间校验）</h3>
+        <h3>战车改造（战车等级上限 210，词条档位与战车等级同步绑定）</h3>
         <div class="mwt-mod-row">
           <label class="mwt-mod-field" style="flex:1 1 320px"><span>选择战车（含已装备与背包）</span><select id="mwt-car-select" class="mwt-mod-select">${carOpts}</select></label>
         </div>
         <div class="mwt-mod-grid">
-          <label class="mwt-mod-field"><span>战车等级（1～210）</span><input id="mwt-car-vehicle-lv" class="mwt-mod-input" type="number" min="1" max="210" step="1" value="${vehicleLv}"></label>
-          <label class="mwt-mod-field"><span>装备/词条等级（1～210）</span><input id="mwt-car-equip-lv" class="mwt-mod-input" type="number" min="1" max="210" step="1" value="${equipLv}"></label>
+          <label class="mwt-mod-field"><span>战车等级（1～210，同步绑定词条等级）</span><input id="mwt-car-vehicle-lv" class="mwt-mod-input" type="number" min="1" max="210" step="1" value="${vehicleLv}"></label>
           <label class="mwt-mod-field"><span>品质</span><select id="mwt-car-quality" class="mwt-mod-select">${qOpts}</select></label>
           <label class="mwt-mod-field"><span>装甲元素</span><select id="mwt-car-armor" class="mwt-mod-select">${armorOpts}</select></label>
         </div>
         <div id="mwt-car-affix-count" class="mwt-mod-muted"></div>
-        <div id="mwt-car-affix-list" style="display:flex;flex-direction:column;gap:6px">${entries.map(([n, v]) => renderCarForgeRowHtml(n, v, equipLv)).join('')}</div>
+        <div id="mwt-car-affix-list" style="display:flex;flex-direction:column;gap:6px">${entries.map(([n, v]) => renderCarForgeRowHtml(n, v, vehicleLv)).join('')}</div>
         <div class="mwt-mod-row">
           <button type="button" class="mwt-mod-btn" data-mod-action="car-add-affix">增加词条</button>
           <button type="button" class="mwt-mod-btn" data-mod-action="car-fill-max">一键填充当前等级最大值</button>
@@ -1142,7 +1141,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       renderCarForgeTab();
       return;
     }
-    if (t.id === 'mwt-car-equip-lv' || t.id === 'mwt-car-quality' || t.matches('[data-car-affix-name]')) {
+    if (t.id === 'mwt-car-vehicle-lv' || t.id === 'mwt-car-quality' || t.matches('[data-car-affix-name]')) {
       syncCarForgeUiState();
       return;
     }
@@ -1265,13 +1264,13 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         const used = new Set(rows.map(r => r.querySelector('[data-car-affix-name]').value));
         const nextName = CAR_AFFIXES.map(x => x[0]).find(n => !used.has(n));
         if (!nextName) return;
-        const lv = Number(panels.carForge.querySelector('#mwt-car-equip-lv').value) || 1;
+        const lv = Number(panels.carForge.querySelector('#mwt-car-vehicle-lv').value) || 1;
         const range = carAffixRange(nextName, lv) || [0, 0];
         list.insertAdjacentHTML('beforeend', renderCarForgeRowHtml(nextName, range[0], lv));
         syncCarForgeUiState();
       } else if (action === 'car-fill-max') {
-        const lv = Number(panels.carForge.querySelector('#mwt-car-equip-lv').value);
-        if (!Number.isInteger(lv) || lv < 1 || lv > 210) throw new Error('装备/词条等级必须是 1～210 的整数');
+        const lv = Number(panels.carForge.querySelector('#mwt-car-vehicle-lv').value);
+        if (!Number.isInteger(lv) || lv < 1 || lv > 210) throw new Error('战车等级必须是 1～210 的整数');
         let cnt = 0;
         for (const row of panels.carForge.querySelectorAll('[data-car-affix-row]')) {
           const n = row.querySelector('[data-car-affix-name]').value;
@@ -1281,7 +1280,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
             cnt++;
           }
         }
-        showToast(`已按 ${lv} 级上限填充 ${cnt} 条战车词条，请确认后点击「保存战车改造」。`, 'ok');
+        showToast(`已按战车 ${lv} 级上限填充 ${cnt} 条词条，请确认后点击「保存战车改造」。`, 'ok');
       } else if (action === 'car-save') {
         const cars = listEditableCars(d);
         const car = cars[selectedCarIdx];
@@ -1292,7 +1291,6 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         }));
         const desc = applyCarForge(car, {
           vehicleLevel: Number(panels.carForge.querySelector('#mwt-car-vehicle-lv').value),
-          equipLevel: Number(panels.carForge.querySelector('#mwt-car-equip-lv').value),
           quality: panels.carForge.querySelector('#mwt-car-quality').value,
           armor: panels.carForge.querySelector('#mwt-car-armor').value,
           affixes,

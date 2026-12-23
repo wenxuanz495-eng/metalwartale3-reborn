@@ -618,11 +618,9 @@ export function carAffixRange(name, level) {
   return (name === 'defence_max' ? defence : name === 'life_value' ? life : null)?.[band] || null;
 }
 
-export function applyCarForge(car, { vehicleLevel, equipLevel, quality, armor, affixes }) {
+export function applyCarForge(car, { vehicleLevel, quality, armor, affixes }) {
   const vLv = Number(vehicleLevel);
-  const eLv = Number(equipLevel);
   if (!Number.isInteger(vLv) || vLv < 1 || vLv > 210) throw new Error('战车等级必须是 1～210 的整数');
-  if (!Number.isInteger(eLv) || eLv < 1 || eLv > 210) throw new Error('装备/词条等级必须是 1～210 的整数');
   const q = CAR_QUALITIES[quality];
   if (!q) throw new Error('战车品质无效');
   if (!CAR_ARMORS[armor]) throw new Error('装甲元素无效');
@@ -634,7 +632,7 @@ export function applyCarForge(car, { vehicleLevel, equipLevel, quality, armor, a
   for (const row of affixes) {
     const name = row.name;
     const val = Number(row.value);
-    const range = carAffixRange(name, eLv);
+    const range = carAffixRange(name, vLv);
     if (!CAR_AFFIXES.some(x => x[0] === name) || seen.has(name)) {
       throw new Error(`战车词条无效或重复：${name}`);
     }
@@ -646,11 +644,11 @@ export function applyCarForge(car, { vehicleLevel, equipLevel, quality, armor, a
     extra[name] = Math.round(val * 1000) / 1000;
   }
   car.levelOverride = vLv;
-  car.affixLevel = eLv;
+  car.affixLevel = vLv;
   car.color = quality;
   car.defenceType = armor;
   car.extraObj = extra;
-  return `${String(car.cnName || car.name || car.baseLabel)}（战车 ${vLv} 级 · 装备 ${eLv} 级 · ${q[0]}品质 · ${affixes.length} 词条）`;
+  return `${String(car.cnName || car.name || car.baseLabel)}（战车 ${vLv} 级 · ${q[0]}品质 · ${affixes.length} 词条）`;
 }
 
 export function listEditableChips(data) {
