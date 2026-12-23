@@ -249,7 +249,7 @@ function buildSaveRuntimeBundle() {
     if (!fs.existsSync(filePath)) throw new Error(`缺少存档模块源文件：${filePath}`);
     const code = fs
       .readFileSync(filePath, 'utf8')
-      .replace(/^import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+      .replace(/^import\s+\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
       .replace(/^export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm, '');
     parts.push(`// ---- ${name} ----\n${code.trim()}`);
   }
@@ -264,6 +264,8 @@ function buildSaveRuntimeBundle() {
     '  bytesToBase64,',
     '  base64ToBytes,',
     '  inspectSaveBytes,',
+    '  encodeSavePayload,',
+    '  mergeSaveSlots,',
     '  encodeMinimalTestSaveV2,',
     '  createSaveManager,',
     '  mountSaveUI,',

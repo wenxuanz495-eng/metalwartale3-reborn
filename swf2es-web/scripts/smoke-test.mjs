@@ -136,7 +136,7 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
   });
   details.rejectsInvalidImport = Boolean(badToast && badToast.includes('拦截')) && stillShaA === prep.shaA;
 
-  // 4. 通过弹窗正式导入 saveB，确认先预览 -> 确认导入 -> 自动创建导入前恢复点
+  // 4. 通过弹窗测试「按槽位勾选合并导入」（当前为 saveA 槽位 1，从 saveB 中只勾选槽位 5，保留原槽位 1，且验证跨槽位写入）
   const bufB = Buffer.from(prep.b64B, 'base64');
   await page.setInputFiles('#mwt-save-file-input', {
     name: 'game_save.bin',
@@ -146,16 +146,62 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
   await page.waitForSelector('#mwt-save-import-preview:not([hidden])', { timeout: 5000 });
   const previewText = await page.textContent('#mwt-save-import-preview');
   details.importPreviewShowsRoles = Boolean(
-    previewText && previewText.includes('端游老档一号') && previewText.includes('Lv.88'),
+    previewText && previewText.includes('端游老档一号') && previewText.includes('Lv.88') && previewText.includes('槽位 8'),
   );
 
-  await page.click('#mwt-save-import-preview [data-action="confirm-import"]');
-  await page.waitForSelector('#mwt-save-reload-banner:not([hidden])', { timeout: 5000 });
-
+  // 取消勾选槽位 2（index=1），只保留槽位 5（index=4）并点「合并导入选中的 1 个槽位」
+  await page.uncheck('#mwt-save-import-preview input[data-slot-check="1"]');
   if (captureModalShot) {
     fs.mkdirSync(path.dirname(saveModalShot), { recursive: true });
     await page.screenshot({ path: saveModalShot, fullPage: true });
   }
+  await page.click('#mwt-save-import-preview [data-action="confirm-import-slots"]');
+  await page.waitForSelector('#mwt-save-import-preview[hidden]', { state: 'attached', timeout: 5000 });
+  await page.waitForSelector('#mwt-save-reload-banner:not([hidden])', { timeout: 5000 });
+
+  const afterSlotMerge = await page.evaluate(async () => {
+    const st = await window.__mwtSaveManager.getStatus();
+    const slots = st.primaryMeta?.summary?.slots || [];
+    const hasSlot3 = slots.some(s => s.index === 2 && s.playerName === '苍翼测试号');
+    const hasSlot5 = slots.some(s => s.index === 4 && s.playerName === '端游副号');
+    const hasSlot2 = slots.some(s => s.index === 1);
+    return {
+      ok: slots.length === 2 && hasSlot3 && hasSlot5 && !hasSlot2,
+      slots: slots.map(s => `${s.index + 1}:${s.playerName}`),
+    };
+  });
+
+  // 4b. 再测试跨槽位导入（把 saveB 槽位 2 放到目标槽位 8）
+  await page.setInputFiles('#mwt-save-file-input', {
+    name: 'game_save_cross.bin',
+    mimeType: 'application/octet-stream',
+    buffer: bufB,
+  });
+  await page.waitForSelector('#mwt-save-import-preview:not([hidden])', { timeout: 5000 });
+  await page.uncheck('#mwt-save-import-preview input[data-slot-check="4"]');
+  await page.selectOption('#mwt-save-import-preview select[data-slot-target="1"]', '7');
+  await page.click('#mwt-save-import-preview [data-action="confirm-import-slots"]');
+  await page.waitForSelector('#mwt-save-import-preview[hidden]', { state: 'attached', timeout: 5000 });
+
+  const afterCrossSlot = await page.evaluate(async () => {
+    const st = await window.__mwtSaveManager.getStatus();
+    const slots = st.primaryMeta?.summary?.slots || [];
+    const hasSlot3 = slots.some(s => s.index === 2 && s.playerName === '苍翼测试号');
+    const hasSlot5 = slots.some(s => s.index === 4 && s.playerName === '端游副号');
+    const hasSlot8 = slots.some(s => s.index === 7 && s.playerName === '端游老档一号');
+    return { ok: slots.length === 3 && hasSlot3 && hasSlot5 && hasSlot8 };
+  });
+  details.slotSelectiveImport = afterSlotMerge.ok && afterCrossSlot.ok;
+
+  // 4c. 再测试「整文件原样替换」导入 saveB（100% 原始字节匹配）
+  await page.setInputFiles('#mwt-save-file-input', {
+    name: 'game_save_full.bin',
+    mimeType: 'application/octet-stream',
+    buffer: bufB,
+  });
+  await page.waitForSelector('#mwt-save-import-preview:not([hidden])', { timeout: 5000 });
+  await page.click('#mwt-save-import-preview [data-action="confirm-import"]');
+  await page.waitForSelector('#mwt-save-import-preview[hidden]', { state: 'attached', timeout: 5000 });
 
   // 5. 测试导出字节 100% 匹配 saveB，且存在导入前自动保护备份
   const afterImport = await page.evaluate(async ({ shaA, shaB }) => {
@@ -231,6 +277,7 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
     'modalShowsRole',
     'rejectsInvalidImport',
     'importPreviewShowsRoles',
+    'slotSelectiveImport',
     'exportExactMatch',
     'autoPreImportBackup',
     'clearWithProtection',

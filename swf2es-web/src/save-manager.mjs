@@ -1,7 +1,14 @@
 // M2 官方存档持久化与多重备份管理器（IndexedDB 主存储 + localStorage 双保险镜像/降级）
 // 与端游 game_save.bin 保持 100% 原始字节互通。
 
-import { MAX_SAVE_BYTES, sha256Hex, bytesToBase64, base64ToBytes, inspectSaveBytes } from './save-codec.mjs';
+import {
+  MAX_SAVE_BYTES,
+  sha256Hex,
+  bytesToBase64,
+  base64ToBytes,
+  inspectSaveBytes,
+  mergeSaveSlots,
+} from './save-codec.mjs';
 
 const DB_NAME = 'mwt3-swf2es-saves-v1';
 const DB_VERSION = 1;
@@ -614,14 +621,59 @@ export function createSaveManager(options = {}) {
     }
 
     await writePrimaryRecord(bytes, summary, `import:${filename}`);
-    emit('imported', { filename, summary, backupCreated, size: bytes.byteLength, sha256: summary.sha256 });
+    emit('imported', { filename, mode: 'full', summary, backupCreated, size: bytes.byteLength, sha256: summary.sha256 });
     return {
       ok: true,
+      mode: 'full',
       filename,
       summary,
       backupCreated,
       size: bytes.byteLength,
       sha256: summary.sha256,
+    };
+  }
+
+  async function importSelectedSlots(rawInput, selections, filename = 'game_save.bin') {
+    await init();
+    const bytes = copyBytes(rawInput);
+    if (!bytes || bytes.byteLength === 0) {
+      return { ok: false, error: '导入文件为空' };
+    }
+
+    const merged = await mergeSaveSlots({
+      baseBytes: primaryRecord?.bytes || null,
+      incomingBytes: bytes,
+      selections,
+    });
+    if (!merged.ok) {
+      return { ok: false, error: merged.error };
+    }
+
+    let backupCreated = null;
+    if (primaryRecord && primaryRecord.bytes && primaryRecord.bytes.byteLength > 0) {
+      const bk = await createSnapshotFromRecord(primaryRecord, 'pre-import', { force: true });
+      backupCreated = stripBackupMeta(bk);
+    }
+
+    await writePrimaryRecord(merged.bytes, merged.summary, `import-slots:${filename}`);
+    emit('imported', {
+      filename,
+      mode: 'slots',
+      summary: merged.summary,
+      importedSlots: merged.importedSlots,
+      backupCreated,
+      size: merged.bytes.byteLength,
+      sha256: merged.summary.sha256,
+    });
+    return {
+      ok: true,
+      mode: 'slots',
+      filename,
+      summary: merged.summary,
+      importedSlots: merged.importedSlots,
+      backupCreated,
+      size: merged.bytes.byteLength,
+      sha256: merged.summary.sha256,
     };
   }
 
@@ -774,6 +826,7 @@ export function createSaveManager(options = {}) {
     handleApiRequest,
     inspectFileBytes,
     importBytes,
+    importSelectedSlots,
     exportPrimary,
     createBackup,
     listBackups,

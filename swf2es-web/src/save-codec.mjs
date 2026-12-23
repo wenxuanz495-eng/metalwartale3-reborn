@@ -572,7 +572,7 @@ function buildSummaryText(slots) {
   return `${slots.length} 个角色（${desc}${suffix}）`;
 }
 
-export async function inspectSaveBytes(rawInput) {
+async function decodeSaveContainer(rawInput) {
   const bytes = toUint8Array(rawInput);
   if (!bytes || bytes.byteLength === 0) {
     return { ok: false, error: '存档文件为空（0 字节）' };
@@ -617,6 +617,14 @@ export async function inspectSaveBytes(rawInput) {
     return { ok: false, error: '该文件不是有效的《超合金战记 III》存档结构' };
   }
 
+  return { ok: true, bytes, root, encoding, amfVersion, inflatedSize, v2, legacy };
+}
+
+export async function inspectSaveBytes(rawInput) {
+  const decoded = await decodeSaveContainer(rawInput);
+  if (!decoded.ok) return decoded;
+
+  const { bytes, root, encoding, amfVersion, inflatedSize, v2 } = decoded;
   const slots = [];
   if (v2) {
     for (let i = 0; i < 8; i++) {
@@ -645,10 +653,13 @@ export async function inspectSaveBytes(rawInput) {
   };
 }
 
-// 轻量 AMF3 编码器（用于生成测试存档样本，也为 M3 官方修改器预留基础）
+// 完整无损 AMF3 编码器（带字符串表、对象引用表、traits 复用，支持按槽位合并与未来 M3 修改器）
 class Amf3CodecWriter {
   constructor() {
     this.chunks = [];
+    this.strings = new Map();
+    this.objects = new Map();
+    this.traits = new Map();
   }
 
   pushByte(b) {
@@ -678,17 +689,42 @@ class Amf3CodecWriter {
     }
   }
 
+  writeDoubleRaw(val) {
+    const buf = new Uint8Array(8);
+    new DataView(buf.buffer).setFloat64(0, val, false);
+    this.pushBytes(buf);
+  }
+
   writeStringRaw(str) {
     if (!str) {
       this.writeU29(1);
       return;
     }
+    const existing = this.strings.get(str);
+    if (existing !== undefined) {
+      this.writeU29(existing << 1);
+      return;
+    }
     const encoded = CODEC_TEXT_ENCODER.encode(str);
+    this.strings.set(str, this.strings.size);
     this.writeU29((encoded.byteLength << 1) | 1);
     this.pushBytes(encoded);
   }
 
-  writeValue(val) {
+  writeObjectRefIfSeen(obj) {
+    const existing = this.objects.get(obj);
+    if (existing !== undefined) {
+      this.writeU29(existing << 1);
+      return true;
+    }
+    this.objects.set(obj, this.objects.size);
+    return false;
+  }
+
+  writeValue(val, depth = 0) {
+    if (depth > MAX_DEPTH) {
+      throw new Error('编码失败：存档对象嵌套层级过深');
+    }
     if (val === null || val === undefined) {
       this.pushByte(0x01);
       return;
@@ -698,14 +734,17 @@ class Amf3CodecWriter {
       return;
     }
     if (typeof val === 'number') {
-      if (Number.isInteger(val) && val >= -0x10000000 && val <= 0x0fffffff) {
+      if (!Number.isFinite(val)) {
+        this.pushByte(0x05);
+        this.writeDoubleRaw(0);
+        return;
+      }
+      if (Number.isInteger(val) && !Object.is(val, -0) && val >= -0x10000000 && val <= 0x0fffffff) {
         this.pushByte(0x04);
         this.writeU29(val);
       } else {
         this.pushByte(0x05);
-        const buf = new Uint8Array(8);
-        new DataView(buf.buffer).setFloat64(0, val, false);
-        this.pushBytes(buf);
+        this.writeDoubleRaw(val);
       }
       return;
     }
@@ -714,21 +753,66 @@ class Amf3CodecWriter {
       this.writeStringRaw(val);
       return;
     }
+    if (val instanceof Uint8Array) {
+      this.pushByte(0x0c);
+      if (this.writeObjectRefIfSeen(val)) return;
+      this.writeU29((val.byteLength << 1) | 1);
+      this.pushBytes(val);
+      return;
+    }
     if (Array.isArray(val)) {
       this.pushByte(0x09);
+      if (this.writeObjectRefIfSeen(val)) return;
       this.writeU29((val.length << 1) | 1);
       this.writeStringRaw('');
-      for (const item of val) this.writeValue(item);
+      for (let i = 0; i < val.length; i++) {
+        this.writeValue(val[i], depth + 1);
+      }
       return;
     }
     if (typeof val === 'object') {
+      const keys = Object.keys(val);
+      if (keys.length === 1 && keys[0] === '$date' && typeof val.$date === 'number') {
+        this.pushByte(0x08);
+        if (this.writeObjectRefIfSeen(val)) return;
+        this.writeU29(1);
+        this.writeDoubleRaw(val.$date);
+        return;
+      }
+      if (Array.isArray(val.$dense)) {
+        this.pushByte(0x09);
+        if (this.writeObjectRefIfSeen(val)) return;
+        this.writeU29((val.$dense.length << 1) | 1);
+        for (const k of keys) {
+          if (!k || k === '$dense') continue;
+          this.writeStringRaw(k);
+          this.writeValue(val[k], depth + 1);
+        }
+        this.writeStringRaw('');
+        for (let i = 0; i < val.$dense.length; i++) {
+          this.writeValue(val.$dense[i], depth + 1);
+        }
+        return;
+      }
+
       this.pushByte(0x0a);
-      this.writeU29(0x0b); // dynamic anonymous object, 0 sealed traits
-      this.writeStringRaw('');
-      for (const [k, v] of Object.entries(val)) {
-        if (!k) continue;
+      if (this.writeObjectRefIfSeen(val)) return;
+
+      const className = typeof val.$type === 'string' ? val.$type : '';
+      const traitsKey = `dyn:${className}`;
+      const existingTrait = this.traits.get(traitsKey);
+      if (existingTrait !== undefined) {
+        this.writeU29((existingTrait << 2) | 1);
+      } else {
+        this.traits.set(traitsKey, this.traits.size);
+        this.writeU29(0x0b); // inline, dynamic, 0 sealed traits
+        this.writeStringRaw(className);
+      }
+
+      for (const k of keys) {
+        if (!k || k === '$type') continue;
         this.writeStringRaw(k);
-        this.writeValue(v);
+        this.writeValue(val[k], depth + 1);
       }
       this.writeStringRaw('');
       return;
@@ -747,6 +831,167 @@ class Amf3CodecWriter {
     }
     return out;
   }
+}
+
+export async function encodeSavePayload(root) {
+  const writer = new Amf3CodecWriter();
+  writer.writeValue(root);
+  const rawAmf = writer.toUint8Array();
+  const cs = new CompressionStream('deflate-raw');
+  return runStreamTransform(rawAmf, cs, MAX_SAVE_BYTES);
+}
+
+function deepCloneSaveValue(val, seen = new Map()) {
+  if (val === null || val === undefined || typeof val !== 'object') return val;
+  if (seen.has(val)) return seen.get(val);
+  if (val instanceof Uint8Array) {
+    const copy = new Uint8Array(val.byteLength);
+    copy.set(val);
+    seen.set(val, copy);
+    return copy;
+  }
+  if (Array.isArray(val)) {
+    const arr = new Array(val.length);
+    seen.set(val, arr);
+    for (let i = 0; i < val.length; i++) {
+      arr[i] = deepCloneSaveValue(val[i], seen);
+    }
+    return arr;
+  }
+  const obj = {};
+  seen.set(val, obj);
+  for (const [k, v] of Object.entries(val)) {
+    obj[k] = deepCloneSaveValue(v, seen);
+  }
+  return obj;
+}
+
+function normalizeToV2Container(decoded) {
+  const slots = new Array(8).fill(null);
+  if (!decoded || !decoded.ok) {
+    return { localSaveVersion: 2, localSlots: slots };
+  }
+  if (decoded.v2) {
+    for (let i = 0; i < 8; i++) {
+      const slot = getSlotFromLocalSlots(decoded.root.localSlots, i);
+      if (!slot || !isPlainObject(slot) || slot.data == null) continue;
+      const info = extractSlotInfo(i, slot, slot.data);
+      if (info.isBlank) continue;
+      const cloned = deepCloneSaveValue(slot);
+      cloned.index = i;
+      if (cloned.status == null) cloned.status = 1;
+      slots[i] = cloned;
+    }
+    const container = {};
+    for (const [k, v] of Object.entries(decoded.root)) {
+      if (k === 'localSlots' || k === 'localSaveVersion') continue;
+      container[k] = deepCloneSaveValue(v);
+    }
+    container.localSaveVersion = 2;
+    container.localSlots = slots;
+    return container;
+  }
+
+  // 旧版 V1 单角色存档：按游戏 LocalSave.as 约定映射到槽位 3（下标 2）
+  const info = extractSlotInfo(2, { datetime: '旧版本地存档' }, decoded.root);
+  if (!info.isBlank) {
+    slots[2] = {
+      index: 2,
+      title: info.title,
+      datetime: info.datetime || '旧版本地存档',
+      status: 1,
+      data: deepCloneSaveValue(decoded.root),
+    };
+  }
+  return { localSaveVersion: 2, localSlots: slots };
+}
+
+/**
+ * 按槽位选择合并导入（支持 1~8 号中单选、多选、跨槽位写入，未选中的原有槽位原封不动保留）。
+ * @param {{ baseBytes?: Uint8Array|null, incomingBytes: Uint8Array, selections: Array<number|{sourceIndex: number, targetIndex?: number}> }} params
+ */
+export async function mergeSaveSlots({ baseBytes = null, incomingBytes, selections = [] }) {
+  if (!Array.isArray(selections) || selections.length === 0) {
+    return { ok: false, error: '请至少勾选 1 个要导入的槽位' };
+  }
+
+  const normalizedSelections = [];
+  const usedTargets = new Set();
+  for (const item of selections) {
+    const sourceIndex = typeof item === 'number' ? item : Number(item?.sourceIndex);
+    const targetIndex =
+      typeof item === 'number'
+        ? sourceIndex
+        : item?.targetIndex === undefined
+          ? sourceIndex
+          : Number(item.targetIndex);
+    if (!Number.isInteger(sourceIndex) || sourceIndex < 0 || sourceIndex > 7) {
+      return { ok: false, error: '来源槽位编号超出 1~8 范围' };
+    }
+    if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex > 7) {
+      return { ok: false, error: '目标槽位编号超出 1~8 范围' };
+    }
+    if (usedTargets.has(targetIndex)) {
+      return { ok: false, error: `目标槽位 ${targetIndex + 1} 被重复选择，请调整写入位置` };
+    }
+    usedTargets.add(targetIndex);
+    normalizedSelections.push({ sourceIndex, targetIndex });
+  }
+
+  const incomingDecoded = await decodeSaveContainer(incomingBytes);
+  if (!incomingDecoded.ok) {
+    return { ok: false, error: incomingDecoded.error };
+  }
+  const incomingV2 = normalizeToV2Container(incomingDecoded);
+
+  let baseDecoded = null;
+  if (baseBytes && baseBytes.byteLength > 0) {
+    const parsedBase = await decodeSaveContainer(baseBytes);
+    if (!parsedBase.ok) {
+      return { ok: false, error: `当前主存档解析失败，已中止合并以保护数据：${parsedBase.error}` };
+    }
+    baseDecoded = parsedBase;
+  }
+  const mergedV2 = normalizeToV2Container(baseDecoded);
+
+  const importedSlots = [];
+  for (const { sourceIndex, targetIndex } of normalizedSelections) {
+    const srcSlot = incomingV2.localSlots[sourceIndex];
+    if (!srcSlot || !isPlainObject(srcSlot) || srcSlot.data == null) {
+      return { ok: false, error: `导入文件的槽位 ${sourceIndex + 1} 为空，无法导入` };
+    }
+    const clonedSlot = deepCloneSaveValue(srcSlot);
+    clonedSlot.index = targetIndex;
+    if (clonedSlot.status == null) clonedSlot.status = 1;
+    mergedV2.localSlots[targetIndex] = clonedSlot;
+    const info = extractSlotInfo(targetIndex, clonedSlot, clonedSlot.data);
+    importedSlots.push({
+      sourceIndex,
+      targetIndex,
+      playerName: info.playerName,
+      level: info.level,
+      datetime: info.datetime,
+    });
+  }
+
+  let mergedBytes;
+  try {
+    mergedBytes = await encodeSavePayload(mergedV2);
+  } catch (err) {
+    return { ok: false, error: `合并重编码存档失败：${err?.message || err}` };
+  }
+
+  const summary = await inspectSaveBytes(mergedBytes);
+  if (!summary.ok) {
+    return { ok: false, error: `合并后存档自检未通过，已放弃写入：${summary.error}` };
+  }
+
+  return {
+    ok: true,
+    bytes: mergedBytes,
+    summary,
+    importedSlots,
+  };
 }
 
 export async function encodeMinimalTestSaveV2(slotList = []) {
@@ -773,9 +1018,5 @@ export async function encodeMinimalTestSaveV2(slotList = []) {
     };
   }
 
-  const writer = new Amf3CodecWriter();
-  writer.writeValue({ localSaveVersion: 2, localSlots });
-  const rawAmf = writer.toUint8Array();
-  const cs = new CompressionStream('deflate-raw');
-  return runStreamTransform(rawAmf, cs, MAX_SAVE_BYTES);
+  return encodeSavePayload({ localSaveVersion: 2, localSlots });
 }

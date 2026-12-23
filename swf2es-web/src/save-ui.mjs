@@ -291,6 +291,98 @@ function injectSaveUiStyles() {
       border: 1px dashed #2b3e52;
       border-radius: 7px;
     }
+    .mwt-slot-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mwt-slot-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 600px) {
+      .mwt-slot-grid { grid-template-columns: 1fr; }
+    }
+    .mwt-slot-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 9px 10px;
+      border-radius: 7px;
+      background: #0e1620;
+      border: 1px solid #2b3f54;
+      transition: border-color .15s, background .15s;
+    }
+    .mwt-slot-card.is-selected {
+      border-color: #ff9d50;
+      background: #172331;
+    }
+    .mwt-slot-card.is-empty {
+      opacity: 0.58;
+      border-style: dashed;
+      border-color: #243445;
+    }
+    .mwt-slot-card.is-conflict {
+      border-color: #e74c3c;
+      background: rgba(231, 76, 60, 0.12);
+    }
+    .mwt-slot-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mwt-slot-check-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #e3edf5;
+      min-width: 0;
+    }
+    .mwt-slot-check-label input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: #ff9d50;
+      cursor: pointer;
+      margin: 0;
+      flex: 0 0 auto;
+    }
+    .mwt-slot-check-label strong { color: #ff9d50; }
+    .mwt-slot-target {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #9cb3c7;
+    }
+    .mwt-slot-target select {
+      background: #192635;
+      color: #e6f0f8;
+      border: 1px solid #3c546e;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .mwt-slot-target select:disabled { opacity: 0.45; cursor: not-allowed; }
+    .mwt-slot-sub {
+      font-size: 11.5px;
+      color: #8fa3b4;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+    }
+    .mwt-slot-hint { font-size: 11.5px; }
+    .mwt-slot-hint.is-ok { color: #8be5ae; }
+    .mwt-slot-hint.is-warn { color: #ffbe88; }
+    .mwt-slot-hint.is-err { color: #ff9c94; font-weight: 600; }
   `;
   document.head.append(style);
 }
@@ -361,7 +453,7 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
   const backupsTitleEl = backdrop.querySelector('#mwt-save-backups-title');
   const backupsEl = backdrop.querySelector('#mwt-save-backups');
 
-  let pendingImport = null; // { filename, bytes, summary }
+  let pendingImport = null; // { filename, bytes, summary, slotMap, currentSlotMap, checkedSet, targetMap }
   let pendingConfirm = null; // { type: 'clear' | 'restore' | 'delete', backupId?, label }
 
   function showToast(message, tone = 'ok') {
@@ -466,21 +558,133 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
     }
   }
 
-  function showImportPreview(filename, bytes, summary) {
-    hideConfirmPanels();
-    pendingImport = { filename, bytes, summary };
+  function renderImportPreviewPanel() {
+    if (!pendingImport) return;
+    const { filename, bytes, summary, slotMap, currentSlotMap, checkedSet, targetMap } = pendingImport;
+
+    // 统计目标槽位冲突（两个已勾选的来源槽位指向了同一个目标槽位）
+    const targetCounts = new Map();
+    for (const srcIdx of checkedSet) {
+      const tgt = targetMap.get(srcIdx) ?? srcIdx;
+      targetCounts.set(tgt, (targetCounts.get(tgt) || 0) + 1);
+    }
+    const conflictTargets = new Set(
+      [...targetCounts.entries()].filter(([, cnt]) => cnt > 1).map(([tgt]) => tgt),
+    );
+
+    const populatedCount = slotMap.size;
+    const selectedCount = checkedSet.size;
+    const hasConflict = conflictTargets.size > 0;
+
+    const cardsHtml = [];
+    for (let i = 0; i < 8; i++) {
+      const srcSlot = slotMap.get(i) || null;
+      const curSame = currentSlotMap.get(i) || null;
+      if (!srcSlot) {
+        const keepText = curSame
+          ? `合并导入时保留当前：${curSame.playerName} Lv.${curSame.level}`
+          : '空槽位';
+        cardsHtml.push(`
+          <div class="mwt-slot-card is-empty" data-slot-index="${i}">
+            <div class="mwt-slot-card-top">
+              <span class="mwt-slot-check-label">
+                <input type="checkbox" disabled>
+                <span>槽位 ${i + 1} · 导入文件中为空</span>
+              </span>
+            </div>
+            <div class="mwt-slot-sub">${escapeHtml(keepText)}</div>
+          </div>
+        `);
+        continue;
+      }
+
+      const checked = checkedSet.has(i);
+      const tgtIdx = targetMap.get(i) ?? i;
+      const isConflict = checked && conflictTargets.has(tgtIdx);
+      const curAtTarget = currentSlotMap.get(tgtIdx) || null;
+
+      let hintHtml = '';
+      if (!checked) {
+        hintHtml = '<div class="mwt-slot-hint" style="color:#7e93a6;">未勾选，本次不导入</div>';
+      } else if (isConflict) {
+        hintHtml = `<div class="mwt-slot-hint is-err">目标槽位 ${tgtIdx + 1} 与其他已选项冲突，请更换写入位置</div>`;
+      } else if (curAtTarget) {
+        hintHtml = `<div class="mwt-slot-hint is-warn">将覆盖当前槽位 ${tgtIdx + 1}：${escapeHtml(curAtTarget.playerName)} Lv.${curAtTarget.level}</div>`;
+      } else {
+        hintHtml = `<div class="mwt-slot-hint is-ok">当前槽位 ${tgtIdx + 1} 为空，将直接填入</div>`;
+      }
+
+      const optionsHtml = Array.from({ length: 8 }, (_, k) =>
+        `<option value="${k}"${k === tgtIdx ? ' selected' : ''}>槽位 ${k + 1}</option>`,
+      ).join('');
+
+      cardsHtml.push(`
+        <div class="mwt-slot-card ${checked ? 'is-selected' : ''} ${isConflict ? 'is-conflict' : ''}" data-slot-index="${i}">
+          <div class="mwt-slot-card-top">
+            <label class="mwt-slot-check-label">
+              <input type="checkbox" data-slot-check="${i}"${checked ? ' checked' : ''}>
+              <span>槽位 ${i + 1} · <strong>${escapeHtml(srcSlot.playerName)}</strong> · Lv.${srcSlot.level}</span>
+            </label>
+            <label class="mwt-slot-target" title="默认写入原槽位，也可以改放到 1~8 任意槽位">
+              <span>→</span>
+              <select data-slot-target="${i}"${checked ? '' : ' disabled'}>${optionsHtml}</select>
+            </label>
+          </div>
+          ${srcSlot.datetime ? `<div class="mwt-slot-sub">时间：${escapeHtml(srcSlot.datetime)}</div>` : ''}
+          ${hintHtml}
+        </div>
+      `);
+    }
+
+    const canMerge = selectedCount > 0 && !hasConflict;
+    const mergeLabel =
+      selectedCount === 0
+        ? '请至少勾选 1 个槽位'
+        : hasConflict
+          ? '请先解决目标槽位冲突'
+          : `合并导入选中的 ${selectedCount} 个槽位`;
+
     importPreviewEl.innerHTML = `
-      <div><strong>准备导入存档：${escapeHtml(filename)}</strong>（${formatBytesHuman(bytes.byteLength)}）</div>
-      <div class="mwt-save-slots">${renderSlotsHtml(summary)}</div>
+      <div class="mwt-slot-toolbar">
+        <div>
+          <strong>准备导入存档：${escapeHtml(filename)}</strong>（${formatBytesHuman(bytes.byteLength)} · 含 ${populatedCount} 个有效槽位）
+        </div>
+        <div class="mwt-save-actions">
+          <button type="button" class="mwt-save-btn is-sm" data-action="select-all-slots"${populatedCount === 0 ? ' disabled' : ''}>全选有效槽位</button>
+          <button type="button" class="mwt-save-btn is-sm" data-action="select-none-slots"${selectedCount === 0 ? ' disabled' : ''}>取消全选</button>
+          <button type="button" class="mwt-save-btn is-sm" data-action="reset-slot-targets"${populatedCount === 0 ? ' disabled' : ''}>恢复原槽位</button>
+        </div>
+      </div>
+      <div class="mwt-slot-grid">${cardsHtml.join('')}</div>
       <div style="font-size:12.5px;color:#ffd7b5;">
-        安全保障：点击确认导入前，系统会先把你当前的浏览器存档自动存成一份「导入前自动保护」恢复点，随时可以一键回滚。
+        说明：「合并导入」只更新你勾选的槽位，其余原有角色全部保留；「整文件原样替换」会把 1~8 号槽位整体替换为导入文件。两者确认前都会先自动存一份「导入前自动保护」恢复点。
       </div>
       <div class="mwt-save-actions">
-        <button type="button" class="mwt-save-btn is-primary" data-action="confirm-import">确认导入并覆盖当前存档</button>
+        <button type="button" class="mwt-save-btn is-primary" data-action="confirm-import-slots"${canMerge ? '' : ' disabled'}>${escapeHtml(mergeLabel)}</button>
+        <button type="button" class="mwt-save-btn" data-action="confirm-import">整文件原样替换（全部 8 槽）</button>
         <button type="button" class="mwt-save-btn" data-action="cancel-confirm">取消</button>
       </div>
     `;
     importPreviewEl.hidden = false;
+  }
+
+  async function showImportPreview(filename, bytes, summary) {
+    hideConfirmPanels();
+    const status = await saveManager.getStatus();
+    const currentSlotMap = new Map();
+    for (const s of status.primaryMeta?.summary?.slots || []) {
+      currentSlotMap.set(s.index, s);
+    }
+    const slotMap = new Map();
+    const checkedSet = new Set();
+    const targetMap = new Map();
+    for (const s of summary?.slots || []) {
+      slotMap.set(s.index, s);
+      checkedSet.add(s.index);
+      targetMap.set(s.index, s.index);
+    }
+    pendingImport = { filename, bytes, summary, slotMap, currentSlotMap, checkedSet, targetMap };
+    renderImportPreviewPanel();
   }
 
   function showInlineConfirm(config) {
@@ -548,6 +752,52 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
       fileInput.click();
       return;
     }
+    if (action === 'select-all-slots' && pendingImport) {
+      pendingImport.checkedSet.clear();
+      for (const idx of pendingImport.slotMap.keys()) pendingImport.checkedSet.add(idx);
+      renderImportPreviewPanel();
+      return;
+    }
+    if (action === 'select-none-slots' && pendingImport) {
+      pendingImport.checkedSet.clear();
+      renderImportPreviewPanel();
+      return;
+    }
+    if (action === 'reset-slot-targets' && pendingImport) {
+      for (const idx of pendingImport.slotMap.keys()) pendingImport.targetMap.set(idx, idx);
+      renderImportPreviewPanel();
+      return;
+    }
+    if (action === 'confirm-import-slots' && pendingImport) {
+      const { filename, bytes, checkedSet, targetMap } = pendingImport;
+      const selections = [...checkedSet]
+        .sort((a, b) => a - b)
+        .map(sourceIndex => ({
+          sourceIndex,
+          targetIndex: targetMap.get(sourceIndex) ?? sourceIndex,
+        }));
+      const res = await saveManager.importSelectedSlots(bytes, selections, filename);
+      if (res.ok) {
+        hideConfirmPanels();
+        reloadBanner.hidden = false;
+        const importedDesc = res.importedSlots
+          .map(s =>
+            s.sourceIndex === s.targetIndex
+              ? `槽位 ${s.targetIndex + 1}（${s.playerName}）`
+              : `槽位 ${s.sourceIndex + 1}→${s.targetIndex + 1}（${s.playerName}）`,
+          )
+          .join('、');
+        showToast(
+          `已按槽位合并导入 ${res.importedSlots.length} 个角色：${importedDesc}` +
+            (res.backupCreated ? '；已自动为旧进度创建恢复点。' : '。'),
+          'ok',
+        );
+        await render();
+      } else {
+        showToast(`按槽位导入失败：${res.error}`, 'error');
+      }
+      return;
+    }
     if (action === 'confirm-import' && pendingImport) {
       const { filename, bytes } = pendingImport;
       const res = await saveManager.importBytes(bytes, filename);
@@ -555,7 +805,7 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
       if (res.ok) {
         reloadBanner.hidden = false;
         showToast(
-          `已成功导入 ${filename}（${res.summary.summaryText}）` +
+          `已整文件导入 ${filename}（${res.summary.summaryText}）` +
             (res.backupCreated ? '，并已为旧进度创建恢复点。' : '。'),
           'ok',
         );
@@ -667,9 +917,28 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
         return;
       }
       clearToast();
-      showImportPreview(file.name, bytes, checked);
+      await showImportPreview(file.name, bytes, checked);
     } catch (err) {
       showToast(`读取文件失败：${err?.message || err}`, 'error');
+    }
+  });
+
+  importPreviewEl.addEventListener('change', event => {
+    if (!pendingImport) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.matches('input[data-slot-check]')) {
+      const idx = Number(target.dataset.slotCheck);
+      if (target.checked) pendingImport.checkedSet.add(idx);
+      else pendingImport.checkedSet.delete(idx);
+      renderImportPreviewPanel();
+    } else if (target.matches('select[data-slot-target]')) {
+      const idx = Number(target.dataset.slotTarget);
+      const tgt = Number(target.value);
+      if (Number.isInteger(tgt) && tgt >= 0 && tgt <= 7) {
+        pendingImport.targetMap.set(idx, tgt);
+        renderImportPreviewPanel();
+      }
     }
   });
 
