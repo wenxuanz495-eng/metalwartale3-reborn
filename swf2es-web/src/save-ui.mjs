@@ -401,9 +401,18 @@ function injectSaveUiStyles() {
   document.head.append(style);
 }
 
-export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } = {}) {
+export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, isInGameSession, resetToTitleScreen } = {}) {
   injectSaveUiStyles();
   const reloadFn = typeof onRequestReload === 'function' ? onRequestReload : () => location.reload();
+  const inGameFn = typeof isInGameSession === 'function' ? isInGameSession : () => false;
+
+  async function ensureSafeTitleScreenBeforeMutation() {
+    if (inGameFn() && typeof resetToTitleScreen === 'function') {
+      await resetToTitleScreen();
+      return true;
+    }
+    return false;
+  }
 
   if (button) {
     button.disabled = false;
@@ -422,8 +431,8 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
       </div>
       <div class="mwt-save-body">
         <div id="mwt-save-reload-banner" class="mwt-save-banner" hidden>
-          <span>存档已更新！点击右侧按钮刷新页面，游戏将立刻载入最新存档。</span>
-          <button type="button" class="mwt-save-btn is-primary" data-action="reload-now">立即刷新并载入</button>
+          <span id="mwt-save-reload-text">存档已更新！关掉本窗口后，直接点主题界面的「读取存档」即可载入最新存档。</span>
+          <button type="button" class="mwt-save-btn is-primary" data-action="reload-now">整页刷新</button>
         </div>
         <div id="mwt-save-toast" class="mwt-save-toast" hidden></div>
 
@@ -459,6 +468,7 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
   document.body.append(backdrop);
 
   const reloadBanner = backdrop.querySelector('#mwt-save-reload-banner');
+  const reloadTextEl = backdrop.querySelector('#mwt-save-reload-text');
   const toastEl = backdrop.querySelector('#mwt-save-toast');
   const currentEl = backdrop.querySelector('#mwt-save-current');
   const fileInput = backdrop.querySelector('#mwt-save-file-input');
@@ -677,7 +687,11 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
       </div>
       <div class="mwt-slot-grid">${cardsHtml.join('')}</div>
       <div style="font-size:12.5px;color:#ffd7b5;">
-        说明：「合并导入」只更新你勾选的槽位，其余原有角色全部保留；「整文件原样替换」会把 1~8 号槽位整体替换为导入文件。两者确认前都会先自动存一份「导入前自动保护」恢复点。
+        说明：「合并导入」只更新你勾选的槽位，其余原有角色全部保留；「整文件原样替换」会把 1~8 号槽位整体替换为导入文件。两者确认前都会先自动存一份「导入前自动保护」恢复点。${
+          inGameFn()
+            ? '<br><strong style="color:#ffbe85;">安全保护：检测到本轮已进入过存档，点击确认后将自动退出当前进度并重新载入主题界面（约 1 秒），防止旧内存覆盖新存档。</strong>'
+            : ''
+        }
       </div>
       <div class="mwt-save-actions">
         <button type="button" class="mwt-save-btn is-primary" data-action="confirm-import-slots"${canMerge ? '' : ' disabled'}>${escapeHtml(mergeLabel)}</button>
@@ -796,9 +810,15 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
           sourceIndex,
           targetIndex: targetMap.get(sourceIndex) ?? sourceIndex,
         }));
+      const didReset = await ensureSafeTitleScreenBeforeMutation();
       const res = await saveManager.importSelectedSlots(bytes, selections, filename);
       if (res.ok) {
         hideConfirmPanels();
+        if (reloadTextEl) {
+          reloadTextEl.textContent = didReset
+            ? '存档已更新并已自动退回主题界面！关掉本窗口直接点「读取存档」即可载入新进度。'
+            : '存档已更新！关掉本窗口直接点主题界面的「读取存档」即可载入最新存档。';
+        }
         reloadBanner.hidden = false;
         const importedDesc = res.importedSlots
           .map(s => {
@@ -822,9 +842,15 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
     }
     if (action === 'confirm-import' && pendingImport) {
       const { filename, bytes } = pendingImport;
+      const didReset = await ensureSafeTitleScreenBeforeMutation();
       const res = await saveManager.importBytes(bytes, filename);
       hideConfirmPanels();
       if (res.ok) {
+        if (reloadTextEl) {
+          reloadTextEl.textContent = didReset
+            ? '存档已整文件导入并已自动退回主题界面！关掉本窗口直接点「读取存档」即可载入。'
+            : '存档已更新！关掉本窗口直接点主题界面的「读取存档」即可载入最新存档。';
+        }
         reloadBanner.hidden = false;
         showToast(
           `已整文件导入 ${filename}（${res.summary.summaryText}）` +
@@ -860,8 +886,10 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
       showInlineConfirm({
         type: 'clear',
         title: '确认重置为初始空档？',
-        detail: '重置后当前进度会恢复为新号，但历史备份保险箱不会被删除，且系统会先为当前进度拍一份「清空前自动保护」恢复点。',
-        confirmText: '确认重置',
+        detail:
+          '重置后当前进度会恢复为新号，但历史备份保险箱不会被删除，且系统会先为当前进度拍一份「清空前自动保护」恢复点。' +
+          (inGameFn() ? '（检测到本轮已进入过存档，确认后将自动退回并重新载入主题界面，防止旧内存覆盖。）' : ''),
+        confirmText: inGameFn() ? '确认重置并退回主题界面' : '确认重置',
         danger: true,
       });
       return;
@@ -872,8 +900,10 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
         type: 'restore',
         backupId: id,
         title: '确认回滚到这份历史备份？',
-        detail: '回滚前系统会先把当前进度存成一份「回滚前自动保护」恢复点，回滚后点击刷新即可载入该备份。',
-        confirmText: '确认回滚',
+        detail:
+          '回滚前系统会先把当前进度存成一份「回滚前自动保护」恢复点。' +
+          (inGameFn() ? '（检测到本轮已进入过存档，确认后将自动退回并重新载入主题界面，防止旧内存覆盖。）' : ''),
+        confirmText: inGameFn() ? '确认回滚并退回主题界面' : '确认回滚',
         danger: false,
       });
       return;
@@ -901,17 +931,29 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
       const job = pendingConfirm;
       hideConfirmPanels();
       if (job.type === 'clear') {
+        const didReset = await ensureSafeTitleScreenBeforeMutation();
         const res = await saveManager.clearPrimary();
         if (res.ok) {
+          if (reloadTextEl) {
+            reloadTextEl.textContent = didReset
+              ? '已重置为初始空档并自动退回主题界面，旧进度已安全存入历史备份保险箱。'
+              : '已重置为初始空档，旧进度已自动存入历史备份保险箱。';
+          }
           reloadBanner.hidden = false;
           showToast('已重置为初始空档，旧进度已自动存入历史备份保险箱。', 'ok');
           await render();
         }
       } else if (job.type === 'restore') {
+        const didReset = await ensureSafeTitleScreenBeforeMutation();
         const res = await saveManager.restoreBackup(job.backupId);
         if (res.ok) {
+          if (reloadTextEl) {
+            reloadTextEl.textContent = didReset
+              ? '已回滚到历史备份并自动退回主题界面！关掉本窗口直接点「读取存档」即可载入。'
+              : '已回滚到历史备份！关掉本窗口直接点主题界面的「读取存档」即可载入。';
+          }
           reloadBanner.hidden = false;
-          showToast(`已回滚到历史备份（${res.summary.summaryText}），请点击上方按钮刷新生效。`, 'ok');
+          showToast(`已回滚到历史备份（${res.summary.summaryText}）。`, 'ok');
           await render();
         } else {
           showToast(res.error || '回滚失败', 'error');

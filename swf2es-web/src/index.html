@@ -310,6 +310,11 @@
     button: document.querySelector('button[data-milestone="M2"]'),
     saveManager,
     statusEl,
+    isInGameSession: () => sessionTouchedSave,
+    resetToTitleScreen: async () => {
+      await mountAndLoadPlayer();
+      statusEl.textContent = '已重新载入主题界面 · 可安全读取最新存档';
+    },
   });
 
   modifierUi = window.MwtSave.mountModifierUI({
