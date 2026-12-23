@@ -120,7 +120,9 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
   await page.click('button[data-milestone="M2"]');
   await page.waitForSelector('#mwt-save-modal:not([hidden])', { timeout: 10000 });
   const modalTextBefore = await page.textContent('#mwt-save-current');
-  details.modalShowsRole = Boolean(modalTextBefore && modalTextBefore.includes('苍翼测试号') && modalTextBefore.includes('Lv.36'));
+  details.modalShowsRole = Boolean(
+    modalTextBefore && modalTextBefore.includes('槽位 01') && modalTextBefore.includes('苍翼测试号') && modalTextBefore.includes('Lv.37'),
+  );
 
   // 上传一个假冒的损坏文件，确认被拦截且主档不受影响
   await page.setInputFiles('#mwt-save-file-input', {
@@ -146,7 +148,11 @@ async function runSaveM2Test(page, { captureModalShot = false }) {
   await page.waitForSelector('#mwt-save-import-preview:not([hidden])', { timeout: 5000 });
   const previewText = await page.textContent('#mwt-save-import-preview');
   details.importPreviewShowsRoles = Boolean(
-    previewText && previewText.includes('端游老档一号') && previewText.includes('Lv.88') && previewText.includes('槽位 8'),
+    previewText &&
+      previewText.includes('槽位 03') &&
+      previewText.includes('端游老档一号') &&
+      previewText.includes('Lv.89') &&
+      previewText.includes('槽位 08'),
   );
 
   // 取消勾选槽位 2（index=1），只保留槽位 5（index=4）并点「合并导入选中的 1 个槽位」

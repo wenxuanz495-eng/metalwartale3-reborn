@@ -536,6 +536,23 @@ function isValidLegacyRoot(root) {
   return hits >= 2;
 }
 
+// 与游戏原版 ServerUI.as（getid / getindex）100% 一致的槽位号映射：
+// 游戏界面 01 号 <-> localSlots[2]；02 号 <-> localSlots[0]；03 号 <-> localSlots[1]；04~08 号 <-> localSlots[3~7]
+const RAW_INDEX_TO_DISPLAY_SLOT = [2, 3, 1, 4, 5, 6, 7, 8];
+const DISPLAY_SLOT_TO_RAW_INDEX = [2, 0, 1, 3, 4, 5, 6, 7];
+
+export function rawIndexToDisplaySlot(rawIndex) {
+  const i = Number(rawIndex);
+  if (!Number.isInteger(i) || i < 0 || i > 7) return 8;
+  return RAW_INDEX_TO_DISPLAY_SLOT[i];
+}
+
+export function displaySlotToRawIndex(displaySlot) {
+  const n = Number(displaySlot);
+  if (!Number.isInteger(n) || n < 1 || n > 8) return 7;
+  return DISPLAY_SLOT_TO_RAW_INDEX[n - 1];
+}
+
 function extractSlotInfo(index, slotObj, rawData) {
   const data = rawData ?? (isPlainObject(slotObj) ? slotObj.data : null);
   const title = isPlainObject(slotObj) && typeof slotObj.title === 'string' ? slotObj.title : '';
@@ -554,10 +571,12 @@ function extractSlotInfo(index, slotObj, rawData) {
 
   return {
     index,
+    displaySlot: rawIndexToDisplaySlot(index),
     title: title || `${playerName || '本地存档'}_${level}`,
     datetime,
     playerName: playerName || '未命名角色',
     level,
+    displayLevel: level + 1,
     isBlank: isGeneratedBlankData(data),
   };
 }
@@ -566,7 +585,7 @@ function buildSummaryText(slots) {
   if (!slots.length) return '初始空存档（暂无角色）';
   const desc = slots
     .slice(0, 3)
-    .map(s => `${s.playerName} Lv.${s.level}`)
+    .map(s => `${s.playerName} Lv.${s.displayLevel ?? (s.level + 1)}`)
     .join('、');
   const suffix = slots.length > 3 ? ` 等 ${slots.length} 个角色` : '';
   return `${slots.length} 个角色（${desc}${suffix}）`;
@@ -627,10 +646,11 @@ export async function inspectSaveBytes(rawInput) {
   const { bytes, root, encoding, amfVersion, inflatedSize, v2 } = decoded;
   const slots = [];
   if (v2) {
-    for (let i = 0; i < 8; i++) {
-      const slot = getSlotFromLocalSlots(root.localSlots, i);
+    for (let displayNo = 1; displayNo <= 8; displayNo++) {
+      const rawIdx = displaySlotToRawIndex(displayNo);
+      const slot = getSlotFromLocalSlots(root.localSlots, rawIdx);
       if (!slot || !isPlainObject(slot) || slot.data == null) continue;
-      const info = extractSlotInfo(i, slot, slot.data);
+      const info = extractSlotInfo(rawIdx, slot, slot.data);
       if (!info.isBlank) slots.push(info);
     }
   } else {
@@ -932,7 +952,7 @@ export async function mergeSaveSlots({ baseBytes = null, incomingBytes, selectio
       return { ok: false, error: '目标槽位编号超出 1~8 范围' };
     }
     if (usedTargets.has(targetIndex)) {
-      return { ok: false, error: `目标槽位 ${targetIndex + 1} 被重复选择，请调整写入位置` };
+      return { ok: false, error: `目标槽位 ${String(rawIndexToDisplaySlot(targetIndex)).padStart(2, '0')} 被重复选择，请调整写入位置` };
     }
     usedTargets.add(targetIndex);
     normalizedSelections.push({ sourceIndex, targetIndex });
@@ -958,7 +978,7 @@ export async function mergeSaveSlots({ baseBytes = null, incomingBytes, selectio
   for (const { sourceIndex, targetIndex } of normalizedSelections) {
     const srcSlot = incomingV2.localSlots[sourceIndex];
     if (!srcSlot || !isPlainObject(srcSlot) || srcSlot.data == null) {
-      return { ok: false, error: `导入文件的槽位 ${sourceIndex + 1} 为空，无法导入` };
+      return { ok: false, error: `导入文件的槽位 ${String(rawIndexToDisplaySlot(sourceIndex)).padStart(2, '0')} 为空，无法导入` };
     }
     const clonedSlot = deepCloneSaveValue(srcSlot);
     clonedSlot.index = targetIndex;
@@ -968,8 +988,11 @@ export async function mergeSaveSlots({ baseBytes = null, incomingBytes, selectio
     importedSlots.push({
       sourceIndex,
       targetIndex,
+      sourceDisplaySlot: rawIndexToDisplaySlot(sourceIndex),
+      targetDisplaySlot: rawIndexToDisplaySlot(targetIndex),
       playerName: info.playerName,
       level: info.level,
+      displayLevel: info.displayLevel,
       datetime: info.datetime,
     });
   }

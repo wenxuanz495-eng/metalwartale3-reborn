@@ -264,6 +264,8 @@ function buildSaveRuntimeBundle() {
     '  bytesToBase64,',
     '  base64ToBytes,',
     '  inspectSaveBytes,',
+    '  rawIndexToDisplaySlot,',
+    '  displaySlotToRawIndex,',
     '  encodeSavePayload,',
     '  mergeSaveSlots,',
     '  encodeMinimalTestSaveV2,',

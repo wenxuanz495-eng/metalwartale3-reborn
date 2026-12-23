@@ -1,7 +1,21 @@
 // M2 官方存档管理与历史备份保险箱 UI 弹窗
 // 全部使用页面内确认条（不调用 window.confirm / window.alert），全中文通俗文案。
 
+import { rawIndexToDisplaySlot, displaySlotToRawIndex } from './save-codec.mjs';
+
 const SAVE_UI_STYLE_ID = 'mwt-save-ui-styles';
+
+function formatSlotNo(displayNo) {
+  return String(displayNo).padStart(2, '0');
+}
+
+function getSlotDisplayNo(slot) {
+  return slot?.displaySlot ?? rawIndexToDisplaySlot(slot?.index);
+}
+
+function getSlotDisplayLevel(slot) {
+  return slot?.displayLevel ?? ((Number(slot?.level) || 0) + 1);
+}
 
 function formatBytesHuman(bytes) {
   const n = Number(bytes) || 0;
@@ -477,14 +491,14 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
   }
 
   function renderSlotsHtml(summary) {
-    const slots = summary?.slots || [];
+    const slots = [...(summary?.slots || [])].sort((a, b) => getSlotDisplayNo(a) - getSlotDisplayNo(b));
     if (!slots.length) {
       return '<div class="mwt-save-slot">当前暂无已创建的角色（完成新手教程并存档后会自动显示）</div>';
     }
     return slots
       .map(
         s =>
-          `<div class="mwt-save-slot">槽位 ${s.index + 1} · <strong>${escapeHtml(s.playerName)}</strong> · Lv.${s.level}` +
+          `<div class="mwt-save-slot">槽位 ${formatSlotNo(getSlotDisplayNo(s))} · <strong>${escapeHtml(s.playerName)}</strong> · Lv.${getSlotDisplayLevel(s)}` +
           (s.datetime ? ` · ${escapeHtml(s.datetime)}` : '') +
           '</div>',
       )
@@ -577,19 +591,21 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
     const hasConflict = conflictTargets.size > 0;
 
     const cardsHtml = [];
-    for (let i = 0; i < 8; i++) {
+    for (let displayNo = 1; displayNo <= 8; displayNo++) {
+      const i = displaySlotToRawIndex(displayNo);
+      const slotLabel = formatSlotNo(displayNo);
       const srcSlot = slotMap.get(i) || null;
       const curSame = currentSlotMap.get(i) || null;
       if (!srcSlot) {
         const keepText = curSame
-          ? `合并导入时保留当前：${curSame.playerName} Lv.${curSame.level}`
+          ? `合并导入时保留当前：${curSame.playerName} Lv.${getSlotDisplayLevel(curSame)}`
           : '空槽位';
         cardsHtml.push(`
-          <div class="mwt-slot-card is-empty" data-slot-index="${i}">
+          <div class="mwt-slot-card is-empty" data-slot-index="${i}" data-display-slot="${displayNo}">
             <div class="mwt-slot-card-top">
               <span class="mwt-slot-check-label">
                 <input type="checkbox" disabled>
-                <span>槽位 ${i + 1} · 导入文件中为空</span>
+                <span>槽位 ${slotLabel} · 导入文件中为空</span>
               </span>
             </div>
             <div class="mwt-slot-sub">${escapeHtml(keepText)}</div>
@@ -600,6 +616,8 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
 
       const checked = checkedSet.has(i);
       const tgtIdx = targetMap.get(i) ?? i;
+      const tgtDisplayNo = rawIndexToDisplaySlot(tgtIdx);
+      const tgtLabel = formatSlotNo(tgtDisplayNo);
       const isConflict = checked && conflictTargets.has(tgtIdx);
       const curAtTarget = currentSlotMap.get(tgtIdx) || null;
 
@@ -607,27 +625,29 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
       if (!checked) {
         hintHtml = '<div class="mwt-slot-hint" style="color:#7e93a6;">未勾选，本次不导入</div>';
       } else if (isConflict) {
-        hintHtml = `<div class="mwt-slot-hint is-err">目标槽位 ${tgtIdx + 1} 与其他已选项冲突，请更换写入位置</div>`;
+        hintHtml = `<div class="mwt-slot-hint is-err">目标槽位 ${tgtLabel} 与其他已选项冲突，请更换写入位置</div>`;
       } else if (curAtTarget) {
-        hintHtml = `<div class="mwt-slot-hint is-warn">将覆盖当前槽位 ${tgtIdx + 1}：${escapeHtml(curAtTarget.playerName)} Lv.${curAtTarget.level}</div>`;
+        hintHtml = `<div class="mwt-slot-hint is-warn">将覆盖当前槽位 ${tgtLabel}：${escapeHtml(curAtTarget.playerName)} Lv.${getSlotDisplayLevel(curAtTarget)}</div>`;
       } else {
-        hintHtml = `<div class="mwt-slot-hint is-ok">当前槽位 ${tgtIdx + 1} 为空，将直接填入</div>`;
+        hintHtml = `<div class="mwt-slot-hint is-ok">当前槽位 ${tgtLabel} 为空，将直接填入</div>`;
       }
 
-      const optionsHtml = Array.from({ length: 8 }, (_, k) =>
-        `<option value="${k}"${k === tgtIdx ? ' selected' : ''}>槽位 ${k + 1}</option>`,
-      ).join('');
+      const optionsHtml = Array.from({ length: 8 }, (_, k) => {
+        const optDisplayNo = k + 1;
+        const optRawIdx = displaySlotToRawIndex(optDisplayNo);
+        return `<option value="${optRawIdx}"${optRawIdx === tgtIdx ? ' selected' : ''}>槽位 ${formatSlotNo(optDisplayNo)}</option>`;
+      }).join('');
 
       cardsHtml.push(`
-        <div class="mwt-slot-card ${checked ? 'is-selected' : ''} ${isConflict ? 'is-conflict' : ''}" data-slot-index="${i}">
+        <div class="mwt-slot-card ${checked ? 'is-selected' : ''} ${isConflict ? 'is-conflict' : ''}" data-slot-index="${i}" data-display-slot="${displayNo}">
           <div class="mwt-slot-card-top">
             <label class="mwt-slot-check-label">
-              <input type="checkbox" data-slot-check="${i}"${checked ? ' checked' : ''}>
-              <span>槽位 ${i + 1} · <strong>${escapeHtml(srcSlot.playerName)}</strong> · Lv.${srcSlot.level}</span>
+              <input type="checkbox" data-slot-check="${i}" data-display-slot="${displayNo}"${checked ? ' checked' : ''}>
+              <span>槽位 ${slotLabel} · <strong>${escapeHtml(srcSlot.playerName)}</strong> · Lv.${getSlotDisplayLevel(srcSlot)}</span>
             </label>
-            <label class="mwt-slot-target" title="默认写入原槽位，也可以改放到 1~8 任意槽位">
+            <label class="mwt-slot-target" title="默认写入原槽位，也可以改放到 01~08 任意槽位">
               <span>→</span>
-              <select data-slot-target="${i}"${checked ? '' : ' disabled'}>${optionsHtml}</select>
+              <select data-slot-target="${i}" data-display-slot="${displayNo}"${checked ? '' : ' disabled'}>${optionsHtml}</select>
             </label>
           </div>
           ${srcSlot.datetime ? `<div class="mwt-slot-sub">时间：${escapeHtml(srcSlot.datetime)}</div>` : ''}
@@ -781,11 +801,13 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload } =
         hideConfirmPanels();
         reloadBanner.hidden = false;
         const importedDesc = res.importedSlots
-          .map(s =>
-            s.sourceIndex === s.targetIndex
-              ? `槽位 ${s.targetIndex + 1}（${s.playerName}）`
-              : `槽位 ${s.sourceIndex + 1}→${s.targetIndex + 1}（${s.playerName}）`,
-          )
+          .map(s => {
+            const srcNo = formatSlotNo(s.sourceDisplaySlot ?? rawIndexToDisplaySlot(s.sourceIndex));
+            const tgtNo = formatSlotNo(s.targetDisplaySlot ?? rawIndexToDisplaySlot(s.targetIndex));
+            return s.sourceIndex === s.targetIndex
+              ? `槽位 ${tgtNo}（${s.playerName}）`
+              : `槽位 ${srcNo}→${tgtNo}（${s.playerName}）`;
+          })
           .join('、');
         showToast(
           `已按槽位合并导入 ${res.importedSlots.length} 个角色：${importedDesc}` +
