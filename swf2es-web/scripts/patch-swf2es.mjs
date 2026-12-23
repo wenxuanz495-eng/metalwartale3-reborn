@@ -79,6 +79,7 @@ export function stripWasmDebugSections(input) {
  * G: 修复 DefineEditText HTML 中 Flash CS 软换行标签 <sbr /> 被静默忽略导致长文本不换行的问题。
  * H: 修复 Flash 合成字体名（*_XXpt_st、微软雅黑 Bold 等）与中文字体回退链，避免误退到 Times New Roman。
  * I: 修复设备字体单行紧凑框（如 16~18px 战斗 HUD 数字/标签）底部轻微裁切问题。
+ * J: 修复内嵌字库（embedFonts=true）缺字时静默丢弃字符的问题（如限时关 timeLimit_txt 仅嵌「限」字导致倒计时只剩单字「限」），缺字时自动回退系统字体绘制。
  * @param {string} src
  * @returns {{ code: string, stats: object }}
  */
@@ -103,11 +104,16 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorI =
     /textClipBottom\((\w+)\)\{let\s+(\w+)=this\.height-2;if\(!this\.embedFonts\|\|this\.height<4\|\|!this\.model\.text\)return\s+\2;let\s+(\w+)=this\.layout\.lines,(\w+)=\3\[Math\.min\(Math\.max\(0,\1\),\3\.length-1\)\],(\w+)=2\+\(\4\.ascent\+\4\.descent\)\/20;return\s+Math\.max\(\2,"advanced"===this\.antiAliasType\?Math\.min\(\5,this\.height\+3\):\5\)\}/;
 
+  // J: 在 layoutText.measure 中，内嵌字库缺字或无版式数据时自动回退系统字体，不再静默丢弃字符（修复限时倒计时只显示「限」字）。
+  const anchorJ =
+    /(if\((\w+)\.embedFonts\)\{let\s+(\w+)=\2\.fonts\?\.find\((\w+)\.font,\4\.bold,\4\.italic\)\?\?null;)if\(!\3\?\.layout\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1\};(let\s+(\w+)=(\w+)\(\3\.ascent,(\w+),\3\.em\),(\w+)=\7\(\3\.descent,\8,\3\.em\),(\w+)=\(0,\w+\.\w+\)\(\3,(\w+)\);)if\(!\10\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:\6,descent:\9,shown:!1\};(let\s+[\s\S]{0,260}?return\{font:\3,glyph:\10,advance:\w+,pen:\w+,run:!1,kern:\w+,ascent:\6,descent:\9,shown:!0\}\})/;
+
   const missing = [];
   if (!anchorF.test(src)) missing.push('F(readLibrary 前向位图补齐)');
   if (!anchorG.test(src)) missing.push('G(setHtml <sbr /> 软换行)');
   if (!anchorH.test(src)) missing.push('H(cssFont 中文字体映射与兜底)');
   if (!anchorI.test(src)) missing.push('I(textClipBottom 设备字体防裁切)');
+  if (!anchorJ.test(src)) missing.push('J(measure 内嵌字库缺字回退系统字体)');
   if (missing.length) {
     throw new Error(`swf2es.js 运行时修复锚点未命中：${missing.join('、')}；请检查 swf2es 版本是否变化`);
   }
@@ -138,6 +144,12 @@ export function patchSwf2esRuntimeFixes(src) {
       `textClipBottom(${argVar}){let ${bottomVar}=this.height-2;if(this.height<4||!this.model.text)return ${bottomVar};let ${linesVar}=this.layout.lines,${lineVar}=${linesVar}[Math.min(Math.max(0,${argVar}),${linesVar}.length-1)],${lineBottomVar}=2+(${lineVar}.ascent+${lineVar}.descent)/20;if(!this.embedFonts)return Math.max(${bottomVar},Math.min(${lineBottomVar},this.height+2));return Math.max(${bottomVar},"advanced"===this.antiAliasType?Math.min(${lineBottomVar},this.height+3):${lineBottomVar})}`,
   );
 
+  code = code.replace(
+    anchorJ,
+    (_, head, _fieldVar, fontVar, _fmtVar, glyphDecl, ascentVar, _twipsFn, sizeVar, descentVar, glyphVar, codeVar, foundReturn) =>
+      `${head}if(${fontVar}?.layout){${glyphDecl}if(${glyphVar}){${foundReturn.slice(0, -1)}}if(${sizeVar}<=0||${codeVar}<32&&9!==${codeVar})return{font:${fontVar},glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:${ascentVar},descent:${descentVar},shown:!1}}else if(${sizeVar}<=0||${codeVar}<32&&9!==${codeVar})return{font:${fontVar},glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1}}`,
+  );
+
   return {
     code,
     stats: {
@@ -145,6 +157,7 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorG: true,
       anchorH: true,
       anchorI: true,
+      anchorJ: true,
       bytesBefore: Buffer.byteLength(src, 'utf8'),
       bytesAfter: Buffer.byteLength(code, 'utf8'),
     },
@@ -227,6 +240,7 @@ export function patchSwf2esSource(src) {
     anchorG: runtimePatched.stats.anchorG,
     anchorH: runtimePatched.stats.anchorH,
     anchorI: runtimePatched.stats.anchorI,
+    anchorJ: runtimePatched.stats.anchorJ,
     importMetaUrlReplaced,
     bytesBefore: Buffer.byteLength(src, 'utf8'),
     bytesAfter: Buffer.byteLength(code, 'utf8'),
