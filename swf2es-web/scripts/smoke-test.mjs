@@ -471,10 +471,10 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
     storyApplied.unlockAll === false &&
     storyApplied.allPassed === false;
 
-  // 独立勾选「解锁序章」并保存
+  // 独立勾选「解锁序章」并测试右上角总保存按钮「保存修改（自动备份）」也能生效
   await page.check('#mwt-mod-tab-features input[data-flag-key="modUnlockPrologue"]');
-  await page.click('#mwt-mod-tab-features [data-mod-action="save-features"]');
-  await waitOkToast('已保存功能开关与 VIP 设置');
+  await page.click('#mwt-modifier-modal [data-mod-action="save-all"]');
+  await waitOkToast('已保存基础数值、开关与 VIP 及背包修改');
   await page.waitForTimeout(350);
   const prologueOk = await page.evaluate(async () => {
     const bytes = await window.__mwtSaveManager.getPrimaryBytes();

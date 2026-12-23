@@ -1154,6 +1154,12 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
 
     if (t.matches('[data-flag-key="modUnlockAll"], [data-flag-key="modAllLevelsPassed"]')) {
       syncFeaturesOverrideState();
+      dirty = true;
+      return;
+    }
+
+    if (t.matches('[data-flag-key]') || t.matches('input[name="mwtModVip"]')) {
+      dirty = true;
       return;
     }
 
@@ -1303,16 +1309,23 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       return;
     }
 
+    const syncFeaturesFormToData = slotData => {
+      const cbs = panels.features.querySelectorAll('[data-flag-key]');
+      if (!cbs.length) return;
+      const flags = {};
+      for (const cb of cbs) {
+        flags[cb.dataset.flagKey] = Boolean(cb.checked);
+      }
+      const vipChecked = panels.features.querySelector('input[name="mwtModVip"]:checked');
+      applySpecialFeatureFlags(slotData, flags, vipChecked ? Number(vipChecked.value) : 0);
+    };
+
     try {
       if (action === 'save-all') {
-        await persistCurrentRoot('basic', '已保存基础数值与背包修改');
+        syncFeaturesFormToData(d);
+        await persistCurrentRoot('basic', '已保存基础数值、开关与 VIP 及背包修改');
       } else if (action === 'save-features') {
-        const flags = {};
-        for (const cb of panels.features.querySelectorAll('[data-flag-key]')) {
-          flags[cb.dataset.flagKey] = Boolean(cb.checked);
-        }
-        const vipChecked = panels.features.querySelector('input[name="mwtModVip"]:checked');
-        applySpecialFeatureFlags(d, flags, vipChecked ? Number(vipChecked.value) : 0);
+        syncFeaturesFormToData(d);
         await persistCurrentRoot('features', '已保存功能开关与 VIP 设置');
       } else if (action === 'save-story') {
         const diff = Number(panels.features.querySelector('#mwt-mod-story-diff')?.value || 0);
