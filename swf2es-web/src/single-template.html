@@ -389,14 +389,14 @@ async function localFetch(input, init) {
 
   if (key.startsWith('api/')) return handleApi(key, method, body);
 
-  // 公告文件：真实文本来自内嵌资源；旧名回退到游戏更新公告。
+  // 公告文件：真实文本来自内嵌资源；统一归一化 CRLF 防止 Flash 文本框把 \r\n 渲染成双空行。
   if (key === '公告.txt' || key === '游戏公告.txt') {
     const bytes = await get('游戏更新公告.txt');
     if (!bytes) {
       markMissing('游戏更新公告.txt');
       return textReply('', 200);
     }
-    return textReply(decoder.decode(bytes), 200);
+    return textReply(decoder.decode(bytes).replace(/\r\n/g, '\n'), 200);
   }
   if (key === '游戏更新公告.txt' || key === '感谢公告.txt') {
     const bytes = await get(key);
@@ -404,7 +404,7 @@ async function localFetch(input, init) {
       markMissing(key);
       return textReply('', 404);
     }
-    return textReply(decoder.decode(bytes), 200);
+    return textReply(decoder.decode(bytes).replace(/\r\n/g, '\n'), 200);
   }
   if (key === 'favicon.ico') return reply(new Uint8Array(), 200, 'image/x-icon');
 

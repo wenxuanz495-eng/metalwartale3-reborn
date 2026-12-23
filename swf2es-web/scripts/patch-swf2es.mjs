@@ -76,6 +76,9 @@ export function stripWasmDebugSections(input) {
 /**
  * 对 swf2es.js 源码应用通用引擎修复（多文件版与单文件版共用）。
  * F: 修复 SWF 中 DefineShape 先于 DefineBits 定义（前向引用贴图）导致渲染纯红块的问题。
+ * G: 修复 DefineEditText HTML 中 Flash CS 软换行标签 <sbr /> 被静默忽略导致长文本不换行的问题。
+ * H: 修复 Flash 合成字体名（*_XXpt_st、微软雅黑 Bold 等）与中文字体回退链，避免误退到 Times New Roman。
+ * I: 修复设备字体单行紧凑框（如 16~18px 战斗 HUD 数字/标签）底部轻微裁切问题。
  * @param {string} src
  * @returns {{ code: string, stats: object }}
  */
@@ -88,20 +91,60 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorF =
     /((\w+)\.store\.seal\(\);let\s+(\w+)=new\s+\w+\.\w+\(\w+\);for\(let\s+(\w+)\s+of\s+(\w+)\.values\(\)\)"font"===\4\.type&&\3\.add\(\4\.font\);)(return\{characters:\5,)/;
 
-  if (!anchorF.test(src)) {
-    throw new Error('swf2es.js 运行时修复锚点未命中：F(readLibrary 前向位图补齐)；请检查 swf2es 版本是否变化');
+  // G: 在 TextModel.setHtml 中将 <sbr /> 与 <br /> 一同作为换行处理（修复 106 处对话/图鉴长文本不换行）。
+  const anchorG =
+    /(let\s+(\w+)="\/"===\w+\[1\],(\w+)=\w+\[2\]\.toLowerCase\(\);if\()("br"===\3)(\)\{\2\|\|\w+\(\);continue\})/;
+
+  // H: 在 cssFont 内部优化 fontFamily 映射，剥离 *_XXpt_st、规范中文字体族并挂载 MWTFont 兜底。
+  const anchorH =
+    /\(function\((\w+)\)\{switch\(\1\)\{case"_sans":return\["Arial","Helvetica","sans-serif"\];case"_serif":return\["Times New Roman","Times","serif"\];case"_typewriter":return\["Courier New","Courier","monospace"\];default:let\s+(\w+);return\[\1,\(\2=\1\.toLowerCase\(\),(\w+)\.has\(\2\)\?"sans-serif":(\w+)\.has\(\2\)\?"monospace":"serif"\)\]\}\}\)/;
+
+  // I: 在 TextObject.textClipBottom 中允许设备字体单行紧凑框最多安全溢出 2px，避免 HUD 数字底部被切。
+  const anchorI =
+    /textClipBottom\((\w+)\)\{let\s+(\w+)=this\.height-2;if\(!this\.embedFonts\|\|this\.height<4\|\|!this\.model\.text\)return\s+\2;let\s+(\w+)=this\.layout\.lines,(\w+)=\3\[Math\.min\(Math\.max\(0,\1\),\3\.length-1\)\],(\w+)=2\+\(\4\.ascent\+\4\.descent\)\/20;return\s+Math\.max\(\2,"advanced"===this\.antiAliasType\?Math\.min\(\5,this\.height\+3\):\5\)\}/;
+
+  const missing = [];
+  if (!anchorF.test(src)) missing.push('F(readLibrary 前向位图补齐)');
+  if (!anchorG.test(src)) missing.push('G(setHtml <sbr /> 软换行)');
+  if (!anchorH.test(src)) missing.push('H(cssFont 中文字体映射与兜底)');
+  if (!anchorI.test(src)) missing.push('I(textClipBottom 设备字体防裁切)');
+  if (missing.length) {
+    throw new Error(`swf2es.js 运行时修复锚点未命中：${missing.join('、')}；请检查 swf2es 版本是否变化`);
   }
 
-  const code = src.replace(
+  let code = src;
+
+  code = code.replace(
     anchorF,
     (_, prefix, _intoVar, _fontsVar, itemVar, charsVar, returnPrefix) =>
       `${prefix}for(let ${itemVar} of ${charsVar}.values())if("shape"===${itemVar}.type&&${itemVar}.bitmaps)for(let [__id,__bmp] of ${itemVar}.bitmaps)if(!__bmp){let __c=${charsVar}.get(__id);__c?.type==="bitmap"&&${itemVar}.bitmaps.set(__id,__c);}${returnPrefix}`,
+  );
+
+  code = code.replace(
+    anchorG,
+    (_, prefix, _closeVar, nameVar, _cond, suffix) =>
+      `${prefix}("br"===${nameVar}||"sbr"===${nameVar})${suffix}`,
+  );
+
+  code = code.replace(
+    anchorH,
+    (_, argVar, _tmpVar, sansSet, monoSet) =>
+      `(function(${argVar}){let __f=String(${argVar}||"").replace(/_\\d+pt_st$/i,"").replace(/\\s+(?:Bold|Regular)$/i,"").trim();switch(__f){case"_sans":return["Arial","Microsoft YaHei","MWTFont","sans-serif"];case"_serif":return["Times New Roman","SimSun","MWTFont","serif"];case"_typewriter":return["Courier New","SimSun","MWTFont","monospace"];case"SimSun":case"宋体":case"NSimSun":case"新宋体":case"MS PMincho":return["SimSun","宋体","NSimSun","MWTFont","serif"];case"Microsoft YaHei":case"微软雅黑":case"SimHei":case"黑体":case"MS PGothic":case"ＭＳ Ｐゴシック":case"FZDaHei-B02":return[__f,"Microsoft YaHei","SimHei","MWTFont","sans-serif"];default:{let __l=__f.toLowerCase();return[__f,"SimSun","MWTFont",${sansSet}.has(__l)?"sans-serif":${monoSet}.has(__l)?"monospace":"serif"]}}})`,
+  );
+
+  code = code.replace(
+    anchorI,
+    (_, argVar, bottomVar, linesVar, lineVar, lineBottomVar) =>
+      `textClipBottom(${argVar}){let ${bottomVar}=this.height-2;if(this.height<4||!this.model.text)return ${bottomVar};let ${linesVar}=this.layout.lines,${lineVar}=${linesVar}[Math.min(Math.max(0,${argVar}),${linesVar}.length-1)],${lineBottomVar}=2+(${lineVar}.ascent+${lineVar}.descent)/20;if(!this.embedFonts)return Math.max(${bottomVar},Math.min(${lineBottomVar},this.height+2));return Math.max(${bottomVar},"advanced"===this.antiAliasType?Math.min(${lineBottomVar},this.height+3):${lineBottomVar})}`,
   );
 
   return {
     code,
     stats: {
       anchorF: true,
+      anchorG: true,
+      anchorH: true,
+      anchorI: true,
       bytesBefore: Buffer.byteLength(src, 'utf8'),
       bytesAfter: Buffer.byteLength(code, 'utf8'),
     },
@@ -181,6 +224,9 @@ export function patchSwf2esSource(src) {
     anchorD: true,
     anchorE: hasE,
     anchorF: runtimePatched.stats.anchorF,
+    anchorG: runtimePatched.stats.anchorG,
+    anchorH: runtimePatched.stats.anchorH,
+    anchorI: runtimePatched.stats.anchorI,
     importMetaUrlReplaced,
     bytesBefore: Buffer.byteLength(src, 'utf8'),
     bytesAfter: Buffer.byteLength(code, 'utf8'),

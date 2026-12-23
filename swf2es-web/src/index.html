@@ -235,7 +235,7 @@
 
   async function readTextResource(key) {
     const bytes = await readResource(key);
-    return bytes ? decoder.decode(bytes) : null;
+    return bytes ? decoder.decode(bytes).replace(/\r\n/g, '\n') : null;
   }
 
   let saveUi = null;
