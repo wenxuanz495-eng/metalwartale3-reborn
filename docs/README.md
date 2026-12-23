@@ -9,7 +9,7 @@
 |---|---|---|
 | [build/](build/README.md) | Human+AI | 构建入口、可复现构建、产物布局、黄金基线 |
 | [runtime/](runtime/README.md) | Human+AI | 运行入口、开发启动、存档 |
-| [gameplay/](gameplay/README.md) | Human+AI | 玩法规则（SSOT：SEAL_RULES）、路线图、长期设计 |
+| [gameplay/](gameplay/README.md) | Human+AI | 玩法规则（SSOT：SEAL_RULES）、路线图、长期设计与原版 4399 机制/Bug 历史参考 |
 | [status/](status/README.md) | Human+AI | 项目状态、1.2 合并进度与差异台账 |
 | [postmortems/](postmortems/README.md) | Human+AI | 事故复盘与排查手册 |
 | [guides/](guides/README.md) | AI | AI 操作规程（弹速字段维护等） |
