@@ -108,6 +108,8 @@
 <script>
 'use strict';
 
+window.MwtSave.installAudioContextTracker();
+
 const $ = id => document.getElementById(id);
 const state = window.__mwtState = {
   mode: 'single',
@@ -280,6 +282,7 @@ const saveManager = window.MwtSave.createSaveManager({
   },
 });
 let modifierUi = null;
+let stabilityGuard = null;
 let lockOverlay = null;
 let playerInstance = null;
 let singleRuntimeReady = false;
@@ -350,6 +353,17 @@ modifierUi = window.MwtSave.mountModifierUI({
   },
 });
 window.__mwtModifierUi = modifierUi;
+
+stabilityGuard = window.MwtSave.mountStabilityGuard({
+  getPlayer: () => playerInstance,
+  getState: () => state,
+  statusEl,
+  isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden)),
+  onHardRecover: async () => {
+    await mountAndLoadPlayer();
+    statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
+  },
+});
 
 const tabLock = window.MwtSave.createTabLock({
   scopeKey: 'mwt3-swf2es-save-lock-v1',

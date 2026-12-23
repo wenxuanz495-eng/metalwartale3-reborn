@@ -249,6 +249,7 @@ function buildSaveRuntimeBundle() {
     'tab-lock.mjs',
     'modifier-engine.mjs',
     'modifier-ui.mjs',
+    'stability-guard.mjs',
   ];
   const parts = [];
   for (const name of files) {
@@ -284,6 +285,9 @@ function buildSaveRuntimeBundle() {
     '  createTabLock,',
     '  createTabLockOverlay,',
     '  mountModifierUI,',
+    '  installAudioContextTracker,',
+    '  mountStabilityGuard,',
+    '  resumeAllAudioContexts,',
     '};',
     'window.MwtModifier = {',
     '  loadEditableSave,',

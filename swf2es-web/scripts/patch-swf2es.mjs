@@ -80,6 +80,8 @@ export function stripWasmDebugSections(input) {
  * H: 修复 Flash 合成字体名（*_XXpt_st、微软雅黑 Bold 等）与中文字体回退链，避免误退到 Times New Roman。
  * I: 修复设备字体单行紧凑框（如 16~18px 战斗 HUD 数字/标签）底部轻微裁切问题。
  * J: 修复内嵌字库（embedFonts=true）缺字时静默丢弃字符或发糊的问题：先在同 SWF 其他内嵌矢量字库中查找对应矢量字形（确保「限时闯关 00:11:47」整句全矢量高清），仍缺字时再回退系统字体。
+ * K: 修复后台/切屏返回后的时钟跳变追帧风暴，并在可见时重置时钟、重新布局与唤醒主循环。
+ * L: 在播放器构造时挂载 WebGL 上下文丢失/恢复监听与宿主唤醒钩子，并随 unbind 清理。
  * @param {string} src
  * @returns {{ code: string, stats: object }}
  */
@@ -108,12 +110,22 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorJ =
     /(if\((\w+)\.embedFonts\)\{let\s+(\w+)=\2\.fonts\?\.find\((\w+)\.font,\4\.bold,\4\.italic\)\?\?null;)if\(!\3\?\.layout\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1\};(let\s+(\w+)=(\w+)\(\3\.ascent,(\w+),\3\.em\),(\w+)=\7\(\3\.descent,\8,\3\.em\),(\w+)=(\(0,\w+\.\w+\))\(\3,(\w+)\);)if\(!\10\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:\6,descent:\9,shown:!1\};(let\s+[\s\S]{0,260}?return\{font:\3,glyph:\10,advance:\w+,pen:\w+,run:!1,kern:\w+,ascent:\6,descent:\9,shown:!0\}\})/;
 
+  // K: 修复后台/切屏返回后的时钟跳变追帧风暴，并在可见时重置时钟、重新布局与唤醒主循环。
+  const anchorK =
+    /shown=\(\)=>\{"visible"===document\.visibilityState&&\(this\.dirty=!0\)\};tick=(?<tickArg>\w+)=>\{this\.frame=requestAnimationFrame\(this\.tick\);let\s+(?<tickFast>\w+)=null!==this\.frameTime&&\k<tickArg>-this\.frameTime<(?<frameThreshold>\w+);this\.frameTime=\k<tickArg>,this\.step\(\k<tickArg>,!0\),\k<tickFast>&&\(this\.framed=performance\.now\(\)\)\};idle=\(\)=>\{let\s+(?<idleNow>\w+)=performance\.now\(\),(?<idleDue>\w+)=\k<idleNow>-this\.framed>=\k<frameThreshold>;this\.pump=setTimeout\(this\.idle,\k<idleDue>\?1e3\/\(this\.player\.frameRate\|\|24\):\k<frameThreshold>\),\k<idleDue>&&this\.step\(\k<idleNow>,!1\)\};step\((?<stepNow>\w+),(?<stepFlag>\w+)\)\{let\s+(?<stepTime>\w+)=null===this\.last\?\k<stepNow>:Math\.max\(\k<stepNow>,this\.last\),(?<stepDelta>\w+)=null===this\.last\?0:\k<stepTime>-this\.last;this\.last=\k<stepTime>,/;
+
+  // L: 在播放器构造时挂载 WebGL 上下文丢失/恢复监听与宿主唤醒钩子，并随 unbind 清理。
+  const anchorL =
+    /document\.addEventListener\("visibilitychange",this\.shown\),this\.unbind\.push\(\(\)=>document\.removeEventListener\("visibilitychange",this\.shown\)\),this\.resize=new ResizeObserver\(\(\)=>this\.layout\(\)\),this\.resize\.observe\((?<canvasVar>\w+)\),this\.layout\(\)/;
+
   const missing = [];
   if (!anchorF.test(src)) missing.push('F(readLibrary 前向位图补齐)');
   if (!anchorG.test(src)) missing.push('G(setHtml <sbr /> 软换行)');
   if (!anchorH.test(src)) missing.push('H(cssFont 中文字体映射与兜底)');
   if (!anchorI.test(src)) missing.push('I(textClipBottom 设备字体防裁切)');
   if (!anchorJ.test(src)) missing.push('J(measure 内嵌字库缺字回退系统字体)');
+  if (!anchorK.test(src)) missing.push('K(时钟跳变钳制与后台返回唤醒)');
+  if (!anchorL.test(src)) missing.push('L(WebGL 上下文丢失恢复与宿主唤醒钩子)');
   if (missing.length) {
     throw new Error(`swf2es.js 运行时修复锚点未命中：${missing.join('、')}；请检查 swf2es 版本是否变化`);
   }
@@ -165,6 +177,16 @@ export function patchSwf2esRuntimeFixes(src) {
       `${head}let ${glyphVar}=${fontVar}?.layout?${glyphOfExpr}(${fontVar},${codeVar}):null;if(!${glyphVar}&&${fieldVar}.fonts?.byName){let __bestF=null,__bestG=null,__bestN=-1;for(let __pass=0;__pass<2&&!__bestG;__pass++)for(let __arr of ${fieldVar}.fonts.byName.values())for(let __cf of __arr){if(!__cf?.layout||__cf===${fontVar})continue;if(__pass===0&&(__cf.bold!==${fmtVar}.bold||__cf.italic!==${fmtVar}.italic))continue;let __n=__cf.glyphs?.length||0;if(__n<=__bestN)continue;let __cg=${glyphOfExpr}(__cf,${codeVar});if(__cg){__bestF=__cf;__bestG=__cg;__bestN=__n}}if(__bestG){${fontVar}=__bestF;${glyphVar}=__bestG}}if(${fontVar}?.layout&&${glyphVar}){let ${ascentVar}=${twipsFn}(${fontVar}.ascent,${sizeVar},${fontVar}.em),${descentVar}=${twipsFn}(${fontVar}.descent,${sizeVar},${fontVar}.em);${foundReturn.slice(0, -1)}}if(${sizeVar}<=0||${codeVar}<32&&9!==${codeVar})return{font:${fontVar},glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1}}`,
   );
 
+  code = code.replace(anchorK, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `shown=()=>{"visible"===document.visibilityState&&(this.dirty=!0,this.last=null,this.frameTime=null,this.layout(),!this.destroyed&&!this.frame&&this.run())};tick=${g.tickArg}=>{if(this.destroyed)return;this.frame=requestAnimationFrame(this.tick);let ${g.tickFast}=null!==this.frameTime&&${g.tickArg}-this.frameTime<${g.frameThreshold};this.frameTime=${g.tickArg},this.step(${g.tickArg},!0),${g.tickFast}&&(this.framed=performance.now())};idle=()=>{let ${g.idleNow}=performance.now(),${g.idleDue}=${g.idleNow}-this.framed>=${g.frameThreshold};this.pump=setTimeout(this.idle,${g.idleDue}?1e3/(this.player.frameRate||24):${g.frameThreshold}),${g.idleDue}&&this.step(${g.idleNow},!1)};step(${g.stepNow},${g.stepFlag}){let ${g.stepTime}=null===this.last?${g.stepNow}:Math.max(${g.stepNow},this.last),${g.stepDelta}=null===this.last?0:Math.min(100,${g.stepTime}-this.last);this.last=${g.stepTime},`;
+  });
+
+  code = code.replace(anchorL, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `document.addEventListener("visibilitychange",this.shown),this.unbind.push(()=>document.removeEventListener("visibilitychange",this.shown)),this.resize=new ResizeObserver(()=>this.layout()),this.resize.observe(${g.canvasVar});const __mwtCanvas=this.view?.canvas,__mwtOnWebglLost=ev=>{ev.preventDefault?.();this.dirty=!0;this.last=null;globalThis.__mwtOnWebglLost?.();},__mwtOnWebglRestored=()=>{this.dirty=!0;this.last=null;this.layout();!this.destroyed&&!this.frame&&this.run();globalThis.__mwtOnWebglRestored?.();};__mwtCanvas?.addEventListener("webglcontextlost",__mwtOnWebglLost);__mwtCanvas?.addEventListener("webglcontextrestored",__mwtOnWebglRestored);const __mwtWake=()=>{if(this.destroyed)return!1;this.dirty=!0;this.last=null;this.frameTime=null;this.layout();if(!this.frame)this.run();return!0;};globalThis.__mwtWakeHost=__mwtWake;this.unbind.push(()=>{__mwtCanvas?.removeEventListener("webglcontextlost",__mwtOnWebglLost);__mwtCanvas?.removeEventListener("webglcontextrestored",__mwtOnWebglRestored);if(globalThis.__mwtWakeHost===__mwtWake)globalThis.__mwtWakeHost=null;});this.layout()`;
+  });
+
   return {
     code,
     stats: {
@@ -173,6 +195,8 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorH: true,
       anchorI: true,
       anchorJ: true,
+      anchorK: true,
+      anchorL: true,
       bytesBefore: Buffer.byteLength(src, 'utf8'),
       bytesAfter: Buffer.byteLength(code, 'utf8'),
     },
@@ -256,6 +280,8 @@ export function patchSwf2esSource(src) {
     anchorH: runtimePatched.stats.anchorH,
     anchorI: runtimePatched.stats.anchorI,
     anchorJ: runtimePatched.stats.anchorJ,
+    anchorK: runtimePatched.stats.anchorK,
+    anchorL: runtimePatched.stats.anchorL,
     importMetaUrlReplaced,
     bytesBefore: Buffer.byteLength(src, 'utf8'),
     bytesAfter: Buffer.byteLength(code, 'utf8'),

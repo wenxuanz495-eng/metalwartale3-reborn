@@ -92,6 +92,9 @@
 
 <script src="./mwt-save.js"></script>
 <script>
+  window.MwtSave.installAudioContextTracker();
+</script>
+<script>
   // 诊断状态：供冒烟测试与后续 M2/M3/M5 控制栏复用。
   window.__mwtState = {
     mode: 'multi',
@@ -240,6 +243,7 @@
 
   let saveUi = null;
   let modifierUi = null;
+  let stabilityGuard = null;
   let lockOverlay = null;
   let playerInstance = null;
   let swf2esConfigured = false;
@@ -327,6 +331,17 @@
     },
   });
   window.__mwtModifierUi = modifierUi;
+
+  stabilityGuard = window.MwtSave.mountStabilityGuard({
+    getPlayer: () => playerInstance,
+    getState: () => state,
+    statusEl,
+    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden)),
+    onHardRecover: async () => {
+      await mountAndLoadPlayer();
+      statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
+    },
+  });
 
   const tabLock = window.MwtSave.createTabLock({
     scopeKey: 'mwt3-swf2es-save-lock-v1',

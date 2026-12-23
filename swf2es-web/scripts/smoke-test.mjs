@@ -649,6 +649,102 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
   };
 }
 
+async function runStabilityM4Test(page, consoleErrors = []) {
+  const details = {};
+
+  // 1. 稳定性护栏与宿主唤醒钩子必须已挂载。
+  const initial = await page.evaluate(() => ({
+    hasStability: Boolean(window.__mwtStability && typeof window.__mwtStability.getStats === 'function'),
+    hasWakeHost: typeof window.__mwtWakeHost === 'function',
+    frames: Number(window.__mwtState?.frames) || 0,
+  }));
+  details.hasStability = initial.hasStability;
+  details.hasWakeHost = initial.hasWakeHost;
+
+  // 2. 模拟按键卡住后失焦：必须自动补发 keyup 并清空按下表。
+  const keyResult = await page.evaluate(() => {
+    const before = window.__mwtStability.getStats();
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'a',
+      code: 'KeyA',
+      keyCode: 65,
+      which: 65,
+      bubbles: true,
+      cancelable: true,
+    }));
+    const during = window.__mwtStability.getStats();
+    window.dispatchEvent(new Event('blur'));
+    const after = window.__mwtStability.getStats();
+    return {
+      pressedDuring: during.pressedCount,
+      pressedAfter: after.pressedCount,
+      releasedDelta: after.releasedKeysOnBlur - before.releasedKeysOnBlur,
+      releasedTotal: after.releasedKeysOnBlur,
+    };
+  });
+  details.stuckKeyReleased =
+    keyResult.pressedDuring >= 1 &&
+    keyResult.pressedAfter === 0 &&
+    keyResult.releasedDelta >= 1 &&
+    keyResult.releasedTotal >= 1;
+
+  // 3. 模拟后台返回：focus + 手动唤醒后帧数应继续推进，且唤醒计数增加。
+  const beforeWake = await page.evaluate(() => ({
+    frames: Number(window.__mwtState?.frames) || 0,
+    wakeCount: window.__mwtStability.getStats().wakeCount,
+  }));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    window.__mwtStability.triggerWake();
+  });
+  await page.waitForTimeout(300);
+  const afterWake = await page.evaluate(() => ({
+    frames: Number(window.__mwtState?.frames) || 0,
+    wakeCount: window.__mwtStability.getStats().wakeCount,
+  }));
+  details.wakeOk = afterWake.wakeCount >= 1 && afterWake.frames > beforeWake.frames;
+
+  // 4. 模拟 WebGL 上下文丢失/恢复钩子：计数增加、帧数继续推进且无控制台错误。
+  const beforeWebgl = await page.evaluate(() => ({
+    frames: Number(window.__mwtState?.frames) || 0,
+    lost: window.__mwtStability.getStats().webglLostCount,
+    restored: window.__mwtStability.getStats().webglRestoredCount,
+  }));
+  await page.evaluate(() => {
+    window.__mwtOnWebglLost?.();
+    window.__mwtOnWebglRestored?.();
+  });
+  await page.waitForTimeout(300);
+  const afterWebgl = await page.evaluate(() => ({
+    frames: Number(window.__mwtState?.frames) || 0,
+    lost: window.__mwtStability.getStats().webglLostCount,
+    restored: window.__mwtStability.getStats().webglRestoredCount,
+  }));
+  details.webglHooksOk =
+    afterWebgl.lost >= 1 &&
+    afterWebgl.restored >= 1 &&
+    afterWebgl.frames > beforeWebgl.frames;
+  details.consoleErrorsClean = consoleErrors.length === 0;
+
+  const allKeys = [
+    'hasStability',
+    'hasWakeHost',
+    'stuckKeyReleased',
+    'wakeOk',
+    'webglHooksOk',
+    'consoleErrorsClean',
+  ];
+  return {
+    ok: allKeys.every(k => details[k] === true),
+    details,
+    keyResult,
+    beforeWake,
+    afterWake,
+    beforeWebgl,
+    afterWebgl,
+  };
+}
+
 async function runPageTest(context, { url, screenshotPath, expectedMode, captureModalShot = false }) {
   const startedAt = Date.now();
   const page = await context.newPage();
@@ -664,6 +760,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
   let failure = null;
   let state = null;
   let saveM2 = null;
+  let stabilityM4 = null;
   let modifierM3 = null;
 
   try {
@@ -713,6 +810,11 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
       saveM2 = { ok: false, error: String(err?.message || err) };
     }
     try {
+      stabilityM4 = await runStabilityM4Test(page, consoleErrors);
+    } catch (err) {
+      stabilityM4 = { ok: false, error: String(err?.message || err) };
+    }
+    try {
       modifierM3 = await runModifierM3Test(context, page, { url, captureModalShot });
     } catch (err) {
       modifierM3 = { ok: false, error: String(err?.message || err) };
@@ -736,6 +838,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     consoleErrors: consoleErrors.length === 0,
     fontUrl: typeof state?.fontUrl === 'string' && state.fontUrl.length > 0,
     saveM2: saveM2?.ok === true,
+    stabilityM4: stabilityM4?.ok === true,
     modifierM3: modifierM3?.ok === true,
   };
 
@@ -748,6 +851,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     checks,
     state,
     saveM2,
+    stabilityM4,
     modifierM3,
     pageErrors,
     consoleErrors,

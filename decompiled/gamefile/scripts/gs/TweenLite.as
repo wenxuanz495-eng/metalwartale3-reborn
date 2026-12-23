@@ -103,13 +103,14 @@ package gs
          this.tweens = [];
          this._subTweens = [];
          this._hst = this._initted = false;
+         _curTime = getTimer();
          this.initTime = _curTime;
          this.startTime = this.initTime + this.delay * 1000;
          var mode:int = $vars.overwrite == undefined || !overwriteManager.enabled && $vars.overwrite > 1 ? int(overwriteManager.mode) : int($vars.overwrite);
          if(_all[$target] == undefined || $target != null && mode == 1)
          {
             delete _all[$target];
-            _all[$target] = new Dictionary(true);
+            _all[$target] = new Dictionary(false);
          }
          else if(mode > 1 && this.delay == 0)
          {
