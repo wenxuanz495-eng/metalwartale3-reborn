@@ -21,6 +21,7 @@ import {
   getVipRank,
   computeStoryVipRank,
   applySpecialFeatureFlags,
+  applyVipRank,
   freeHeartLabel,
   detectClearedLevelIndex,
   applyStoryProgressToLevel,
@@ -72,9 +73,9 @@ const QUICK_GROUPS = [
   {
     title: '耐久属性',
     fields: [
-      ['基础耐久', 'baseLife', 'number'],
-      ['车身耐久', 'carLife', 'number'],
-      ['永久耐久', 'foreverLife', 'number'],
+      ['基础耐久（进游戏按等级重算）', 'baseLife', 'number'],
+      ['车身耐久（进游戏按战车重算）', 'carLife', 'number'],
+      ['永久耐久（持久生效）', 'foreverLife', 'number'],
       ['当前耐久', 'nowLife', 'number'],
     ],
   },
@@ -540,6 +541,10 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
   let itemQuery = '';
   let fieldQuery = '';
   let dirty = false;
+  let featuresDirty = false;
+  let carForgeDirty = false;
+  let chipForgeDirty = false;
+  let jsonDirty = false;
 
   function showToast(msg, tone = 'ok') {
     toastEl.dataset.tone = tone;
@@ -1019,6 +1024,11 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
   }
 
   async function reloadData(keepRawIndex = -1) {
+    dirty = false;
+    featuresDirty = false;
+    carForgeDirty = false;
+    chipForgeDirty = false;
+    jsonDirty = false;
     const res = await loadEditableSave(saveManager);
     if (!res.ok) {
       rootData = null;
@@ -1114,6 +1124,10 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     selectedRawIndex = Number(slotSelectEl.value);
     selectedCarIdx = 0;
     selectedChipIdx = 0;
+    featuresDirty = false;
+    carForgeDirty = false;
+    chipForgeDirty = false;
+    jsonDirty = false;
     renderAllTabs();
   });
 
@@ -1125,11 +1139,19 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
 
     if (t.matches('[data-flag-key="modUnlockAll"], [data-flag-key="modAllLevelsPassed"]')) {
       syncFeaturesOverrideState();
+      featuresDirty = true;
       dirty = true;
       return;
     }
 
     if (t.matches('[data-flag-key]') || t.matches('input[name="mwtModVip"]')) {
+      featuresDirty = true;
+      dirty = true;
+      return;
+    }
+
+    if (t.id === 'mwt-mod-json') {
+      jsonDirty = true;
       dirty = true;
       return;
     }
@@ -1187,8 +1209,18 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       renderCarForgeTab();
       return;
     }
-    if (t.id === 'mwt-car-vehicle-lv' || t.id === 'mwt-car-quality' || t.matches('[data-car-affix-name]')) {
-      syncCarForgeUiState();
+    if (
+      t.id === 'mwt-car-vehicle-lv' ||
+      t.id === 'mwt-car-quality' ||
+      t.id === 'mwt-car-armor' ||
+      t.matches('[data-car-affix-name]') ||
+      t.matches('[data-car-affix-val]')
+    ) {
+      carForgeDirty = true;
+      dirty = true;
+      if (t.id === 'mwt-car-vehicle-lv' || t.id === 'mwt-car-quality' || t.matches('[data-car-affix-name]')) {
+        syncCarForgeUiState();
+      }
       return;
     }
 
@@ -1197,8 +1229,12 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       renderChipForgeTab();
       return;
     }
-    if (t.id === 'mwt-chip-lv' || t.matches('[data-chip-affix-name]')) {
-      syncChipForgeUiState();
+    if (t.id === 'mwt-chip-lv' || t.matches('[data-chip-affix-name]') || t.matches('[data-chip-affix-val]')) {
+      chipForgeDirty = true;
+      dirty = true;
+      if (t.id === 'mwt-chip-lv' || t.matches('[data-chip-affix-name]')) {
+        syncChipForgeUiState();
+      }
       return;
     }
 
@@ -1236,6 +1272,9 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       renderAdvancedTab();
       const input = panels.advanced.querySelector('#mwt-mod-field-filter');
       if (input) { input.focus(); input.setSelectionRange(fieldQuery.length, fieldQuery.length); }
+    } else if (t.id === 'mwt-mod-json') {
+      jsonDirty = true;
+      dirty = true;
     }
   });
 
@@ -1270,47 +1309,121 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       return;
     }
 
-    const syncFeaturesFormToData = slotData => {
+    const syncFeaturesFormToData = (slotData, { excludeStoryOverrides = false } = {}) => {
       const cbs = panels.features.querySelectorAll('[data-flag-key]');
       if (!cbs.length) return;
       const flags = {};
       for (const cb of cbs) {
-        flags[cb.dataset.flagKey] = Boolean(cb.checked);
+        const key = cb.dataset.flagKey;
+        if (excludeStoryOverrides && (key === 'modUnlockAll' || key === 'modAllLevelsPassed')) continue;
+        flags[key] = Boolean(cb.checked);
       }
       const vipChecked = panels.features.querySelector('input[name="mwtModVip"]:checked');
-      applySpecialFeatureFlags(slotData, flags, vipChecked ? Number(vipChecked.value) : 0);
+      const vipVal = vipChecked ? Number(vipChecked.value) : 0;
+      if (excludeStoryOverrides) {
+        // 应用剧情进度会主动清除 modUnlockAll / modAllLevelsPassed，避免旧覆盖标记反向强制解锁序章。
+        const prevUnlockAll = slotData.modUnlockAll;
+        const prevPassAll = slotData.modAllLevelsPassed;
+        slotData.modUnlockAll = false;
+        slotData.modAllLevelsPassed = false;
+        applySpecialFeatureFlags(slotData, flags, vipVal);
+        slotData.modUnlockAll = prevUnlockAll;
+        slotData.modAllLevelsPassed = prevPassAll;
+      } else {
+        applySpecialFeatureFlags(slotData, flags, vipVal);
+      }
+    };
+
+    const applyCarForgeFormToData = slotData => {
+      const cars = listEditableCars(slotData);
+      const car = cars[selectedCarIdx];
+      if (!car) throw new Error('所选战车不存在');
+      const affixes = [...panels.carForge.querySelectorAll('[data-car-affix-row]')].map(r => ({
+        name: r.querySelector('[data-car-affix-name]').value,
+        value: Number(r.querySelector('[data-car-affix-val]').value),
+      }));
+      return applyCarForge(car, {
+        vehicleLevel: Number(panels.carForge.querySelector('#mwt-car-vehicle-lv').value),
+        quality: panels.carForge.querySelector('#mwt-car-quality').value,
+        armor: panels.carForge.querySelector('#mwt-car-armor').value,
+        affixes,
+      });
+    };
+
+    const applyChipForgeFormToData = slotData => {
+      const chips = listEditableChips(slotData);
+      const chip = chips[selectedChipIdx];
+      if (!chip) throw new Error('所选芯片不存在');
+      const affixes = [...panels.chipForge.querySelectorAll('[data-chip-affix-row]')].map(r => ({
+        name: r.querySelector('[data-chip-affix-name]').value,
+        value: Number(r.querySelector('[data-chip-affix-val]').value),
+      }));
+      return applyChipForge(chip, {
+        level: Number(panels.chipForge.querySelector('#mwt-chip-lv').value),
+        affixes,
+      });
+    };
+
+    const applyRawJsonFormToData = () => {
+      const jsonEl = panels.advanced.querySelector('#mwt-mod-json');
+      const parsed = JSON.parse(jsonEl.value);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('角色数据根节点必须是 JSON 对象');
+      }
+      rootData.localSlots[selectedRawIndex].data = parsed;
+      return parsed;
     };
 
     try {
       if (action === 'save-all') {
-        syncFeaturesFormToData(d);
-        await persistCurrentRoot('basic', '已保存基础数值、开关与 VIP 及背包修改');
+        if (activeTab === 'advanced' && jsonDirty) {
+          applyRawJsonFormToData();
+          await persistCurrentRoot('raw-json', '已应用并保存原始 JSON 修改');
+        } else {
+          syncFeaturesFormToData(d);
+          if (carForgeDirty) {
+            const cars = listEditableCars(d);
+            if (cars[selectedCarIdx]) applyCarForgeFormToData(d);
+          }
+          if (chipForgeDirty) {
+            const chips = listEditableChips(d);
+            if (chips[selectedChipIdx]) applyChipForgeFormToData(d);
+          }
+          await persistCurrentRoot('basic', '已保存当前修改（含基础数值、开关与 VIP 及已改动项）');
+        }
       } else if (action === 'save-features') {
         syncFeaturesFormToData(d);
         await persistCurrentRoot('features', '已保存功能开关与 VIP 设置');
       } else if (action === 'save-story') {
+        if (featuresDirty) syncFeaturesFormToData(d, { excludeStoryOverrides: true });
         const levelIdx = Number(panels.features.querySelector('#mwt-mod-story')?.value);
         const vipChecked = panels.features.querySelector('input[name="mwtModVip"]:checked');
         const followVip = vipChecked ? Number(vipChecked.value) < 0 : Boolean(d.modVipFollowStory);
         const res = applyStoryProgressToLevel(d, levelIdx, { followVip });
+        if (!followVip && vipChecked) applyVipRank(d, Number(vipChecked.value));
         const vipNames = ['无 VIP', '青铜', '白银', '黄金', '钻石'];
         const vipSuffix = res.vipFollow ? `，VIP 已随关卡同步为「${vipNames[res.vipRank] || '无 VIP'}」` : '';
         await persistCurrentRoot('story', `剧情进度已设为「${res.label}」${vipSuffix}`);
       } else if (action === 'card-delta') {
+        if (featuresDirty) syncFeaturesFormToData(d);
         const cardName = btn.dataset.card;
         const delta = Number(btn.dataset.delta);
         const now = adjustSpecialCard(d, cardName, delta);
         const label = cardName === 'research_upgrade_card' ? '研发升级卡' : '精英副本挑战卡';
         await persistCurrentRoot('special-card', `${delta > 0 ? '已发放' : '已移除'} 1 张${label}（当前 ${now} 张）`);
       } else if (action === 'add-custom-car') {
+        if (featuresDirty) syncFeaturesFormToData(d);
         const sel = panels.items.querySelector('#mwt-mod-custom-car');
         const name = addCustomCarToSlot(d, sel.value);
         await persistCurrentRoot('custom-car', `已将定制战车「${name}」加入车身背包`);
       } else if (action === 'add-custom-weapon') {
+        if (featuresDirty) syncFeaturesFormToData(d);
         const sel = panels.items.querySelector('#mwt-mod-custom-weapon');
         const info = addCustomWeaponToSlot(d, sel.value);
         await persistCurrentRoot('custom-weapon', `已将定制武器「${info.name}」加入${info.bagLabel}`);
       } else if (action === 'car-del-affix') {
+        carForgeDirty = true;
+        dirty = true;
         btn.closest('[data-car-affix-row]')?.remove();
         syncCarForgeUiState();
       } else if (action === 'car-add-affix') {
@@ -1324,6 +1437,8 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         const lv = Number(panels.carForge.querySelector('#mwt-car-vehicle-lv').value) || 1;
         const range = carAffixRange(nextName, lv) || [0, 0];
         list.insertAdjacentHTML('beforeend', renderCarForgeRowHtml(nextName, range[0], lv));
+        carForgeDirty = true;
+        dirty = true;
         syncCarForgeUiState();
       } else if (action === 'car-fill-max') {
         const lv = Number(panels.carForge.querySelector('#mwt-car-vehicle-lv').value);
@@ -1337,23 +1452,16 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
             cnt++;
           }
         }
+        carForgeDirty = true;
+        dirty = true;
         showToast(`已按战车 ${lv} 级上限填充 ${cnt} 条词条，请确认后点击「保存战车改造」。`, 'ok');
       } else if (action === 'car-save') {
-        const cars = listEditableCars(d);
-        const car = cars[selectedCarIdx];
-        if (!car) throw new Error('所选战车不存在');
-        const affixes = [...panels.carForge.querySelectorAll('[data-car-affix-row]')].map(r => ({
-          name: r.querySelector('[data-car-affix-name]').value,
-          value: Number(r.querySelector('[data-car-affix-val]').value),
-        }));
-        const desc = applyCarForge(car, {
-          vehicleLevel: Number(panels.carForge.querySelector('#mwt-car-vehicle-lv').value),
-          quality: panels.carForge.querySelector('#mwt-car-quality').value,
-          armor: panels.carForge.querySelector('#mwt-car-armor').value,
-          affixes,
-        });
+        if (featuresDirty) syncFeaturesFormToData(d);
+        const desc = applyCarForgeFormToData(d);
         await persistCurrentRoot('car-forge', `战车改造已保存：${desc}`);
       } else if (action === 'chip-del-affix') {
+        chipForgeDirty = true;
+        dirty = true;
         btn.closest('[data-chip-affix-row]')?.remove();
         syncChipForgeUiState();
       } else if (action === 'chip-add-affix') {
@@ -1369,6 +1477,8 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         if (!nextName) throw new Error('没有更多可用且不重复的芯片词条');
         const r = chipValueRange(nextName, lv) || [0, 0];
         list.insertAdjacentHTML('beforeend', renderChipForgeRowHtml(chip, nextName, r[0], lv));
+        chipForgeDirty = true;
+        dirty = true;
         syncChipForgeUiState();
       } else if (action === 'chip-fill-max') {
         const lv = Number(panels.chipForge.querySelector('#mwt-chip-lv').value);
@@ -1384,21 +1494,15 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
             cnt++;
           }
         }
+        chipForgeDirty = true;
+        dirty = true;
         showToast(`已按 ${lv} 级上限填充 ${cnt} 条芯片词条，请确认后点击「保存芯片洗练」。`, 'ok');
       } else if (action === 'chip-save') {
-        const chips = listEditableChips(d);
-        const chip = chips[selectedChipIdx];
-        if (!chip) throw new Error('所选芯片不存在');
-        const affixes = [...panels.chipForge.querySelectorAll('[data-chip-affix-row]')].map(r => ({
-          name: r.querySelector('[data-chip-affix-name]').value,
-          value: Number(r.querySelector('[data-chip-affix-val]').value),
-        }));
-        const desc = applyChipForge(chip, {
-          level: Number(panels.chipForge.querySelector('#mwt-chip-lv').value),
-          affixes,
-        });
+        if (featuresDirty) syncFeaturesFormToData(d);
+        const desc = applyChipForgeFormToData(d);
         await persistCurrentRoot('chip-forge', `芯片洗练已保存：${desc}`);
       } else if (action === 'fix-zero-cars') {
+        if (featuresDirty) syncFeaturesFormToData(d);
         const { rerolled, rounded } = fixZeroCarAffixesInRoot(rootData);
         if (rerolled === 0 && rounded === 0) {
           showToast('已检查所有槽位战车：未发现全 0 属性或长小数异常，无需改动。', 'ok');
@@ -1406,9 +1510,11 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
           await persistCurrentRoot('fix-zero-cars', `已修复 ${rerolled} 辆全 0 属性战车、清理 ${rounded} 辆长小数词条`);
         }
       } else if (action === 'prep-liveness') {
+        if (featuresDirty) syncFeaturesFormToData(d);
         prepareLivenessForSlot(d);
         await persistCurrentRoot('prep-liveness', '已生成 100 活跃度且五档奖励未领取的测试状态');
       } else if (action === 'complete-tasks') {
+        if (featuresDirty) syncFeaturesFormToData(d);
         const n = completeActiveTasksForSlot(d);
         if (n === 0) showToast('当前槽位没有处于进行中的任务。', 'warn');
         else await persistCurrentRoot('complete-tasks', `已将 ${n} 个进行中任务标为完成`);
@@ -1418,12 +1524,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         jsonEl.value = JSON.stringify(parsed, null, 2);
         showToast('JSON 格式校验通过并已格式化。', 'ok');
       } else if (action === 'apply-json') {
-        const jsonEl = panels.advanced.querySelector('#mwt-mod-json');
-        const parsed = JSON.parse(jsonEl.value);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('角色数据根节点必须是 JSON 对象');
-        }
-        rootData.localSlots[selectedRawIndex].data = parsed;
+        applyRawJsonFormToData();
         await persistCurrentRoot('raw-json', '已应用并保存原始 JSON 修改');
       }
     } catch (err) {

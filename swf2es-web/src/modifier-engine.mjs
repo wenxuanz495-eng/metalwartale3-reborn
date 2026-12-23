@@ -208,6 +208,7 @@ export function normalizeCurrencyMirrors(root) {
     const d = slot.data;
     if (Object.prototype.hasOwnProperty.call(d, 'GCoin')) d.GCoin2 = d.GCoin;
     if (Object.prototype.hasOwnProperty.call(d, 'MCoin')) d.MCoin2 = d.MCoin;
+    if (Object.prototype.hasOwnProperty.call(d, 'level')) d.level2 = d.level;
     slot.index = i;
     if (typeof d.playerName === 'string' && d.playerName.trim()) {
       const lv = Number.isFinite(Number(d.level)) ? Math.max(0, Math.floor(Number(d.level))) : 0;
@@ -365,7 +366,7 @@ export function applyVipRank(data, rank) {
   if (!data.vipData || typeof data.vipData !== 'object') data.vipData = {};
   const vip = data.vipData;
   if (typeof vip.giftGetB !== 'boolean') vip.giftGetB = false;
-  if (typeof vip.experienceTime !== 'number') vip.experienceTime = 0;
+  if (typeof vip.experienceTime !== 'number') vip.experienceTime = -100;
   const isFollow = rank === 'follow' || Number(rank) < 0;
   data.modVipFollowStory = isFollow;
   const resolved = isFollow ? computeStoryVipRank(data) : Number(rank);
@@ -375,12 +376,13 @@ export function applyVipRank(data, rank) {
     vip.durationTime = '';
     vip.buffGetB = false;
     vip.buffTime = 0;
-    vip.experienceTime = 0;
+    vip.experienceTime = -100;
   } else {
     vip.nowVip = `vipCard_${10 + r}`;
     vip.durationTime = '';
     vip.buffGetB = true;
-    if (!(Number(vip.buffTime) > 0)) vip.buffTime = 1;
+    vip.buffTime = -100;
+    vip.experienceTime = -100;
   }
   data.growVip = r > 0;
   return vip.nowVip;

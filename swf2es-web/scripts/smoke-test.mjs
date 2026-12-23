@@ -479,6 +479,8 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
       hasP2_0_200: Object.prototype.hasOwnProperty.call(so, 'p2_0_200'),
       vipNow: d?.vipData?.nowVip,
       vipFollow: d?.modVipFollowStory,
+      vipExp: d?.vipData?.experienceTime,
+      vipBuff: d?.vipData?.buffTime,
     };
   });
 
@@ -494,12 +496,48 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
     storyRollback.hasP1_0_28 === false &&
     storyRollback.hasP2_0_200 === false &&
     storyRollback.vipNow === 'vipCard_11' &&
-    storyRollback.vipFollow === true;
+    storyRollback.vipFollow === true &&
+    storyRollback.vipExp === -100 &&
+    storyRollback.vipBuff === -100;
+
+  // 显式点击「跟随关卡」+「保存开关与 VIP」，校验 modVipFollowStory 持久化且 VIP 不会被 FTimer 清空
+  await page.check('#mwt-mod-tab-features input[name="mwtModVip"][value="-1"]');
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-features"]');
+  await waitOkToast('已保存功能开关与 VIP 设置');
+  await page.waitForTimeout(350);
+  const followSaveOk = await page.evaluate(async () => {
+    const bytes = await window.__mwtSaveManager.getPrimaryBytes();
+    const decoded = await window.MwtSave.decodeSaveContainer(bytes);
+    const d = decoded?.root?.localSlots?.[2]?.data;
+    return {
+      follow: d?.modVipFollowStory,
+      vipNow: d?.vipData?.nowVip,
+      vipExp: d?.vipData?.experienceTime,
+      vipBuff: d?.vipData?.buffTime,
+    };
+  });
+
+  // 勾选「解锁序章」后直接点「应用剧情进度」，校验跨按钮保存不会丢失 modUnlockPrologue
+  await page.check('#mwt-mod-tab-features input[data-flag-key="modUnlockPrologue"]');
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-story"]');
+  await waitOkToast('剧情进度已设为「自由之心 · 第四章 6-铁鸦的末日」');
+  await page.waitForTimeout(350);
+  const prologueAfterStoryOk = await page.evaluate(async () => {
+    const bytes = await window.__mwtSaveManager.getPrimaryBytes();
+    const decoded = await window.MwtSave.decodeSaveContainer(bytes);
+    const d = decoded?.root?.localSlots?.[2]?.data;
+    return {
+      prologue: d?.modUnlockPrologue,
+      follow: d?.modVipFollowStory,
+      vipNow: d?.vipData?.nowVip,
+      vipExp: d?.vipData?.experienceTime,
+    };
+  });
 
   // 独立勾选「解锁序章」并测试右上角总保存按钮「保存修改（自动备份）」也能生效
   await page.check('#mwt-mod-tab-features input[data-flag-key="modUnlockPrologue"]');
   await page.click('#mwt-modifier-modal [data-mod-action="save-all"]');
-  await waitOkToast('已保存基础数值、开关与 VIP 及背包修改');
+  await waitOkToast('已保存当前修改');
   await page.waitForTimeout(350);
   const prologueOk = await page.evaluate(async () => {
     const bytes = await window.__mwtSaveManager.getPrimaryBytes();
@@ -542,6 +580,14 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
 
   details.storyProgressOk =
     storyProgressOk &&
+    followSaveOk.follow === true &&
+    followSaveOk.vipNow === 'vipCard_11' &&
+    followSaveOk.vipExp === -100 &&
+    followSaveOk.vipBuff === -100 &&
+    prologueAfterStoryOk.prologue === true &&
+    prologueAfterStoryOk.follow === true &&
+    prologueAfterStoryOk.vipNow === 'vipCard_11' &&
+    prologueAfterStoryOk.vipExp === -100 &&
     prologueOk.prologue === true &&
     prologueOk.unlockAll === false &&
     overrideUiOk.storyDisabled &&
