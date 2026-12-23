@@ -240,11 +240,45 @@ function addToPayload(payload, key, bytes) {
   payload[key] = [useGzip, (useGzip ? gz : bytes).toString('base64')];
 }
 
-function prepareMultiOutput() {
+function buildSaveRuntimeBundle() {
+  const srcDir = path.join(webRoot, 'src');
+  const files = ['save-codec.mjs', 'save-manager.mjs', 'save-ui.mjs'];
+  const parts = [];
+  for (const name of files) {
+    const filePath = path.join(srcDir, name);
+    if (!fs.existsSync(filePath)) throw new Error(`缺少存档模块源文件：${filePath}`);
+    const code = fs
+      .readFileSync(filePath, 'utf8')
+      .replace(/^import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+      .replace(/^export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm, '');
+    parts.push(`// ---- ${name} ----\n${code.trim()}`);
+  }
+  return [
+    '// 自动打包生成：M2 官方存档运行时（由 save-codec.mjs + save-manager.mjs + save-ui.mjs 合并）',
+    '(() => {',
+    "'use strict';",
+    ...parts,
+    'window.MwtSave = {',
+    '  MAX_SAVE_BYTES,',
+    '  sha256Hex,',
+    '  bytesToBase64,',
+    '  base64ToBytes,',
+    '  inspectSaveBytes,',
+    '  encodeMinimalTestSaveV2,',
+    '  createSaveManager,',
+    '  mountSaveUI,',
+    '};',
+    '})();',
+    '',
+  ].join('\n');
+}
+
+function prepareMultiOutput(saveBundleCode) {
   fs.rmSync(multiOutDir, { recursive: true, force: true });
   ensureDir(multiOutDir);
   ensureDir(path.join(multiOutDir, 'bgm', 'default'));
   copyFile(path.join(webRoot, 'src', 'index.html'), path.join(multiOutDir, 'index.html'));
+  fs.writeFileSync(path.join(multiOutDir, 'mwt-save.js'), saveBundleCode, 'utf8');
 }
 
 function build(opts) {
@@ -257,14 +291,18 @@ function build(opts) {
   const modes = opts.only === 'both' ? ['multi', 'single'] : [opts.only];
   const buildMultiMode = modes.includes('multi');
   const buildSingleMode = modes.includes('single');
+  const saveBundleCode = buildSaveRuntimeBundle();
 
-  if (buildMultiMode) prepareMultiOutput();
+  if (buildMultiMode) prepareMultiOutput(saveBundleCode);
 
   const singleTemplate = buildSingleMode
     ? fs.readFileSync(path.join(webRoot, 'src', 'single-template.html'), 'utf8')
     : null;
   if (buildSingleMode && !singleTemplate.includes('@@PAYLOAD@@')) {
     throw new Error('single-template.html 缺少 @@PAYLOAD@@ 占位符');
+  }
+  if (buildSingleMode && !singleTemplate.includes('@@SAVE_SCRIPT@@')) {
+    throw new Error('single-template.html 缺少 @@SAVE_SCRIPT@@ 占位符');
   }
 
   const singlePayload = {};
@@ -330,7 +368,10 @@ function build(opts) {
     for (const key of Object.keys(singlePayload).sort()) sortedPayload[key] = singlePayload[key];
 
     const payloadJson = JSON.stringify(sortedPayload).replace(/</g, '\\u003c');
-    const html = singleTemplate.replace('@@PAYLOAD@@', () => payloadJson);
+    const safeSaveScript = saveBundleCode.replace(/<\/script/gi, '<\\/script');
+    const html = singleTemplate
+      .replace('@@PAYLOAD@@', () => payloadJson)
+      .replace('@@SAVE_SCRIPT@@', () => safeSaveScript);
     ensureDir(distDir);
     fs.writeFileSync(singleOutFile, html, 'utf8');
 

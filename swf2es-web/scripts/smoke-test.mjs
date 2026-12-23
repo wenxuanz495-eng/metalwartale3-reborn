@@ -14,6 +14,7 @@ const webRoot = path.resolve(__dirname, '..');
 const distDir = path.join(webRoot, 'dist');
 const multiShot = path.join(distDir, 'smoke-multi.png');
 const singleShot = path.join(distDir, 'smoke-single.png');
+const saveModalShot = path.join(distDir, 'smoke-save-modal.png');
 const singleHtml = path.join(distDir, 'MWT3-swf2es-single.html');
 const reportFile = path.join(distDir, 'smoke-report.json');
 
@@ -46,7 +47,203 @@ async function loadPlaywright() {
   throw new Error(`未找到 playwright-core：${playwrightDir}`);
 }
 
-async function runPageTest(context, { url, screenshotPath, expectedMode }) {
+async function runSaveM2Test(page, { captureModalShot = false }) {
+  const details = {};
+
+  // 1. 生成两份真实同构的 game_save.bin 测试样本（在页面内通过 MwtSave 生成，测试端到端编解码）
+  const prep = await page.evaluate(async () => {
+    const saveA = await window.MwtSave.encodeMinimalTestSaveV2([
+      { index: 2, playerName: '苍翼测试号', level: 36, datetime: '2026-12-23 18:20:00' },
+    ]);
+    const saveB = await window.MwtSave.encodeMinimalTestSaveV2([
+      { index: 1, playerName: '端游老档一号', level: 88, datetime: '2026-12-23 18:25:00' },
+      { index: 4, playerName: '端游副号', level: 45, datetime: '2026-12-23 18:26:00' },
+    ]);
+    const shaA = window.MwtSave.sha256Hex(saveA);
+    const shaB = window.MwtSave.sha256Hex(saveB);
+
+    // 模拟游戏 POST api/game-save 写入 saveA
+    const postRes = await fetch('api/game-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: saveA,
+    });
+    const postJson = await postRes.json();
+
+    // 立刻 GET api/game-save 核对逐字节一致
+    const getRes = await fetch('api/game-save');
+    const gotBytes = new Uint8Array(await getRes.arrayBuffer());
+    const gotSha = window.MwtSave.sha256Hex(gotBytes);
+
+    // 测试游戏内备份接口 POST api/game-save/backup
+    const bkRes = await fetch('api/game-save/backup', { method: 'POST' });
+    const bkJson = await bkRes.json();
+
+    return {
+      postOk: postRes.ok && postJson.ok === true,
+      getMatchImmediate: getRes.ok && gotSha === shaA && gotBytes.byteLength === saveA.byteLength,
+      inGameBackupOk: bkRes.ok && bkJson.ok === true,
+      shaA,
+      shaB,
+      b64A: window.MwtSave.bytesToBase64(saveA),
+      b64B: window.MwtSave.bytesToBase64(saveB),
+    };
+  });
+  details.postOk = prep.postOk;
+  details.getMatchImmediate = prep.getMatchImmediate;
+  details.inGameBackupOk = prep.inGameBackupOk;
+
+  // 2. 刷新页面，验证持久化是否真正生效
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForFunction(
+    () => window.__mwtState && window.__mwtState.started === true && window.__mwtState.frames >= 10,
+    null,
+    { timeout: 60000 },
+  );
+
+  const afterReload = await page.evaluate(async expectedSha => {
+    const res = await fetch('api/game-save');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const sha = window.MwtSave.sha256Hex(bytes);
+    const status = await window.__mwtSaveManager.getStatus();
+    return {
+      persisted: res.ok && sha === expectedSha,
+      engine: status.storage.engine,
+      activeRoles: status.primaryMeta?.summary?.activeRoleCount ?? 0,
+      backupCount: status.backupCount,
+    };
+  }, prep.shaA);
+  details.persistedAfterReload = afterReload.persisted;
+  details.storageEngine = afterReload.engine;
+
+  // 3. 打开「存档」管理弹窗，检验界面显示与拦截非法导入
+  await page.click('button[data-milestone="M2"]');
+  await page.waitForSelector('#mwt-save-modal:not([hidden])', { timeout: 10000 });
+  const modalTextBefore = await page.textContent('#mwt-save-current');
+  details.modalShowsRole = Boolean(modalTextBefore && modalTextBefore.includes('苍翼测试号') && modalTextBefore.includes('Lv.36'));
+
+  // 上传一个假冒的损坏文件，确认被拦截且主档不受影响
+  await page.setInputFiles('#mwt-save-file-input', {
+    name: 'broken.bin',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('this is NOT a valid mwt3 save file'),
+  });
+  await page.waitForSelector('#mwt-save-toast:not([hidden])', { timeout: 5000 });
+  const badToast = await page.textContent('#mwt-save-toast');
+  const stillShaA = await page.evaluate(async () => {
+    const b = await window.__mwtSaveManager.getPrimaryBytes();
+    return b ? window.MwtSave.sha256Hex(b) : null;
+  });
+  details.rejectsInvalidImport = Boolean(badToast && badToast.includes('拦截')) && stillShaA === prep.shaA;
+
+  // 4. 通过弹窗正式导入 saveB，确认先预览 -> 确认导入 -> 自动创建导入前恢复点
+  const bufB = Buffer.from(prep.b64B, 'base64');
+  await page.setInputFiles('#mwt-save-file-input', {
+    name: 'game_save.bin',
+    mimeType: 'application/octet-stream',
+    buffer: bufB,
+  });
+  await page.waitForSelector('#mwt-save-import-preview:not([hidden])', { timeout: 5000 });
+  const previewText = await page.textContent('#mwt-save-import-preview');
+  details.importPreviewShowsRoles = Boolean(
+    previewText && previewText.includes('端游老档一号') && previewText.includes('Lv.88'),
+  );
+
+  await page.click('#mwt-save-import-preview [data-action="confirm-import"]');
+  await page.waitForSelector('#mwt-save-reload-banner:not([hidden])', { timeout: 5000 });
+
+  if (captureModalShot) {
+    fs.mkdirSync(path.dirname(saveModalShot), { recursive: true });
+    await page.screenshot({ path: saveModalShot, fullPage: true });
+  }
+
+  // 5. 测试导出字节 100% 匹配 saveB，且存在导入前自动保护备份
+  const afterImport = await page.evaluate(async ({ shaA, shaB }) => {
+    const exp = await window.__mwtSaveManager.exportPrimary();
+    const backups = await window.__mwtSaveManager.listBackups();
+    const preImport = backups.find(b => b.reason === 'pre-import' && b.sha256 === shaA);
+    return {
+      exportOk: exp.ok === true && exp.filename === 'game_save.bin' && exp.sha256 === shaB,
+      hasPreImportBackup: Boolean(preImport),
+      preImportId: preImport?.id || null,
+      backupCount: backups.length,
+    };
+  }, { shaA: prep.shaA, shaB: prep.shaB });
+  details.exportExactMatch = afterImport.exportOk;
+  details.autoPreImportBackup = afterImport.hasPreImportBackup;
+
+  // 6. 测试重置为初始空档（自动创建 pre-clear 保护点）+ 从历史备份一键回滚回 saveA
+  await page.click('#mwt-save-modal [data-action="clear-primary"]');
+  await page.waitForSelector('#mwt-save-inline-confirm:not([hidden])', { timeout: 5000 });
+  await page.click('#mwt-save-inline-confirm [data-action="confirm-inline"]');
+  await page.waitForTimeout(300);
+
+  const afterClear = await page.evaluate(async () => {
+    const st = await window.__mwtSaveManager.getStatus();
+    const bks = await window.__mwtSaveManager.listBackups();
+    return {
+      cleared: st.hasPrimary === false,
+      hasPreClearBackup: bks.some(b => b.reason === 'pre-clear'),
+    };
+  });
+  details.clearWithProtection = afterClear.cleared && afterClear.hasPreClearBackup;
+
+  // 一键回滚到导入前自动保护点（saveA）
+  if (afterImport.preImportId) {
+    await page.click(`#mwt-save-backups [data-action="restore"][data-backup-id="${afterImport.preImportId}"]`);
+    await page.waitForSelector('#mwt-save-inline-confirm:not([hidden])', { timeout: 5000 });
+    await page.click('#mwt-save-inline-confirm [data-action="confirm-inline"]');
+    await page.waitForTimeout(300);
+  }
+
+  const afterRestore = await page.evaluate(async expectedSha => {
+    const res = await fetch('api/game-save');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return {
+      restoredExact: res.ok && window.MwtSave.sha256Hex(bytes) === expectedSha,
+    };
+  }, prep.shaA);
+  details.rollbackExactMatch = afterRestore.restoredExact;
+
+  // 7. 测试防角色意外减少护栏（先导入 2 角色的 saveB，再尝试用 1 角色的 saveA 走 POST api/game-save，必须被拦截）
+  const guardOk = await page.evaluate(async ({ b64A, b64B }) => {
+    const bytesA = window.MwtSave.base64ToBytes(b64A);
+    const bytesB = window.MwtSave.base64ToBytes(b64B);
+    await window.__mwtSaveManager.importBytes(bytesB, 'two-roles.bin');
+    const res = await fetch('api/game-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: bytesA,
+    });
+    const current = await window.__mwtSaveManager.getPrimaryBytes();
+    return res.status === 400 && window.MwtSave.sha256Hex(current) === window.MwtSave.sha256Hex(bytesB);
+  }, { b64A: prep.b64A, b64B: prep.b64B });
+  details.destructiveRoleDropGuard = guardOk;
+
+  // 关闭弹窗
+  await page.click('#mwt-save-modal [data-action="close"]');
+
+  const allKeys = [
+    'postOk',
+    'getMatchImmediate',
+    'inGameBackupOk',
+    'persistedAfterReload',
+    'modalShowsRole',
+    'rejectsInvalidImport',
+    'importPreviewShowsRoles',
+    'exportExactMatch',
+    'autoPreImportBackup',
+    'clearWithProtection',
+    'rollbackExactMatch',
+    'destructiveRoleDropGuard',
+  ];
+  return {
+    ok: allKeys.every(k => details[k] === true),
+    details,
+  };
+}
+
+async function runPageTest(context, { url, screenshotPath, expectedMode, captureModalShot = false }) {
   const startedAt = Date.now();
   const page = await context.newPage();
   const pageErrors = [];
@@ -60,6 +257,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode }) {
 
   let failure = null;
   let state = null;
+  let saveM2 = null;
 
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -101,6 +299,14 @@ async function runPageTest(context, { url, screenshotPath, expectedMode }) {
     if (!failure) failure = err;
   }
 
+  if (!failure) {
+    try {
+      saveM2 = await runSaveM2Test(page, { captureModalShot });
+    } catch (err) {
+      saveM2 = { ok: false, error: String(err?.message || err) };
+    }
+  }
+
   await page.close().catch(() => {});
 
   const checks = {
@@ -116,6 +322,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode }) {
     errors: Array.isArray(state?.errors) && state.errors.length === 0,
     pageErrors: pageErrors.length === 0,
     fontUrl: typeof state?.fontUrl === 'string' && state.fontUrl.length > 0,
+    saveM2: saveM2?.ok === true,
   };
 
   const ok = !failure && Object.values(checks).every(Boolean);
@@ -126,6 +333,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode }) {
     durationMs: Date.now() - startedAt,
     checks,
     state,
+    saveM2,
     pageErrors,
     consoleErrors,
   };
@@ -195,6 +403,7 @@ async function main() {
         url: pathToFileURL(singleHtml).href,
         screenshotPath: singleShot,
         expectedMode: 'single',
+        captureModalShot: true,
       });
       if (!report.tests.single.ok) report.ok = false;
     }

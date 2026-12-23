@@ -89,7 +89,7 @@
   <footer id="controls">
     <span id="status">正在准备资源…</span>
     <div class="actions">
-      <button type="button" data-milestone="M2" disabled title="M2 存档管理（待实现）">存档</button>
+      <button type="button" data-milestone="M2" title="打开官方存档管理与备份保险箱">存档</button>
       <button type="button" data-milestone="M3" disabled title="M3 修改器（待实现）">修改器</button>
       <button type="button" data-milestone="M5" disabled title="M5 补帧（待实现）">补帧</button>
       <button type="button" id="fullscreen">全屏</button>
@@ -104,6 +104,7 @@
 </div>
 
 <script id="payload" type="application/json">@@PAYLOAD@@</script>
+<script>@@SAVE_SCRIPT@@</script>
 <script>
 'use strict';
 
@@ -224,33 +225,72 @@ function normalize(rawUrl) {
   }
 }
 
-function parseRequest(input, init) {
+async function extractBodyBytes(rawBody) {
+  if (rawBody == null) return null;
+  if (rawBody instanceof Uint8Array) return new Uint8Array(rawBody);
+  if (rawBody instanceof ArrayBuffer) return new Uint8Array(rawBody.slice(0));
+  if (ArrayBuffer.isView(rawBody)) {
+    return new Uint8Array(rawBody.buffer.slice(rawBody.byteOffset, rawBody.byteOffset + rawBody.byteLength));
+  }
+  if (typeof Blob !== 'undefined' && rawBody instanceof Blob) {
+    return new Uint8Array(await rawBody.arrayBuffer());
+  }
+  if (typeof rawBody === 'string') return encoder.encode(rawBody);
+  return null;
+}
+
+async function parseRequest(input, init) {
   let url = '';
   let method = 'GET';
+  let body = null;
   if (typeof Request !== 'undefined' && input instanceof Request) {
     url = input.url;
     method = input.method || 'GET';
+    if (method !== 'GET' && method !== 'HEAD') {
+      body = new Uint8Array(await input.clone().arrayBuffer());
+    }
   } else if (typeof input === 'string' || input instanceof URL) {
     url = String(input);
     method = (init && typeof init === 'object' && init.method) || 'GET';
+    if (init && typeof init === 'object' && init.body != null) {
+      body = await extractBodyBytes(init.body);
+    }
   } else if (input && typeof input === 'object') {
     url = input.url || '';
     method = input.method || 'GET';
+    if (input.body != null) {
+      body = await extractBodyBytes(input.body);
+    } else if (init && typeof init === 'object' && init.body != null) {
+      body = await extractBodyBytes(init.body);
+    }
   }
-  return { url, method: String(method).toUpperCase() };
+  return { url, method: String(method).toUpperCase(), body };
 }
 
-async function handleApi(key, method) {
-  if (key === 'api/game-save') {
-    if (method === 'GET') {
-      const tpl = await get('swf/empty-save-template.bin');
-      if (!tpl) {
-        markMissing('swf/empty-save-template.bin');
-        return textReply('', 404);
-      }
-      return reply(tpl, 200, 'application/octet-stream');
-    }
-    return textReply('ok', 200);
+let saveUi = null;
+const saveManager = window.MwtSave.createSaveManager({
+  mode: 'single',
+  getEmptyTemplateBytes: async () => {
+    const tpl = await get('swf/empty-save-template.bin');
+    if (!tpl) markMissing('swf/empty-save-template.bin');
+    return tpl;
+  },
+  onEvent: evt => {
+    saveUi?.handleSaveEvent(evt);
+  },
+});
+window.__mwtSaveManager = saveManager;
+saveUi = window.MwtSave.mountSaveUI({
+  button: document.querySelector('button[data-milestone="M2"]'),
+  saveManager,
+  statusEl,
+});
+
+async function handleApi(key, method, body) {
+  const saveRes = await saveManager.handleApiRequest(key, method, body);
+  if (saveRes) {
+    if (saveRes.bytes) return reply(saveRes.bytes, saveRes.status, saveRes.type);
+    return textReply(saveRes.text ?? '', saveRes.status, saveRes.type);
   }
   if (key === 'api/bgm/status') return textReply('{"ready":false}', 200, 'application/json; charset=utf-8');
   if (key === 'api/bgm/catalog') return textReply('{"tracks":[]}', 200, 'application/json; charset=utf-8');
@@ -261,12 +301,12 @@ async function handleApi(key, method) {
 // swf2es 注入的 fetch：接收 {url, method, headers, body} 或 Request/string，
 // 返回 {status, headers: [[k,v],...], bytes: Uint8Array}。
 async function localFetch(input, init) {
-  const { url, method } = parseRequest(input, init);
+  const { url, method, body } = await parseRequest(input, init);
   if (!url) return textReply('', 400);
   const key = normalize(url);
   if (key === null) return textReply('', 400);
 
-  if (key.startsWith('api/')) return handleApi(key, method);
+  if (key.startsWith('api/')) return handleApi(key, method, body);
 
   // 公告文件：真实文本来自内嵌资源；旧名回退到游戏更新公告。
   if (key === '公告.txt' || key === '游戏公告.txt') {
@@ -316,6 +356,7 @@ const progress = p => {
 
 (async () => {
   try {
+    await saveManager.init();
     const keys = Object.keys(RAW);
     const total = keys.length;
     let done = 0;

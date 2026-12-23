@@ -50,16 +50,26 @@
    ```
    启动后浏览器打开 `http://127.0.0.1:8787/`（可用 `--port=xxxx` 指定端口）。
 
-3. **双模式真实浏览器自动冒烟验收**：
+3. **双模式真实浏览器自动冒烟与存档验收**：
    ```powershell
    node swf2es-web/scripts/smoke-test.mjs
    ```
-   自动调用本机 Edge / Chrome 依次验证「多文件 HTTP 模式」与「单文件 `file://` 模式」，输出 `dist/smoke-report.json` 与首屏截图 `dist/smoke-multi.png`、`dist/smoke-single.png`。
+   自动调用本机 Edge / Chrome 依次验证「多文件 HTTP 模式」与「单文件 `file://` 模式」的画面渲染以及完整 M2 存档读写、刷新持久化、导入校验、自动备份、导出与回滚闭环，输出 `dist/smoke-report.json` 与截图 `dist/smoke-multi.png`、`dist/smoke-single.png`、`dist/smoke-save-modal.png`。
 
 4. **单独校验 `swf2es` 补丁锚点**：
    ```powershell
    node swf2es-web/scripts/patch-swf2es.mjs
    ```
+
+---
+
+## 三点五、M2 官方存档管理与备份保险箱说明
+
+- **源码模块**（多文件版合并输出 `dist/web/mwt-save.js`，单文件版内联同一份代码，保证双模式零漂移）：
+  - `swf2es-web/src/save-codec.mjs`：零依赖纯 JS SHA-256、原生 `DecompressionStream` 解压、AMF3/AMF0 解析、合法性校验与槽位角色摘要提取；
+  - `swf2es-web/src/save-manager.mjs`：IndexedDB 主库 + `localStorage` 双保险镜像/降级，完整接管 `GET/POST api/game-save` 与 `POST api/game-save/backup`，保留最近最多 30 份历史快照，并具备“防角色数量意外减少”保护护栏；
+  - `swf2es-web/src/save-ui.mjs`：点击页面右下角「存档」按钮打开的可视化管理弹窗，支持一键导出 `game_save.bin`、预览校验后导入、一键手动备份、历史备份一键回滚 / 单独下载 `.bin` / 全部打包下载 `.json`、以及带保护点的重置空档。
+- **100% 字节互通原则**：浏览器内保存和导出的始终是游戏原始 `game_save.bin` 二进制字节，不重新编码，可直接与端游 Flash 版及电脑存档工具互传。
 
 ---
 
