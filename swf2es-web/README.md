@@ -66,10 +66,14 @@
 ## 三点五、M2 官方存档管理与备份保险箱说明
 
 - **源码模块**（多文件版合并输出 `dist/web/mwt-save.js`，单文件版内联同一份代码，保证双模式零漂移）：
-  - `swf2es-web/src/save-codec.mjs`：零依赖纯 JS SHA-256、原生 `DecompressionStream` 解压、AMF3/AMF0 解析、合法性校验与槽位角色摘要提取；
-  - `swf2es-web/src/save-manager.mjs`：IndexedDB 主库 + `localStorage` 双保险镜像/降级，完整接管 `GET/POST api/game-save` 与 `POST api/game-save/backup`，保留最近最多 30 份历史快照，并具备“防角色数量意外减少”保护护栏；
-  - `swf2es-web/src/save-ui.mjs`：点击页面右下角「存档」按钮打开的可视化管理弹窗，支持一键导出 `game_save.bin`、预览校验后导入、一键手动备份、历史备份一键回滚 / 单独下载 `.bin` / 全部打包下载 `.json`、以及带保护点的重置空档。
-- **100% 字节互通原则**：浏览器内保存和导出的始终是游戏原始 `game_save.bin` 二进制字节，不重新编码，可直接与端游 Flash 版及电脑存档工具互传。
+  - `swf2es-web/src/save-codec.mjs`：零依赖纯 JS SHA-256、原生 `DecompressionStream` / `CompressionStream` 压缩解压、完整无损 AMF3/AMF0 编解码、合法性校验、槽位角色摘要提取与按槽位无损合并（`mergeSaveSlots`）；
+  - `swf2es-web/src/save-manager.mjs`：IndexedDB 主库 + `localStorage` 双保险镜像/降级，完整接管 `GET/POST api/game-save` 与 `POST api/game-save/backup`，支持整文件原样导入与按 01~08 槽位勾选合并/跨槽位导入，保留最近最多 30 份历史快照，并具备“防角色数量意外减少”保护护栏；
+  - `swf2es-web/src/save-ui.mjs`：点击页面右下角「存档」按钮打开的可视化管理弹窗，支持一键导出 `game_save.bin`、**01~08 号槽位单选/多选/全选/跨槽位合并导入**、**整文件原样替换**、一键手动备份、历史备份一键回滚 / 单独下载 `.bin` / 全部打包下载 `.json`、以及带保护点的重置空档。
+- **100% 字节互通原则**：浏览器内保存、导出以及「整文件原样替换」始终保持游戏原始 `game_save.bin` 二进制字节，可直接与端游 Flash 版及电脑存档工具互传；按槽位合并时采用与 `LocalSave.as` / `server/amf.go` 完全一致的 `deflate-raw` + AMF3 无损重编码。
+- **重要避坑备忘（原版 4399 历史槽位映射与等级规则，严禁擅改游戏底层）**：
+  - 依据原版 `decompiled/gamefile/scripts/UI/server/ServerUI.as`（`getid` / `getindex`），游戏内 **01 ~ 08 号显示槽位** 与 `game_save.bin` 底层 `localSlots[0..7]` 的固定对应为：**01↔`2`、02↔`0`、03↔`1`、04↔`3`、05↔`4`、06↔`5`、07↔`6`、08↔`7`**；
+  - 存档内 `data.level` 从 `0` 起算，游戏界面统一按 **`level + 1`** 显示（例如 150 级底层存 `149`）；
+  - 后续 **M3 网页版官方修改器** 及任何读档工具都必须直接复用 `save-codec.mjs` 中的 `rawIndexToDisplaySlot` / `displaySlotToRawIndex` 与 `displayLevel`，严禁改动游戏底层存储顺序（仅在远期彻底脱离 Flash 存档格式重制时再考虑重排）。
 
 ---
 

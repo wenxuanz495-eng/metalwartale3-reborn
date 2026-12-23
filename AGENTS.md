@@ -43,6 +43,10 @@ docs/              工程文档与避坑复盘（见 docs/README.md）
 7. **感谢公告禁令**：`runtime\感谢公告.txt` 中的致谢名单**只许追加、严禁删减或替换**。
 8. **里程碑打卡与更新标签（Tag）同步**：每完成大纲中的一个阶段（`M0` ~ `M8`），必须同步更新 [`更新总结/swf2es高帧率专项/开发大纲与任务清单.md`](更新总结/swf2es高帧率专项/开发大纲与任务清单.md) 打对勾，并挂载对应里程碑标签 `swf2es-m<编号>`。
 9. **日志与 AI 留痕不入库**：`logs/`、`build/`、`.zcode/`、`.codex/`、`.claude/`、`.agents/cache/` 一律不提交。
+10. **存档槽位映射与等级存储兼容红线（`game_save.bin` 原版历史约定，禁止擅改底层）**：
+    - 依据原版 `decompiled/gamefile/scripts/UI/server/ServerUI.as`（`getid` / `getindex`），游戏内 **01 ~ 08 号显示槽位** 与 `game_save.bin` 底层 `localSlots[0..7]` 的固定对应关系为：**01↔`2`、02↔`0`、03↔`1`、04↔`3`、05↔`4`、06↔`5`、07↔`6`、08↔`7`**；
+    - 存档内 `data.level` 与标题后缀从 `0` 起算，游戏界面统一按 **`level + 1`** 显示（例如 150 级底层存 `149`）；
+    - 为保证与全量历史端游 `game_save.bin`、存档转换器及跨端存档 **100% 字节互通**，**严禁修改游戏底层存储顺序**；网页端所有涉及槽位/等级展示与编辑的功能（M2 存档管理、M3 网页修改器等）一律统一复用 `swf2es-web/src/save-codec.mjs` 中的 `rawIndexToDisplaySlot` / `displaySlotToRawIndex` 换算函数，仅在远期彻底脱离 Flash 存档格式重制时再考虑重排。
 
 ## 4. 行为准则（Code of Conduct for AI）
 
