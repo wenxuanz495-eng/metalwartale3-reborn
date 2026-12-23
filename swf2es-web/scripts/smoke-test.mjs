@@ -733,6 +733,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
       state.mwtMissing.length === 0,
     errors: Array.isArray(state?.errors) && state.errors.length === 0,
     pageErrors: pageErrors.length === 0,
+    consoleErrors: consoleErrors.length === 0,
     fontUrl: typeof state?.fontUrl === 'string' && state.fontUrl.length > 0,
     saveM2: saveM2?.ok === true,
     modifierM3: modifierM3?.ok === true,

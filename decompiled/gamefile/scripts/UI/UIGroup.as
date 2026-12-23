@@ -1548,7 +1548,7 @@ package UI
       
       public function openAllSound() : *
       {
-         SoundMixer.soundTransform = new SoundTransform(Game.SG.masterVolume * Game.SG.baseOutputGain);
+         SoundMixer.soundTransform = new SoundTransform(Game.SG.baseOutputGain);
       }
       
       public function pay(e:* = null) : *
