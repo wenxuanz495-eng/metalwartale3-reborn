@@ -13,6 +13,8 @@ import {
   CAR_QUALITIES,
   CAR_ARMORS,
   FREE_HEART_LEVELS,
+  DIFFICULTY_LEVELS,
+  STORY_LEVELS,
   repairDenseArray,
   loadEditableSave,
   commitEditableSave,
@@ -21,6 +23,8 @@ import {
   applySpecialFeatureFlags,
   freeHeartLabel,
   detectClearedLevelIndex,
+  detectClearedLevelByDifficulty,
+  detectAllDifficultyProgress,
   applyStoryProgressToLevel,
   countSpecialCard,
   adjustSpecialCard,
@@ -448,6 +452,20 @@ function injectModifierStyles() {
       color: #ffd7b5;
       font-size: 12.5px;
     }
+    .mwt-mod-story-progress {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mwt-mod-story-chip {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #0e1620;
+      border: 1px solid #2b4055;
+      color: #b9ccdc;
+      font-size: 12px;
+    }
+    .mwt-mod-story-chip b { color: #ffbe85; font-weight: 600; }
   `;
   document.head.append(style);
 }
@@ -535,6 +553,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
   let selectedRawIndex = -1;
   let selectedCarIdx = 0;
   let selectedChipIdx = 0;
+  let selectedStoryDiff = 0;
   let itemQuery = '';
   let fieldQuery = '';
   let dirty = false;
@@ -622,18 +641,31 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
       )
       .join('');
 
-    const cleared = detectClearedLevelIndex(d);
+    const cleared = detectClearedLevelByDifficulty(d, selectedStoryDiff);
     let storyOpts = `<option value="-1"${cleared < 0 ? ' selected' : ''}>未开始（仅解锁第一关）</option>`;
-    let curChap = null;
-    for (const lv of FREE_HEART_LEVELS) {
-      if (lv.chapter !== curChap) {
-        if (curChap !== null) storyOpts += '</optgroup>';
-        curChap = lv.chapter;
-        storyOpts += `<optgroup label="自由之心 · ${modEscapeHtml(curChap)}">`;
+    let curGroup = null;
+    for (const lv of STORY_LEVELS) {
+      const groupLabel = `${lv.packName} · ${lv.chapter}`;
+      if (groupLabel !== curGroup) {
+        if (curGroup !== null) storyOpts += '</optgroup>';
+        curGroup = groupLabel;
+        storyOpts += `<optgroup label="${modEscapeHtml(groupLabel)}">`;
       }
-      storyOpts += `<option value="${lv.index}"${cleared === lv.index ? ' selected' : ''}>已通关到：${modEscapeHtml(freeHeartLabel(lv))}</option>`;
+      storyOpts += `<option value="${lv.index}"${cleared === lv.index ? ' selected' : ''}>${modEscapeHtml(freeHeartLabel(lv))}</option>`;
     }
-    if (curChap !== null) storyOpts += '</optgroup>';
+    if (curGroup !== null) storyOpts += '</optgroup>';
+
+    const diffOpts = DIFFICULTY_LEVELS.map(
+      ({ index, label }) =>
+        `<option value="${index}"${index === selectedStoryDiff ? ' selected' : ''}>${modEscapeHtml(label)}</option>`,
+    ).join('');
+
+    const progressHtml = detectAllDifficultyProgress(d)
+      .map(
+        p =>
+          `<span class="mwt-mod-story-chip"><b>${modEscapeHtml(p.label)}</b>：${modEscapeHtml(p.clearedIndex >= 0 ? p.clearedLabel : '未开始')}</span>`,
+      )
+      .join('');
 
     panels.features.innerHTML = `
       <div class="mwt-mod-card">
@@ -647,15 +679,47 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
           <button type="button" class="mwt-mod-btn is-primary" data-mod-action="save-features">保存开关与 VIP（自动备份）</button>
         </div>
       </div>
-      <div class="mwt-mod-card">
-        <h3>剧情进度精准跳关（自由之心 · 序章～第十四章）</h3>
-        <div class="mwt-mod-muted">选择「已通关到某关」后，该关及之前记为通关、下一关解锁、后续锁定；不会改动你的等级、装备或 VIP。</div>
+      <div id="mwt-mod-story-card" class="mwt-mod-card">
+        <h3>剧情进度精准跳关（自由之心 70 关 + 月球危机 101 关 · 按难度控制）</h3>
+        <div id="mwt-mod-story-override" class="mwt-mod-tip" hidden>⚠️ 当前已勾选「关卡全解锁 / 所有关卡通关」，保存开关后将直接覆盖下方精准剧情进度（并一并解锁序章）。如需按难度精准跳关，请先取消勾选这两项。</div>
+        <div class="mwt-mod-story-progress">${progressHtml}</div>
+        <div class="mwt-mod-muted">选择「难度」与「已通关到某关」后，该难度该关及之前记为通关、下一关解锁、后续锁定；不会改动你的等级、装备或 VIP。</div>
         <div class="mwt-mod-row">
+          <select id="mwt-mod-story-diff" class="mwt-mod-select" style="flex:0 1 120px">${diffOpts}</select>
           <select id="mwt-mod-story" class="mwt-mod-select" style="flex:1 1 300px">${storyOpts}</select>
-          <button type="button" class="mwt-mod-btn is-primary" data-mod-action="save-story">应用剧情进度（自动备份）</button>
+          <button type="button" class="mwt-mod-btn is-primary" data-mod-action="save-story">应用该难度进度（自动备份）</button>
         </div>
+        <div class="mwt-mod-muted">按游戏原版规则：提高高难度进度时，更低难度会同步补齐到同一关；若把低难度往回调，高于它的难度也会同步裁齐。</div>
       </div>
     `;
+    syncFeaturesOverrideState();
+  }
+
+  function syncFeaturesOverrideState() {
+    const container = panels.features;
+    if (!container) return;
+    const unlockAllCb = container.querySelector('[data-flag-key="modUnlockAll"]');
+    const passAllCb = container.querySelector('[data-flag-key="modAllLevelsPassed"]');
+    const overridden = Boolean(unlockAllCb?.checked || passAllCb?.checked);
+    const banner = container.querySelector('#mwt-mod-story-override');
+    const diffSel = container.querySelector('#mwt-mod-story-diff');
+    const storySel = container.querySelector('#mwt-mod-story');
+    const saveBtn = container.querySelector('[data-mod-action="save-story"]');
+    const storyCard = container.querySelector('#mwt-mod-story-card');
+    const prologueCb = container.querySelector('[data-flag-key="modUnlockPrologue"]');
+    if (banner) banner.hidden = !overridden;
+    if (diffSel) diffSel.disabled = overridden;
+    if (storySel) storySel.disabled = overridden;
+    if (saveBtn) saveBtn.disabled = overridden;
+    if (storyCard) storyCard.style.opacity = overridden ? '0.58' : '1';
+    if (prologueCb) {
+      if (overridden) {
+        prologueCb.checked = true;
+        prologueCb.disabled = true;
+      } else {
+        prologueCb.disabled = false;
+      }
+    }
   }
 
   function renderItemsTab() {
@@ -1088,6 +1152,21 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
     const d = currentSlotData();
     if (!d) return;
 
+    if (t.matches('[data-flag-key="modUnlockAll"], [data-flag-key="modAllLevelsPassed"]')) {
+      syncFeaturesOverrideState();
+      return;
+    }
+
+    if (t.id === 'mwt-mod-story-diff') {
+      selectedStoryDiff = Number(t.value) || 0;
+      if (!Number.isInteger(selectedStoryDiff) || selectedStoryDiff < 0 || selectedStoryDiff > 3) {
+        selectedStoryDiff = 0;
+      }
+      const storySel = panels.features.querySelector('#mwt-mod-story');
+      if (storySel) storySel.value = String(detectClearedLevelByDifficulty(d, selectedStoryDiff));
+      return;
+    }
+
     if (t.matches('[data-basic-path]')) {
       const path = t.dataset.basicPath;
       const type = t.dataset.basicType;
@@ -1236,9 +1315,10 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
         applySpecialFeatureFlags(d, flags, vipChecked ? Number(vipChecked.value) : 0);
         await persistCurrentRoot('features', '已保存功能开关与 VIP 设置');
       } else if (action === 'save-story') {
-        const sel = panels.features.querySelector('#mwt-mod-story');
-        const res = applyStoryProgressToLevel(d, sel.value);
-        await persistCurrentRoot('story', `剧情进度已设为「${res.label}」`);
+        const diff = Number(panels.features.querySelector('#mwt-mod-story-diff')?.value || 0);
+        const levelIdx = Number(panels.features.querySelector('#mwt-mod-story')?.value);
+        const res = applyStoryProgressToLevel(d, levelIdx, diff);
+        await persistCurrentRoot('story', `「${res.difficultyLabel}」难度进度已设为「${res.label}」`);
       } else if (action === 'card-delta') {
         const cardName = btn.dataset.card;
         const delta = Number(btn.dataset.delta);

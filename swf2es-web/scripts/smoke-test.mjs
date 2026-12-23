@@ -424,6 +424,109 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
   details.titleDirectOpen = gateHiddenOnTitle;
   await page.click('#mwt-modifier-modal [data-mod-action="close"]');
 
+  // 6b. 综合校验：四难度精准跳关 + 独立解锁序章 + 全局覆盖联动
+  await page.click('button[data-milestone="M3"]');
+  await page.waitForSelector('#mwt-modifier-modal:not([hidden])', { timeout: 5000 });
+  await page.click('#mwt-modifier-modal [data-mod-tab="features"]');
+  await page.waitForSelector('#mwt-mod-tab-features #mwt-mod-story-diff', { timeout: 5000 });
+  const waitOkToast = text =>
+    page.waitForFunction(
+      expected => {
+        const el = document.getElementById('mwt-mod-toast');
+        return Boolean(el && !el.hidden && el.dataset.tone === 'ok' && el.textContent.includes(expected));
+      },
+      text,
+      { timeout: 10000 },
+    );
+
+  await page.selectOption('#mwt-mod-tab-features #mwt-mod-story-diff', '2');
+  await page.selectOption('#mwt-mod-tab-features #mwt-mod-story', '170');
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-story"]');
+  await waitOkToast('「地狱」难度进度已设为「月球危机 · 第十四章 42-攻占大厅下」');
+  await page.waitForTimeout(350);
+
+  const storyApplied = await page.evaluate(async () => {
+    const bytes = await window.__mwtSaveManager.getPrimaryBytes();
+    const decoded = await window.MwtSave.decodeSaveContainer(bytes);
+    const d = decoded?.root?.localSlots?.[2]?.data;
+    const so = d?.newLevelData?.scoreObj || {};
+    return {
+      p1Lock: d?.newLevelData?.p1?.lockNum,
+      p2Lock: d?.newLevelData?.p2?.lockNum,
+      p2_2_200: so.p2_2_200,
+      p2_0_200: so.p2_0_200,
+      p2_1_200: so.p2_1_200,
+      hasP2_3_200: Object.prototype.hasOwnProperty.call(so, 'p2_3_200'),
+      unlockAll: d?.modUnlockAll,
+      allPassed: d?.modAllLevelsPassed,
+    };
+  });
+  const storyProgressOk =
+    storyApplied.p1Lock === 70 &&
+    storyApplied.p2Lock === 101 &&
+    Number(storyApplied.p2_2_200) >= 0 &&
+    Number(storyApplied.p2_0_200) >= 0 &&
+    Number(storyApplied.p2_1_200) >= 0 &&
+    storyApplied.hasP2_3_200 === false &&
+    storyApplied.unlockAll === false &&
+    storyApplied.allPassed === false;
+
+  // 独立勾选「解锁序章」并保存
+  await page.check('#mwt-mod-tab-features input[data-flag-key="modUnlockPrologue"]');
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-features"]');
+  await waitOkToast('已保存功能开关与 VIP 设置');
+  await page.waitForTimeout(350);
+  const prologueOk = await page.evaluate(async () => {
+    const bytes = await window.__mwtSaveManager.getPrimaryBytes();
+    const decoded = await window.MwtSave.decodeSaveContainer(bytes);
+    const d = decoded?.root?.localSlots?.[2]?.data;
+    return { prologue: d?.modUnlockPrologue, unlockAll: d?.modUnlockAll };
+  });
+
+  // 勾选「关卡全解锁」，验证前端立即进入覆盖状态并保存强制解锁序章
+  await page.check('#mwt-mod-tab-features input[data-flag-key="modUnlockAll"]');
+  const overrideUiOk = await page.evaluate(() => {
+    const storySel = document.querySelector('#mwt-mod-tab-features #mwt-mod-story');
+    const saveBtn = document.querySelector('#mwt-mod-tab-features [data-mod-action="save-story"]');
+    const banner = document.querySelector('#mwt-mod-tab-features #mwt-mod-story-override');
+    const prologueCb = document.querySelector('#mwt-mod-tab-features input[data-flag-key="modUnlockPrologue"]');
+    return {
+      storyDisabled: storySel?.disabled === true,
+      saveDisabled: saveBtn?.disabled === true,
+      bannerVisible: Boolean(banner && !banner.hidden),
+      prologueChecked: prologueCb?.checked === true,
+      prologueDisabled: prologueCb?.disabled === true,
+    };
+  });
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-features"]');
+  await waitOkToast('已保存功能开关与 VIP 设置');
+  await page.waitForTimeout(350);
+  const overrideSaved = await page.evaluate(async () => {
+    const bytes = await window.__mwtSaveManager.getPrimaryBytes();
+    const decoded = await window.MwtSave.decodeSaveContainer(bytes);
+    const d = decoded?.root?.localSlots?.[2]?.data;
+    return { unlockAll: d?.modUnlockAll, prologue: d?.modUnlockPrologue };
+  });
+
+  // 收尾：取消「关卡全解锁」并恢复保存，避免影响后续测试
+  await page.uncheck('#mwt-mod-tab-features input[data-flag-key="modUnlockAll"]');
+  await page.click('#mwt-mod-tab-features [data-mod-action="save-features"]');
+  await waitOkToast('已保存功能开关与 VIP 设置');
+  await page.waitForTimeout(350);
+  await page.click('#mwt-modifier-modal [data-mod-action="close"]');
+
+  details.storyProgressOk =
+    storyProgressOk &&
+    prologueOk.prologue === true &&
+    prologueOk.unlockAll === false &&
+    overrideUiOk.storyDisabled &&
+    overrideUiOk.saveDisabled &&
+    overrideUiOk.bannerVisible &&
+    overrideUiOk.prologueChecked &&
+    overrideUiOk.prologueDisabled &&
+    overrideSaved.unlockAll === true &&
+    overrideSaved.prologue === true;
+
   // 7. 同浏览器双开活体锁测试：开第二个标签页 -> 被拦截锁定 -> 关第一个 -> 点重试立刻放行
   const page2 = await context.newPage();
   let dualBlocked = false;
@@ -463,6 +566,7 @@ async function runModifierM3Test(context, page, { url, captureModalShot = false 
     'titleDirectOpen',
     'dualTabBlocked',
     'unlockedAfterOldClosed',
+    'storyProgressOk',
   ];
   return {
     ok: allKeys.every(k => details[k] === true),

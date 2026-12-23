@@ -107,7 +107,7 @@ package UI.level
          }
          if(this.nData.levelPack == "p1")
          {
-            this.levelBox.setLock(p0.lockNum,p0.lockNum > 1);
+            this.levelBox.setLock(p0.lockNum,p0.lockNum > 1 && !this.GD.modUnlockPrologue);
          }
          else
          {

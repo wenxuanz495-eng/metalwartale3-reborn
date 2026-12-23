@@ -1,4 +1,4 @@
-﻿package gameAll.data
+package gameAll.data
 {
    import body.hero.CarDefine;
    import data.TextWay;
@@ -194,6 +194,8 @@
       
       public var modUnlockAll:Boolean = false;
       
+      public var modUnlockPrologue:Boolean = false;
+      
       public var modCraftFree:Boolean = false;
       
       public var modNoExtraCooldown:Boolean = false;
@@ -381,6 +383,7 @@
          this.modGod = obj.hasOwnProperty("modGod") ? Boolean(obj.modGod) : false;
          this.modOneHit = obj.hasOwnProperty("modOneHit") ? Boolean(obj.modOneHit) : false;
          this.modUnlockAll = obj.hasOwnProperty("modUnlockAll") ? Boolean(obj.modUnlockAll) : false;
+         this.modUnlockPrologue = obj.hasOwnProperty("modUnlockPrologue") ? Boolean(obj.modUnlockPrologue) : false;
          this.modCraftFree = obj.hasOwnProperty("modCraftFree") ? Boolean(obj.modCraftFree) : false;
          this.modNoExtraCooldown = obj.hasOwnProperty("modNoExtraCooldown") ? Boolean(obj.modNoExtraCooldown) : false;
          this.modNoTaskCooldown = obj.hasOwnProperty("modNoTaskCooldown") ? Boolean(obj.modNoTaskCooldown) : false;
