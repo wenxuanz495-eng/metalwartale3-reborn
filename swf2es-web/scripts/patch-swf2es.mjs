@@ -79,7 +79,7 @@ export function stripWasmDebugSections(input) {
  * G: 修复 DefineEditText HTML 中 Flash CS 软换行标签 <sbr /> 被静默忽略导致长文本不换行的问题。
  * H: 修复 Flash 合成字体名（*_XXpt_st、微软雅黑 Bold 等）与中文字体回退链，避免误退到 Times New Roman。
  * I: 修复设备字体单行紧凑框（如 16~18px 战斗 HUD 数字/标签）底部轻微裁切问题。
- * J: 修复内嵌字库（embedFonts=true）缺字时静默丢弃字符的问题（如限时关 timeLimit_txt 仅嵌「限」字导致倒计时只剩单字「限」），缺字时自动回退系统字体绘制。
+ * J: 修复内嵌字库（embedFonts=true）缺字时静默丢弃字符或发糊的问题：先在同 SWF 其他内嵌矢量字库中查找对应矢量字形（确保「限时闯关 00:11:47」整句全矢量高清），仍缺字时再回退系统字体。
  * @param {string} src
  * @returns {{ code: string, stats: object }}
  */
@@ -104,9 +104,9 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorI =
     /textClipBottom\((\w+)\)\{let\s+(\w+)=this\.height-2;if\(!this\.embedFonts\|\|this\.height<4\|\|!this\.model\.text\)return\s+\2;let\s+(\w+)=this\.layout\.lines,(\w+)=\3\[Math\.min\(Math\.max\(0,\1\),\3\.length-1\)\],(\w+)=2\+\(\4\.ascent\+\4\.descent\)\/20;return\s+Math\.max\(\2,"advanced"===this\.antiAliasType\?Math\.min\(\5,this\.height\+3\):\5\)\}/;
 
-  // J: 在 layoutText.measure 中，内嵌字库缺字或无版式数据时自动回退系统字体，不再静默丢弃字符（修复限时倒计时只显示「限」字）。
+  // J: 在 layoutText.measure 中，内嵌字库缺字时优先在同一 SWF 的其他内嵌矢量字库（FontSet.byName）里找矢量字形，仍缺字时再回退系统字体。
   const anchorJ =
-    /(if\((\w+)\.embedFonts\)\{let\s+(\w+)=\2\.fonts\?\.find\((\w+)\.font,\4\.bold,\4\.italic\)\?\?null;)if\(!\3\?\.layout\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1\};(let\s+(\w+)=(\w+)\(\3\.ascent,(\w+),\3\.em\),(\w+)=\7\(\3\.descent,\8,\3\.em\),(\w+)=\(0,\w+\.\w+\)\(\3,(\w+)\);)if\(!\10\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:\6,descent:\9,shown:!1\};(let\s+[\s\S]{0,260}?return\{font:\3,glyph:\10,advance:\w+,pen:\w+,run:!1,kern:\w+,ascent:\6,descent:\9,shown:!0\}\})/;
+    /(if\((\w+)\.embedFonts\)\{let\s+(\w+)=\2\.fonts\?\.find\((\w+)\.font,\4\.bold,\4\.italic\)\?\?null;)if\(!\3\?\.layout\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1\};(let\s+(\w+)=(\w+)\(\3\.ascent,(\w+),\3\.em\),(\w+)=\7\(\3\.descent,\8,\3\.em\),(\w+)=(\(0,\w+\.\w+\))\(\3,(\w+)\);)if\(!\10\)return\{font:\3,glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:\6,descent:\9,shown:!1\};(let\s+[\s\S]{0,260}?return\{font:\3,glyph:\10,advance:\w+,pen:\w+,run:!1,kern:\w+,ascent:\6,descent:\9,shown:!0\}\})/;
 
   const missing = [];
   if (!anchorF.test(src)) missing.push('F(readLibrary 前向位图补齐)');
@@ -146,8 +146,23 @@ export function patchSwf2esRuntimeFixes(src) {
 
   code = code.replace(
     anchorJ,
-    (_, head, _fieldVar, fontVar, _fmtVar, glyphDecl, ascentVar, _twipsFn, sizeVar, descentVar, glyphVar, codeVar, foundReturn) =>
-      `${head}if(${fontVar}?.layout){${glyphDecl}if(${glyphVar}){${foundReturn.slice(0, -1)}}if(${sizeVar}<=0||${codeVar}<32&&9!==${codeVar})return{font:${fontVar},glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:${ascentVar},descent:${descentVar},shown:!1}}else if(${sizeVar}<=0||${codeVar}<32&&9!==${codeVar})return{font:${fontVar},glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1}}`,
+    (
+      _,
+      head,
+      fieldVar,
+      fontVar,
+      fmtVar,
+      _glyphDecl,
+      ascentVar,
+      twipsFn,
+      sizeVar,
+      descentVar,
+      glyphVar,
+      glyphOfExpr,
+      codeVar,
+      foundReturn,
+    ) =>
+      `${head}let ${glyphVar}=${fontVar}?.layout?${glyphOfExpr}(${fontVar},${codeVar}):null;if(!${glyphVar}&&${fieldVar}.fonts?.byName){let __bestF=null,__bestG=null,__bestN=-1;for(let __pass=0;__pass<2&&!__bestG;__pass++)for(let __arr of ${fieldVar}.fonts.byName.values())for(let __cf of __arr){if(!__cf?.layout||__cf===${fontVar})continue;if(__pass===0&&(__cf.bold!==${fmtVar}.bold||__cf.italic!==${fmtVar}.italic))continue;let __n=__cf.glyphs?.length||0;if(__n<=__bestN)continue;let __cg=${glyphOfExpr}(__cf,${codeVar});if(__cg){__bestF=__cf;__bestG=__cg;__bestN=__n}}if(__bestG){${fontVar}=__bestF;${glyphVar}=__bestG}}if(${fontVar}?.layout&&${glyphVar}){let ${ascentVar}=${twipsFn}(${fontVar}.ascent,${sizeVar},${fontVar}.em),${descentVar}=${twipsFn}(${fontVar}.descent,${sizeVar},${fontVar}.em);${foundReturn.slice(0, -1)}}if(${sizeVar}<=0||${codeVar}<32&&9!==${codeVar})return{font:${fontVar},glyph:null,advance:0,pen:0,run:!1,kern:0,ascent:0,descent:0,shown:!1}}`,
   );
 
   return {
