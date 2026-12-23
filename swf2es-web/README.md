@@ -30,7 +30,40 @@
 
 ---
 
-## 三、核心待办清单（按用户优先级排列，开工前逐项确认）
+## 三、M1 构建、调试与自动验收用法（Windows 原生）
+
+所有脚本均在 `D:\superalloy\GitHub\正在开发\metalwartale3-swf2es` 根目录执行，只用本机 Node 与 `D:\superalloy\web-tools\`，无需 WSL：
+
+1. **一键双模式构建（生成多文件目录 + 单文件离线 HTML）**：
+   ```powershell
+   node swf2es-web/scripts/build.mjs
+   ```
+   - 常用选项：`--rebuild-swf`（强制重编 `build/game.swf` 与校验 177 份运行资源）、`--only=multi`（只生成多文件目录）、`--only=single`（只生成单文件 HTML）。
+   - 生成产物（全部已由 `.gitignore` 忽略，不会误传 GitHub）：
+     - 多文件目录：`swf2es-web/dist/web/`（本地 HTTP 调试、未来手机端拆包蓝本）
+     - 单文件离线版：`swf2es-web/dist/MWT3-swf2es-single.html`（直接双击浏览器离线打开）及 `.sha256.txt`
+     - 构建清单：`swf2es-web/dist/build-manifest.json`
+
+2. **本地 HTTP 调试多文件目录版**：
+   ```powershell
+   node swf2es-web/scripts/serve.mjs
+   ```
+   启动后浏览器打开 `http://127.0.0.1:8787/`（可用 `--port=xxxx` 指定端口）。
+
+3. **双模式真实浏览器自动冒烟验收**：
+   ```powershell
+   node swf2es-web/scripts/smoke-test.mjs
+   ```
+   自动调用本机 Edge / Chrome 依次验证「多文件 HTTP 模式」与「单文件 `file://` 模式」，输出 `dist/smoke-report.json` 与首屏截图 `dist/smoke-multi.png`、`dist/smoke-single.png`。
+
+4. **单独校验 `swf2es` 补丁锚点**：
+   ```powershell
+   node swf2es-web/scripts/patch-swf2es.mjs
+   ```
+
+---
+
+## 四、核心待办清单（按用户优先级排列，开工前逐项确认）
 
 | 优先级 | 事项 | 说明与目标 |
 |---|---|---|

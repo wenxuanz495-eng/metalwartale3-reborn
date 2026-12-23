@@ -1,0 +1,410 @@
+#!/usr/bin/env node
+// M1 构建脚本：生成多文件目录版与单文件 HTML 版，并输出构建清单。
+// 仅依赖 Node 24 内置模块。
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { patchSwf2esSource, stripWasmDebugSections } from './patch-swf2es.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const webRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(webRoot, '..');
+
+const distDir = path.join(webRoot, 'dist');
+const multiOutDir = path.join(distDir, 'web');
+const singleOutFile = path.join(distDir, 'MWT3-swf2es-single.html');
+const singleShaFile = `${singleOutFile}.sha256.txt`;
+const manifestFile = path.join(distDir, 'build-manifest.json');
+
+const toolsDir = process.env.MWT_WEB_TOOLS || 'D:\\superalloy\\web-tools';
+const swf2esPkgDir = path.join(toolsDir, 'swf2es-packages', 'node_modules', 'swf2es');
+const swf2esDistDir = path.join(swf2esPkgDir, 'dist');
+
+function printHelp() {
+  console.log(`用法：node swf2es-web/scripts/build.mjs [选项]
+
+选项：
+  --rebuild-swf        强制先执行 scripts/build_swf.bat 与 scripts/prepare_build_runtime.ps1
+  --only=multi         只生成多文件目录版 dist/web/
+  --only=single        只生成单文件 HTML 版 dist/MWT3-swf2es-single.html
+  （默认同时生成两种模式；build/game.swf 或 build/swf/ 缺失时会自动重建）`);
+}
+
+function parseArgs(argv) {
+  const opts = { rebuildSwf: false, only: 'both' };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--rebuild-swf') {
+      opts.rebuildSwf = true;
+    } else if (arg.startsWith('--only=')) {
+      opts.only = arg.slice('--only='.length);
+    } else if (arg === '--only') {
+      opts.only = argv[++i];
+    } else if (arg === '--multi-only') {
+      opts.only = 'multi';
+    } else if (arg === '--single-only') {
+      opts.only = 'single';
+    } else if (arg === '--help' || arg === '-h') {
+      printHelp();
+      process.exit(0);
+    } else {
+      throw new Error(`未知参数：${arg}`);
+    }
+  }
+  if (!['both', 'multi', 'single'].includes(opts.only)) {
+    throw new Error('--only 只支持 multi 或 single');
+  }
+  return opts;
+}
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function sha256(data) {
+  return crypto.createHash('sha256').update(data).digest('hex');
+}
+
+function sha256File(file) {
+  return sha256(fs.readFileSync(file));
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
+}
+
+function walkFiles(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else if (entry.isFile()) out.push(full);
+  }
+  return out;
+}
+
+function collectFiles(root, prefix = '') {
+  const out = [];
+  if (!fs.existsSync(root)) return out;
+  const stat = fs.statSync(root);
+  if (stat.isFile()) {
+    out.push({ rel: prefix, src: root });
+    return out;
+  }
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    const full = path.join(root, entry.name);
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...collectFiles(full, rel));
+    else if (entry.isFile()) out.push({ rel, src: full });
+  }
+  return out;
+}
+
+function copyFile(src, dest) {
+  ensureDir(path.dirname(dest));
+  fs.copyFileSync(src, dest);
+}
+
+function runCommand(label, command, args, cwd) {
+  console.log(`[build] ${label}...`);
+  const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
+  if (result.error) throw new Error(`${label} 启动失败：${result.error.message}`);
+  if (result.status !== 0) throw new Error(`${label} 失败，退出码 ${result.status}`);
+}
+
+function runBat(batPath) {
+  const comspec = process.env.ComSpec || 'cmd.exe';
+  // 不手工包引号，交给 Node 按需转义；/s 会剥掉 cmd 最外层引号。
+  runCommand(`执行 ${path.basename(batPath)}`, comspec, ['/d', '/s', '/c', batPath], repoRoot);
+}
+
+function runPs1(ps1Path) {
+  runCommand(
+    `执行 ${path.basename(ps1Path)}`,
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-ExecutionPolicy', 'Bypass',
+      '-File', ps1Path,
+      '-RepoRoot', repoRoot,
+      '-TargetDir', path.join(repoRoot, 'build', 'swf'),
+      '-GoldenManifest', path.join(repoRoot, 'docs', 'baselines', '1.26.2.1-BAT.sha256'),
+      '-CurrentManifest', path.join(repoRoot, 'config', 'build', 'current-resource-manifest.sha256'),
+    ],
+    repoRoot,
+  );
+}
+
+function ensureSwfBuild(rebuild) {
+  const gameSwf = path.join(repoRoot, 'build', 'game.swf');
+  const buildSwfDir = path.join(repoRoot, 'build', 'swf');
+  const hasGame = fs.existsSync(gameSwf) && fs.statSync(gameSwf).isFile();
+  const hasSwfDir =
+    fs.existsSync(buildSwfDir) &&
+    fs.statSync(buildSwfDir).isDirectory() &&
+    fs.readdirSync(buildSwfDir).length > 0;
+
+  if (!rebuild && hasGame && hasSwfDir) {
+    console.log('[build] 复用已有 build/game.swf 与 build/swf/');
+    return { rebuilt: false, ms: 0 };
+  }
+
+  const startedAt = Date.now();
+  console.log(`[build] ${rebuild ? '按 --rebuild-swf 重新构建' : '检测到构建产物缺失，自动构建'} SWF 与运行资源...`);
+  runBat(path.join(repoRoot, 'scripts', 'build_swf.bat'));
+  runPs1(path.join(repoRoot, 'scripts', 'prepare_build_runtime.ps1'));
+
+  if (!fs.existsSync(gameSwf)) throw new Error('构建后仍缺少 build/game.swf');
+  if (!fs.existsSync(buildSwfDir)) throw new Error('构建后仍缺少 build/swf/');
+  return { rebuilt: true, ms: Date.now() - startedAt };
+}
+
+function readSwf2esInfo() {
+  const pkgFile = path.join(swf2esPkgDir, 'package.json');
+  if (!fs.existsSync(pkgFile)) throw new Error(`缺少 swf2es package.json：${pkgFile}`);
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+
+  for (const name of ['swf2es.js', 'worker.js', 'codegen.wasm', 'capture-worklet.js']) {
+    const file = path.join(swf2esDistDir, name);
+    if (!fs.existsSync(file)) throw new Error(`缺少 swf2es 运行时文件：${file}`);
+  }
+
+  const chunksDir = path.join(swf2esDistDir, 'chunks');
+  if (!fs.existsSync(chunksDir)) throw new Error(`缺少 swf2es chunks 目录：${chunksDir}`);
+  const chunkFiles = fs
+    .readdirSync(chunksDir, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.js'))
+    .map(entry => entry.name)
+    .sort();
+  if (chunkFiles.length === 0) throw new Error('swf2es chunks 目录为空');
+
+  return { version: pkg.version || 'unknown', chunkFiles };
+}
+
+function collectEngineFiles(chunkFiles) {
+  const files = new Map();
+  for (const name of ['swf2es.js', 'worker.js', 'codegen.wasm', 'capture-worklet.js']) {
+    files.set(`es/${name}`, path.join(swf2esDistDir, name));
+  }
+  for (const name of chunkFiles) {
+    files.set(`es/chunks/${name}`, path.join(swf2esDistDir, 'chunks', name));
+  }
+  return files;
+}
+
+function collectResources() {
+  const resources = new Map();
+  const add = (rel, src) => {
+    if (!fs.existsSync(src)) throw new Error(`缺少资源：${src}`);
+    resources.set(rel, src);
+  };
+
+  add('game.swf', path.join(repoRoot, 'build', 'game.swf'));
+  for (const file of collectFiles(path.join(repoRoot, 'build', 'swf'), 'swf')) {
+    add(file.rel, file.src);
+  }
+
+  // 覆盖件：与 scripts/prepare_build_runtime.bat 保持一致。
+  add('swf/car1130.swf', path.join(repoRoot, 'config', 'build', 'resource-overrides', 'car1130.swf'));
+  add('swf/sub25.swf', path.join(repoRoot, 'swf', 'sub25.swf'));
+  for (const file of collectFiles(path.join(repoRoot, 'config', 'build', 'resource-overrides'), 'swf')) {
+    if (file.rel.toLowerCase().endsWith('.mp3')) add(file.rel, file.src);
+  }
+
+  for (const file of collectFiles(path.join(repoRoot, 'assets', 'ui'), 'ui')) {
+    add(file.rel, file.src);
+  }
+
+  for (const file of collectFiles(path.join(repoRoot, 'config', 'build', 'bgm-default'), 'bgm/default')) {
+    if (file.rel.toLowerCase().endsWith('.mp3')) add(file.rel, file.src);
+  }
+
+  add('游戏更新公告.txt', path.join(repoRoot, 'runtime', '游戏更新公告.txt'));
+  add('感谢公告.txt', path.join(repoRoot, 'runtime', '感谢公告.txt'));
+  add('mwt.otf', path.join(webRoot, 'assets', 'mwt.otf'));
+
+  return resources;
+}
+
+function addToPayload(payload, key, bytes) {
+  const gz = zlib.gzipSync(bytes, { level: 9 });
+  const useGzip = gz.length + 32 < bytes.length;
+  payload[key] = [useGzip, (useGzip ? gz : bytes).toString('base64')];
+}
+
+function prepareMultiOutput() {
+  fs.rmSync(multiOutDir, { recursive: true, force: true });
+  ensureDir(multiOutDir);
+  ensureDir(path.join(multiOutDir, 'bgm', 'default'));
+  copyFile(path.join(webRoot, 'src', 'index.html'), path.join(multiOutDir, 'index.html'));
+}
+
+function build(opts) {
+  const startedAt = Date.now();
+  const swfBuild = ensureSwfBuild(opts.rebuildSwf);
+  const swf2es = readSwf2esInfo();
+  const engineFiles = collectEngineFiles(swf2es.chunkFiles);
+  const resources = collectResources();
+
+  const modes = opts.only === 'both' ? ['multi', 'single'] : [opts.only];
+  const buildMultiMode = modes.includes('multi');
+  const buildSingleMode = modes.includes('single');
+
+  if (buildMultiMode) prepareMultiOutput();
+
+  const singleTemplate = buildSingleMode
+    ? fs.readFileSync(path.join(webRoot, 'src', 'single-template.html'), 'utf8')
+    : null;
+  if (buildSingleMode && !singleTemplate.includes('@@PAYLOAD@@')) {
+    throw new Error('single-template.html 缺少 @@PAYLOAD@@ 占位符');
+  }
+
+  const singlePayload = {};
+  const multiEngine = {};
+  const singleEngine = {};
+  let patchStats = null;
+
+  // 引擎文件：多文件版保留原版 swf2es.js；单文件版使用补丁版并裁剪 WASM 调试段。
+  for (const [rel, src] of engineFiles) {
+    const raw = fs.readFileSync(src);
+
+    if (buildMultiMode) {
+      const dest = path.join(multiOutDir, rel);
+      ensureDir(path.dirname(dest));
+      fs.writeFileSync(dest, raw);
+      multiEngine[rel] = { size: raw.length, sha256: sha256(raw) };
+    }
+
+    if (buildSingleMode) {
+      let bytes = raw;
+      if (rel === 'es/swf2es.js') {
+        const patched = patchSwf2esSource(raw.toString('utf8'));
+        patchStats = patched.stats;
+        bytes = Buffer.from(patched.code, 'utf8');
+      } else if (rel === 'es/codegen.wasm') {
+        bytes = stripWasmDebugSections(raw);
+      }
+      singleEngine[rel] = { size: bytes.length, sha256: sha256(bytes) };
+      addToPayload(singlePayload, rel, bytes);
+    }
+  }
+
+  // 游戏资源：多文件版直接落盘，单文件版 gzip + base64 内嵌。
+  const resourceManifest = {};
+  for (const [rel, src] of resources) {
+    const raw = fs.readFileSync(src);
+    resourceManifest[rel] = { size: raw.length, sha256: sha256(raw) };
+
+    if (buildMultiMode) {
+      const dest = path.join(multiOutDir, rel);
+      ensureDir(path.dirname(dest));
+      fs.writeFileSync(dest, raw);
+    }
+    if (buildSingleMode) addToPayload(singlePayload, rel, raw);
+  }
+
+  const outputs = {};
+
+  if (buildMultiMode) {
+    const files = walkFiles(multiOutDir);
+    const bytes = files.reduce((sum, file) => sum + fs.statSync(file).size, 0);
+    outputs.multi = {
+      dir: 'dist/web',
+      fileCount: files.length,
+      bytes,
+      indexSha256: sha256File(path.join(multiOutDir, 'index.html')),
+      engine: multiEngine,
+    };
+  }
+
+  if (buildSingleMode) {
+    const sortedPayload = {};
+    for (const key of Object.keys(singlePayload).sort()) sortedPayload[key] = singlePayload[key];
+
+    const payloadJson = JSON.stringify(sortedPayload).replace(/</g, '\\u003c');
+    const html = singleTemplate.replace('@@PAYLOAD@@', () => payloadJson);
+    ensureDir(distDir);
+    fs.writeFileSync(singleOutFile, html, 'utf8');
+
+    const htmlBytes = fs.statSync(singleOutFile).size;
+    const htmlSha = crypto.createHash('sha256').update(html, 'utf8').digest('hex');
+    fs.writeFileSync(singleShaFile, `${htmlSha}  ${path.basename(singleOutFile)}\n`, 'utf8');
+
+    outputs.single = {
+      file: 'dist/MWT3-swf2es-single.html',
+      bytes: htmlBytes,
+      sha256: htmlSha,
+      sha256File: 'dist/MWT3-swf2es-single.html.sha256.txt',
+      engine: singleEngine,
+      patchStats,
+    };
+  }
+
+  const manifest = {
+    manifestVersion: 1,
+    builtAt: new Date().toISOString(),
+    swf2esVersion: swf2es.version,
+    modes,
+    resourceCount: resources.size,
+    resources: resourceManifest,
+    outputs,
+    timings: {
+      swfBuildMs: swfBuild.ms,
+      totalMs: Date.now() - startedAt,
+    },
+  };
+
+  ensureDir(distDir);
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+
+  return {
+    manifest,
+    swfBuild,
+    swf2es,
+    modes,
+    outputs,
+    resourceCount: resources.size,
+    engineCount: engineFiles.size,
+  };
+}
+
+function printSummary(result) {
+  const { manifest, swfBuild, swf2es, modes, outputs, resourceCount, engineCount } = result;
+  console.log('');
+  console.log('================ swf2es-web 构建摘要 ================');
+  console.log(`swf2es 版本 : ${swf2es.version}`);
+  console.log(`构建模式    : ${modes.join(' + ')}`);
+  console.log(`资源文件    : ${resourceCount} 个（引擎文件 ${engineCount} 个）`);
+  console.log(`SWF 构建    : ${swfBuild.rebuilt ? `已重新构建（${swfBuild.ms} ms）` : '复用已有 build/ 产物'}`);
+
+  if (outputs.multi) {
+    console.log(`多文件目录  : ${path.relative(repoRoot, multiOutDir)}（${outputs.multi.fileCount} 个文件，${formatBytes(outputs.multi.bytes)}）`);
+    console.log(`  index.html SHA256: ${outputs.multi.indexSha256}`);
+  }
+  if (outputs.single) {
+    console.log(`单文件 HTML : ${path.relative(repoRoot, singleOutFile)}（${formatBytes(outputs.single.bytes)}）`);
+    console.log(`  SHA256: ${outputs.single.sha256}`);
+    console.log(`  校验文件: ${path.relative(repoRoot, singleShaFile)}`);
+  }
+
+  console.log(`构建清单    : ${path.relative(repoRoot, manifestFile)}`);
+  console.log(`总耗时      : ${manifest.timings.totalMs} ms`);
+  console.log('====================================================');
+}
+
+try {
+  const opts = parseArgs(process.argv.slice(2));
+  const result = build(opts);
+  printSummary(result);
+} catch (err) {
+  console.error('[build] 构建失败：', err?.message || err);
+  process.exitCode = 1;
+}
