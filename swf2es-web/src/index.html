@@ -2,11 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>超合金战记 III · swf2es 多文件目录</title>
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; }
+  html, body { margin: 0; min-height: 100%; overscroll-behavior: none; }
   body {
     background: #0b1119;
     color: #c3d2de;
@@ -31,11 +31,15 @@
   header b { color: #ff9d50; }
   #stats { font: 13px/1.4 ui-monospace, Consolas, monospace; color: #8fa3b4; }
   #stage {
+    position: relative;
     display: block;
     width: 100%;
     aspect-ratio: 12 / 7;
     background: #000;
     overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
   }
   swf2es-player { display: block; width: 100%; height: 100%; }
   footer { align-items: flex-start; }
@@ -60,6 +64,26 @@
   }
   button:hover:not(:disabled) { border-color: #ff9d50; }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  @media (max-height: 540px) and (orientation: landscape) {
+    main {
+      width: min(100vw, calc((100dvh - 44px) * 12 / 7));
+      min-width: 0;
+      padding: 0 4px;
+    }
+    header { padding: 2px 0; font-size: 12px; }
+    footer { padding: 2px 0; gap: 6px; }
+    footer button { padding: 4px 10px; font-size: 12px; }
+    #status { font-size: 11px; }
+  }
+  :fullscreen main {
+    width: min(100vw, calc(100dvh * 12 / 7));
+    min-width: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
+  :fullscreen header, :fullscreen footer { display: none; }
+  :fullscreen #stage { width: min(100vw, calc(100dvh * 12 / 7)); }
   @font-face {
     font-family: 'Noto Sans CJK SC';
     src: url('./mwt.otf') format('opentype');
@@ -85,6 +109,7 @@
       <button type="button" data-milestone="M2" title="打开官方存档管理与备份保险箱">存档</button>
       <button type="button" data-milestone="M3" disabled title="M3 修改器（待实现）">修改器</button>
       <button type="button" data-milestone="M5" title="切换高刷补帧档位与查看帧率监测">补帧 60Hz</button>
+      <button type="button" data-milestone="M7" title="触屏虚拟摇杆、4种操控模式与按键位置自定义">触控</button>
       <button type="button" id="fullscreen">全屏</button>
     </div>
   </footer>
@@ -251,6 +276,7 @@
   let saveUi = null;
   let modifierUi = null;
   let fpsControl = null;
+  let touchControls = null;
   let stabilityGuard = null;
   let lockOverlay = null;
   let playerInstance = null;
@@ -273,7 +299,10 @@
       try { playerInstance.remove(); } catch {}
       playerInstance = null;
     }
-    stageEl.innerHTML = '';
+    for (const child of Array.from(stageEl.children)) {
+      if (child.hasAttribute?.('data-mwt-touch-root')) continue;
+      child.remove();
+    }
   }
 
   async function mountAndLoadPlayer() {
@@ -351,11 +380,19 @@
     state,
   });
 
+  touchControls = window.MwtSave.mountTouchControls({
+    button: document.querySelector('button[data-milestone="M7"]'),
+    stageEl,
+    getPlayer: () => playerInstance,
+    statusEl,
+    state,
+  });
+
   stabilityGuard = window.MwtSave.mountStabilityGuard({
     getPlayer: () => playerInstance,
     getState: () => state,
     statusEl,
-    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden)),
+    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden)),
     onHardRecover: async () => {
       await mountAndLoadPlayer();
       statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
@@ -371,6 +408,7 @@
       modifierUi?.close();
       saveUi?.close();
       fpsControl?.close();
+      touchControls?.close();
       lockOverlay?.showLost(reason);
     },
   });
@@ -488,7 +526,17 @@
   })();
 
   $('fullscreen').addEventListener('click', () => {
-    stageEl.requestFullscreen?.();
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+      return;
+    }
+    try {
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        stageEl.requestFullscreen?.();
+      }
+    } catch {}
   });
 </script>
 </body>

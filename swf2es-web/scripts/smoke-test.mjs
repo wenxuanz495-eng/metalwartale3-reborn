@@ -787,10 +787,11 @@ async function runFpsM5Checks(page, { consoleErrors = [], pageErrors = [] } = {}
   await page.waitForSelector('#mwt-fps-modal:not([hidden])', { timeout: 10000 });
   details.modalOpened = true;
 
-  // 4. 依次切换 144 / auto / off / 120，核对控制器、全局配置、localStorage 与按钮文案
+  // 4. 依次切换 144 / 240 / auto / off / 120，核对控制器、全局配置、localStorage 与按钮文案
   const transitions = [
     { mode: '144', enabled: true, targetFps: 144, buttonText: '补帧 144Hz' },
-    { mode: 'auto', enabled: true, targetFps: 144, buttonText: '补帧 自动' },
+    { mode: '240', enabled: true, targetFps: 240, buttonText: '补帧 240Hz' },
+    { mode: 'auto', enabled: true, targetFps: 240, buttonText: '补帧 自动' },
     { mode: 'off', enabled: false, targetFps: 30, buttonText: '补帧 关' },
     { mode: '120', enabled: true, targetFps: 120, buttonText: '补帧 120Hz' },
   ];
@@ -889,6 +890,198 @@ async function runFpsM5Checks(page, { consoleErrors = [], pageErrors = [] } = {}
   };
 }
 
+async function runTouchM7Checks(page, { consoleErrors = [], pageErrors = [] } = {}) {
+  const details = {};
+
+  // 1. 确认 M7 触控控制器与按钮挂载正常
+  const initSnap = await page.evaluate(() => {
+    const btn = document.querySelector('button[data-milestone="M7"]');
+    const root = document.querySelector('#stage [data-mwt-touch-root]');
+    return {
+      hasApi: Boolean(window.__mwtTouch && typeof window.__mwtTouch.getDebugState === 'function'),
+      hasButton: Boolean(btn && !btn.disabled),
+      hasRoot: Boolean(root),
+      debug: window.__mwtTouch?.getDebugState?.() || null,
+    };
+  });
+  details.apiMounted = initSnap.hasApi && initSnap.hasButton && initSnap.hasRoot;
+
+  // 2. 点击「触控」按钮打开弹窗，开启触控并依次测试 4 种操控模式
+  await page.click('button[data-milestone="M7"]');
+  await page.waitForSelector('#mwt-touch-modal:not([hidden])', { timeout: 8000 });
+  details.modalOpened = true;
+
+  await page.evaluate(() => window.__mwtTouch.setEnabled(true));
+  const modes = ['dual-fixed', 'left-float', 'right-float', 'full-aim'];
+  let modesOk = true;
+  for (const m of modes) {
+    await page.click(`#mwt-touch-modal [data-touch-mode="${m}"]`);
+    await page.waitForTimeout(60);
+    const snap = await page.evaluate(() => {
+      const dbg = window.__mwtTouch.getDebugState();
+      const leftZoneVis = document.querySelector('[data-mwt-touch-zone="left"]')?.style.display !== 'none';
+      const rightZoneVis = document.querySelector('[data-mwt-touch-zone="right"]')?.style.display !== 'none';
+      const rightStickVis = document.querySelector('[data-mwt-touch-id="rightStick"]')?.style.display !== 'none';
+      return { mode: dbg.mode, leftZoneVis, rightZoneVis, rightStickVis };
+    });
+    if (snap.mode !== m) modesOk = false;
+    if (m === 'dual-fixed' && (!snap.rightStickVis || snap.leftZoneVis || snap.rightZoneVis)) modesOk = false;
+    if (m === 'left-float' && (!snap.leftZoneVis || !snap.rightStickVis)) modesOk = false;
+    if (m === 'right-float' && (!snap.rightZoneVis || snap.rightStickVis)) modesOk = false;
+    if (m === 'full-aim' && (snap.rightStickVis || snap.leftZoneVis || snap.rightZoneVis)) modesOk = false;
+  }
+  details.modesSwitched = modesOk;
+
+  // 关闭弹窗回到 dual-fixed，验证按键合成（W/Q）、左摇杆下拉 S 脉冲、右摇杆瞄准 PointerEvent（button:-1）与失焦自动松键
+  await page.click('#mwt-touch-modal [data-touch-action="close"]');
+  await page.waitForSelector('#mwt-touch-modal[hidden]', { state: 'attached', timeout: 5000 });
+
+  const inputCheck = await page.evaluate(async () => {
+    window.__mwtTouch.setConfig({ enabled: true, collapsed: false, mode: 'dual-fixed', downTriggerS: true });
+    const player = document.querySelector('swf2es-player');
+    const canvas = player?.shadowRoot?.querySelector('canvas');
+    if (!player || !canvas) return { ok: false, reason: 'missing player or canvas' };
+
+    const keyEvents = [];
+    const ptrEvents = [];
+    const onKey = ev => keyEvents.push({ type: ev.type, keyCode: ev.keyCode, code: ev.code });
+    const onPtr = ev => ptrEvents.push({ type: ev.type, pointerType: ev.pointerType, button: ev.button, buttons: ev.buttons });
+    player.addEventListener('keydown', onKey);
+    player.addEventListener('keyup', onKey);
+    canvas.addEventListener('pointermove', onPtr);
+    canvas.addEventListener('pointerdown', onPtr);
+    canvas.addEventListener('pointerup', onPtr);
+
+    try {
+      // A. 按住「跳/反重力 W」虚拟按钮，验证 keyCode=87 且失焦自动释放
+      const jumpEl = document.querySelector('[data-mwt-touch-id="jump"]');
+      const jr = jumpEl.getBoundingClientRect();
+      jumpEl.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: 11, pointerType: 'touch', clientX: jr.left + jr.width / 2, clientY: jr.top + jr.height / 2, bubbles: true, cancelable: true,
+      }));
+      const activeDuringHold = window.__mwtTouch.getDebugState().activeKeys.includes('jump');
+      window.dispatchEvent(new Event('blur'));
+      const activeAfterBlur = window.__mwtTouch.getDebugState().activeKeys.length;
+
+      // B. 左摇杆下拉触发 S（keyCode=83）传送门脉冲修复
+      const lsEl = document.querySelector('[data-mwt-touch-id="leftStick"]');
+      const lr = lsEl.getBoundingClientRect();
+      const lcx = lr.left + lr.width / 2;
+      const lcy = lr.top + lr.height / 2;
+      lsEl.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: 12, pointerType: 'touch', clientX: lcx, clientY: lcy, bubbles: true, cancelable: true,
+      }));
+      lsEl.dispatchEvent(new PointerEvent('pointermove', {
+        pointerId: 12, pointerType: 'touch', clientX: lcx - lr.width * 0.45, clientY: lcy + lr.height * 0.45, bubbles: true, cancelable: true,
+      }));
+      await new Promise(r => setTimeout(r, 460));
+      lsEl.dispatchEvent(new PointerEvent('pointerup', {
+        pointerId: 12, pointerType: 'touch', clientX: lcx, clientY: lcy, bubbles: true, cancelable: true,
+      }));
+      await new Promise(r => setTimeout(r, 80));
+
+      // C. 右摇杆推向右侧瞄准射击，验证 canvas 收到 pointerType:'mouse' 且 pointermove 的 button === -1
+      const rsEl = document.querySelector('[data-mwt-touch-id="rightStick"]');
+      const rr = rsEl.getBoundingClientRect();
+      const rcx = rr.left + rr.width / 2;
+      const rcy = rr.top + rr.height / 2;
+      rsEl.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: 13, pointerType: 'touch', clientX: rcx, clientY: rcy, bubbles: true, cancelable: true,
+      }));
+      rsEl.dispatchEvent(new PointerEvent('pointermove', {
+        pointerId: 13, pointerType: 'touch', clientX: rcx + rr.width * 0.45, clientY: rcy, bubbles: true, cancelable: true,
+      }));
+      const aimingActive = window.__mwtTouch.getDebugState().aiming;
+      rsEl.dispatchEvent(new PointerEvent('pointerup', {
+        pointerId: 13, pointerType: 'touch', clientX: rcx, clientY: rcy, bubbles: true, cancelable: true,
+      }));
+
+      // D. 全屏直触瞄准（含 mouseSimulateTouch:true 防递归保护）
+      window.__mwtTouch.setConfig({ mode: 'full-aim', mouseSimulateTouch: true });
+      const stage = document.getElementById('stage');
+      const sr = stage.getBoundingClientRect();
+      const tx = sr.left + sr.width * 0.52;
+      const ty = sr.top + sr.height * 0.45;
+      stage.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: 14, pointerType: 'mouse', clientX: tx, clientY: ty, bubbles: true, cancelable: true,
+      }));
+      stage.dispatchEvent(new PointerEvent('pointermove', {
+        pointerId: 14, pointerType: 'mouse', clientX: tx + 30, clientY: ty, bubbles: true, cancelable: true,
+      }));
+      stage.dispatchEvent(new PointerEvent('pointerup', {
+        pointerId: 14, pointerType: 'mouse', clientX: tx + 30, clientY: ty, bubbles: true, cancelable: true,
+      }));
+
+      // E. 自定义拖拽布局编辑与重置
+      window.__mwtTouch.enterEditMode();
+      const editActive = window.__mwtTouch.getDebugState().editMode === true;
+      const rocketEl = document.querySelector('[data-mwt-touch-id="rocket"]');
+      const rkr = rocketEl.getBoundingClientRect();
+      rocketEl.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: 15, pointerType: 'mouse', clientX: rkr.left + 10, clientY: rkr.top + 10, bubbles: true, cancelable: true,
+      }));
+      rocketEl.dispatchEvent(new PointerEvent('pointermove', {
+        pointerId: 15, pointerType: 'mouse', clientX: rkr.left - 40, clientY: rkr.top - 20, bubbles: true, cancelable: true,
+      }));
+      rocketEl.dispatchEvent(new PointerEvent('pointerup', {
+        pointerId: 15, pointerType: 'mouse', clientX: rkr.left - 40, clientY: rkr.top - 20, bubbles: true, cancelable: true,
+      }));
+      const movedX = window.__mwtTouch.getDebugState().positions.rocket.x !== 73;
+      window.__mwtTouch.exitEditMode();
+      window.__mwtTouch.resetAll();
+
+      const sDownCount = keyEvents.filter(k => k.type === 'keydown' && k.keyCode === 83).length;
+      const aDownCount = keyEvents.filter(k => k.type === 'keydown' && k.keyCode === 65).length;
+      const wDownCount = keyEvents.filter(k => k.type === 'keydown' && k.keyCode === 87).length;
+      const moveEvents = ptrEvents.filter(p => p.type === 'pointermove' && p.pointerType === 'mouse');
+      const downEvents = ptrEvents.filter(p => p.type === 'pointerdown' && p.pointerType === 'mouse');
+      const upEvents = ptrEvents.filter(p => p.type === 'pointerup' && p.pointerType === 'mouse');
+
+      return {
+        ok:
+          activeDuringHold &&
+          activeAfterBlur === 0 &&
+          wDownCount >= 1 &&
+          aDownCount >= 1 &&
+          sDownCount >= 2 &&
+          aimingActive &&
+          moveEvents.length >= 2 &&
+          moveEvents.every(p => p.button === -1) &&
+          downEvents.length >= 2 &&
+          upEvents.length >= 2 &&
+          editActive &&
+          movedX,
+        counts: { wDownCount, aDownCount, sDownCount, moveCount: moveEvents.length, downCount: downEvents.length, upCount: upEvents.length },
+        movedX,
+      };
+    } finally {
+      player.removeEventListener('keydown', onKey);
+      player.removeEventListener('keyup', onKey);
+      canvas.removeEventListener('pointermove', onPtr);
+      canvas.removeEventListener('pointerdown', onPtr);
+      canvas.removeEventListener('pointerup', onPtr);
+    }
+  });
+
+  details.syntheticInputsAndLayoutOk = inputCheck?.ok === true;
+  details.consoleErrorsClean = consoleErrors.length === 0;
+  details.pageErrorsClean = pageErrors.length === 0;
+
+  const allKeys = [
+    'apiMounted',
+    'modalOpened',
+    'modesSwitched',
+    'syntheticInputsAndLayoutOk',
+    'consoleErrorsClean',
+    'pageErrorsClean',
+  ];
+  return {
+    ok: allKeys.every(k => details[k] === true),
+    details,
+    inputCheck,
+  };
+}
+
 async function runPageTest(context, { url, screenshotPath, expectedMode, captureModalShot = false }) {
   const startedAt = Date.now();
   const page = await context.newPage();
@@ -907,6 +1100,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
   let stabilityM4 = null;
   let modifierM3 = null;
   let fpsM5 = null;
+  let touchM7 = null;
 
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -965,6 +1159,11 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
       fpsM5 = { ok: false, error: String(err?.message || err) };
     }
     try {
+      touchM7 = await runTouchM7Checks(page, { consoleErrors, pageErrors });
+    } catch (err) {
+      touchM7 = { ok: false, error: String(err?.message || err) };
+    }
+    try {
       modifierM3 = await runModifierM3Test(context, page, { url, captureModalShot });
     } catch (err) {
       modifierM3 = { ok: false, error: String(err?.message || err) };
@@ -991,6 +1190,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     stabilityM4: stabilityM4?.ok === true,
     modifierM3: modifierM3?.ok === true,
     fpsM5: fpsM5?.ok === true,
+    touchM7: touchM7?.ok === true,
   };
 
   const ok = !failure && Object.values(checks).every(Boolean);
@@ -1005,6 +1205,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     stabilityM4,
     modifierM3,
     fpsM5,
+    touchM7,
     pageErrors,
     consoleErrors,
   };

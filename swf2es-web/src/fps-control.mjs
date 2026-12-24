@@ -4,7 +4,7 @@
 
 const MWT_FPS_STORAGE_KEY = 'mwt3:fps-mode';
 const MWT_FPS_DEFAULT_MODE = '60';
-const MWT_FPS_MAX_AUTO_FPS = 144;
+const MWT_FPS_MAX_AUTO_FPS = 240;
 const MWT_FPS_STYLE_ID = 'mwt-fps-ui-styles';
 const MWT_FPS_MAX_LOG_ENTRIES = 3600;
 const MWT_FPS_MODAL_ID = 'mwt-fps-modal';
@@ -35,12 +35,20 @@ const MWT_FPS_MODES = [
     targetFps: 144,
   },
   {
+    mode: '240',
+    title: '240Hz 极速',
+    desc: '连续补帧至 240Hz，适合 240Hz 高刷显示器或旗舰高刷屏',
+    buttonText: '补帧 240Hz',
+    enabled: true,
+    targetFps: 240,
+  },
+  {
     mode: 'auto',
     title: '自动（匹配显示器）',
-    desc: '自动跟随当前屏幕刷新率（当前阶段封顶 144Hz）',
+    desc: '自动跟随当前屏幕刷新率（最高封顶 240Hz；iOS 浏览器受系统限制默认 60Hz）',
     buttonText: '补帧 自动',
     enabled: true,
-    targetFps: 144,
+    targetFps: 240,
   },
   {
     mode: 'off',

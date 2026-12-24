@@ -256,6 +256,7 @@ function buildSaveRuntimeBundle() {
     'modifier-ui.mjs',
     'stability-guard.mjs',
     'fps-control.mjs',
+    'touch-controls.mjs',
   ];
   const parts = [];
   for (const name of files) {
@@ -295,6 +296,7 @@ function buildSaveRuntimeBundle() {
     '  mountStabilityGuard,',
     '  resumeAllAudioContexts,',
     '  mountFpsControl,',
+    '  mountTouchControls,',
     '};',
     'window.MwtModifier = {',
     '  loadEditableSave,',
