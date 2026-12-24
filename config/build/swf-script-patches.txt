@@ -139,3 +139,4 @@ UI\rank\RankGiftUI.as
 UI\rank\RankUI.as
 UI\main\ConChooseUI.as
 UI\main\NoticeUI.as
+UI\gift\PayGiftUI.as
