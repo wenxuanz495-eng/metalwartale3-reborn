@@ -66,12 +66,12 @@
   button:hover:not(:disabled) { border-color: #ff9d50; }
   button:disabled { opacity: .45; cursor: not-allowed; }
   @media (max-height: 540px) and (orientation: landscape) {
+    header { display: none; }
     main {
-      width: min(100vw, calc((100dvh - 44px) * 12 / 7));
+      width: min(100vw, calc((100dvh - 34px) * 12 / 7));
       min-width: 0;
       padding: 0 4px;
     }
-    header { padding: 2px 0; font-size: 12px; }
     footer { padding: 2px 0; gap: 6px; }
     footer button { padding: 4px 10px; font-size: 12px; }
     #status { font-size: 11px; }

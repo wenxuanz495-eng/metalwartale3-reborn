@@ -529,11 +529,13 @@ export function mountTouchControls(options = {}) {
     '<div data-mwt-touch-pill="toggle">收起</div>' +
     '<div data-mwt-touch-pill="hover">🔍 查看</div>' +
     '<div data-mwt-touch-pill="fullscreen">全屏</div>' +
+    '<div data-mwt-touch-pill="fps">-- FPS</div>' +
     '<div data-mwt-touch-pill="settings">⚙</div>';
   rootEl.append(pillEl);
   const pillToggle = pillEl.querySelector('[data-mwt-touch-pill="toggle"]');
   const pillHover = pillEl.querySelector('[data-mwt-touch-pill="hover"]');
   const pillFullscreen = pillEl.querySelector('[data-mwt-touch-pill="fullscreen"]');
+  const pillFps = pillEl.querySelector('[data-mwt-touch-pill="fps"]');
 
   const bannerEl = document.createElement('div');
   bannerEl.className = 'mwt-touch-banner';
@@ -842,6 +844,8 @@ export function mountTouchControls(options = {}) {
           const request = document.documentElement.requestFullscreen || stageEl.requestFullscreen;
           request?.call(document.documentElement.requestFullscreen ? document.documentElement : stageEl);
         }
+      } else if (action === 'fps') {
+        window.__mwtFps?.open?.();
       } else if (action === 'settings') {
         open();
       }
@@ -1218,6 +1222,13 @@ export function mountTouchControls(options = {}) {
   }
   document.addEventListener('fullscreenchange', syncFullscreenPill);
   syncFullscreenPill();
+  const updatePillFps = () => {
+    if (!config.enabled) return;
+    const rFps = Number(state?.renderFps || state?.fps || 0);
+    pillFps.textContent = rFps > 0 ? Math.round(rFps) + ' FPS' : '-- FPS';
+  };
+  updatePillFps();
+  setInterval(updatePillFps, 500);
   window.addEventListener('contextmenu', e => {
     if (config.enabled && modalEl.hidden) {
       e.preventDefault();
