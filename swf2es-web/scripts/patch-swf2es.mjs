@@ -9,6 +9,221 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const MWT_ORIGIN = 'https://mwt3.local/dist/';
 const MWT_SWF2ES_URL = `${MWT_ORIGIN}swf2es.js`;
 
+// 注入到 swf2es.js 顶部的 WASM 异步预热运行时。
+// 旧内核安卓 WebView 禁止主线程同步 new WebAssembly.Module / new WebAssembly.Instance(>4KB)；
+// 这里为 5 个内嵌静态 WASM 建立异步编译缓存与实例池，由页面在 player.load 前 await __mwtPrewarmWasm()。
+// 仅主线程执行预热；Worker 线程由独立 worker.js 承担，不受 4KB 限制。
+const MWT_WASM_PRELUDE = `(() => {
+  const g = typeof globalThis !== "undefined" ? globalThis : self;
+  let setup = null;
+  const modCache = new Map();
+  const compilePending = new Map();
+  const keyOf = b64 => b64.length + ":" + b64.slice(0, 48);
+  const decode = b64 => {
+    const raw = atob(b64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  };
+  const compileModule = b64 => {
+    const key = keyOf(b64);
+    const done = modCache.get(key);
+    if (done) return Promise.resolve(done);
+    let p = compilePending.get(key);
+    if (!p) {
+      p = WebAssembly.compile(decode(b64)).then(mod => {
+        modCache.set(key, mod);
+        compilePending.delete(key);
+        return mod;
+      }, err => {
+        compilePending.delete(key);
+        throw err;
+      });
+      compilePending.set(key, p);
+    }
+    return p;
+  };
+  g.__mwtGetWasmModule = b64 => {
+    const mod = modCache.get(keyOf(b64));
+    if (!mod) {
+      throw new Error("swf2es: WASM module was not precompiled asynchronously; await __mwtPrewarmWasm() before loading the player");
+    }
+    return mod;
+  };
+  const keptPools = new Map();
+  const keptRefill = new Map();
+  const ensureKept = b64 => {
+    const key = keyOf(b64);
+    let pool = keptPools.get(key);
+    if (!pool) {
+      pool = [];
+      keptPools.set(key, pool);
+    }
+    if (pool.length > 0) return Promise.resolve();
+    let p = keptRefill.get(key);
+    if (!p) {
+      p = compileModule(b64)
+        .then(mod => WebAssembly.instantiate(mod))
+        .then(res => {
+          const ins = res && res.instance ? res.instance : res;
+          pool.push(ins.exports);
+          keptRefill.delete(key);
+        }, err => {
+          keptRefill.delete(key);
+          throw err;
+        });
+      keptRefill.set(key, p);
+    }
+    return p;
+  };
+  g.__mwtTakeKeptInstance = b64 => {
+    const key = keyOf(b64);
+    let pool = keptPools.get(key);
+    if (!pool) {
+      pool = [];
+      keptPools.set(key, pool);
+    }
+    let exports = pool.shift();
+    if (!exports) {
+      const mod = modCache.get(key);
+      if (!mod) {
+        throw new Error("swf2es: kept WASM instance was not prewarmed; await __mwtPrewarmWasm() before loading the player");
+      }
+      exports = new WebAssembly.Instance(mod).exports;
+    }
+    ensureKept(b64).catch(() => {});
+    return exports;
+  };
+  let renderB64 = null;
+  let renderMod = null;
+  let renderPending = 0;
+  let renderSlots = [];
+  const RENDER_TARGET = 10;
+  const makeRenderSlot = mod => {
+    const slot = { instance: null, exports: null, failure: null };
+    const env = {
+      failure: function() { return slot.failure ? slot.failure.apply(null, arguments) : void 0; },
+      sine: Math.sin,
+      cosine: Math.cos
+    };
+    return WebAssembly.instantiate(mod, { env }).then(res => {
+      const ins = res && res.instance ? res.instance : res;
+      slot.instance = ins;
+      slot.exports = ins.exports;
+      return slot;
+    });
+  };
+  const ensureRender = async () => {
+    if (!renderMod) renderMod = await compileModule(renderB64);
+    const need = RENDER_TARGET - renderSlots.length - renderPending;
+    const jobs = [];
+    for (let i = 0; i < need; i++) {
+      renderPending++;
+      jobs.push(makeRenderSlot(renderMod).then(slot => {
+        renderSlots.push(slot);
+        renderPending--;
+      }, err => {
+        renderPending--;
+        throw err;
+      }));
+    }
+    await Promise.all(jobs);
+  };
+  g.__mwtTakeRenderSlot = arg => {
+    let slot = renderSlots.pop() || null;
+    if (!slot) {
+      if (!renderMod) {
+        throw new Error("swf2es: render WASM module was not prewarmed; await __mwtPrewarmWasm() before loading the player");
+      }
+      slot = { instance: null, exports: null, failure: null };
+      const env = {
+        failure: function() { return slot.failure ? slot.failure.apply(null, arguments) : void 0; },
+        sine: Math.sin,
+        cosine: Math.cos
+      };
+      slot.instance = new WebAssembly.Instance(renderMod, { env });
+      slot.exports = slot.instance.exports;
+    }
+    slot.failure = arg;
+    ensureRender().catch(() => {});
+    return slot;
+  };
+  let mp3B64 = null;
+  let mp3Mod = null;
+  let mp3Pending = 0;
+  let mp3Pool = [];
+  const MP3_TARGET = 8;
+  const ensureMp3 = async () => {
+    if (!mp3Mod) mp3Mod = await compileModule(mp3B64);
+    const need = MP3_TARGET - mp3Pool.length - mp3Pending;
+    const jobs = [];
+    for (let i = 0; i < need; i++) {
+      mp3Pending++;
+      jobs.push(WebAssembly.instantiate(mp3Mod).then(res => {
+        const ins = res && res.instance ? res.instance : res;
+        mp3Pool.push(ins.exports);
+        mp3Pending--;
+      }, err => {
+        mp3Pending--;
+        throw err;
+      }));
+    }
+    await Promise.all(jobs);
+  };
+  g.__mwtTakeMp3Instance = () => {
+    let exports = mp3Pool.pop();
+    if (!exports) {
+      if (!mp3Mod) {
+        throw new Error("swf2es: MP3 WASM module was not prewarmed; await __mwtPrewarmWasm() before loading the player");
+      }
+      exports = new WebAssembly.Instance(mp3Mod).exports;
+    }
+    ensureMp3().catch(() => {});
+    return exports;
+  };
+  g.__mwtSetupWasm = (list, roles) => {
+    if (!Array.isArray(list) || !Array.isArray(roles) || list.length !== roles.length) {
+      throw new Error("swf2es: invalid WASM table registration");
+    }
+    setup = { list: list.slice(), roles: roles.slice() };
+    renderB64 = null;
+    mp3B64 = null;
+    for (let i = 0; i < roles.length; i++) {
+      if (roles[i] === "render") renderB64 = list[i];
+      else if (roles[i] === "mp3") mp3B64 = list[i];
+    }
+    if (!renderB64) throw new Error("swf2es: missing render WASM in table");
+    if (!mp3B64) throw new Error("swf2es: missing mp3 WASM in table");
+  };
+  g.__mwtPrewarmWasm = () => {
+    if (g.__mwtPrewarmPromise) return g.__mwtPrewarmPromise;
+    if (typeof window === "undefined") {
+      g.__mwtPrewarmPromise = Promise.resolve({ skipped: true });
+      return g.__mwtPrewarmPromise;
+    }
+    if (!setup) {
+      g.__mwtPrewarmPromise = Promise.reject(new Error("swf2es: WASM table was not registered"));
+      return g.__mwtPrewarmPromise;
+    }
+    const current = setup;
+    g.__mwtPrewarmPromise = (async () => {
+      const kept = current.list.filter((_, i) => current.roles[i] === "kept");
+      await Promise.all([
+        ...kept.map(b64 => ensureKept(b64)),
+        ensureRender(),
+        ensureMp3()
+      ]);
+      return { kept: kept.length, render: RENDER_TARGET, mp3: MP3_TARGET };
+    })();
+    return g.__mwtPrewarmPromise;
+  };
+})();`;
+
+function countMatches(re, src) {
+  const flags = re.flags.includes('g') ? re.flags : `${re.flags}g`;
+  return (src.match(new RegExp(re.source, flags)) || []).length;
+}
+
 /**
  * 读取 WASM 的 ULEB128。
  * @param {Buffer} buf
@@ -127,6 +342,70 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorM2 =
     /drawMotion\((?<mSelf>\w+),(?<mNow>\w+),(?<mDelta>\w+),(?<mPlayed>\w+)\)\{let (?<mPending>\w+)=1\/0!==\k<mSelf>\.finishAt,(?<mHalf>\w+)=500\/this\.player\.frameRate,(?<mMid>\w+)=!this\.dirty&&!\k<mPending>&&1===\k<mPlayed>&&\k<mDelta>>0&&\k<mDelta><=\k<mHalf>\+\.5&&this\.busy<\k<mHalf>&&this\.player\.frameElapsed<\k<mHalf>-\.5;\k<mSelf>\.finishAt=1\/0,this\.draw\(\k<mMid>\?"midpoint":"sample"\)&&\(\k<mSelf>\.finishAt=\k<mNow>\+\k<mHalf>-this\.player\.frameElapsed\),this\.stats\.extraFrame=\k<mPending>&&0===\k<mPlayed>\}/;
 
+  // W1: 校验 KeptInstance 结构（base64 由顶部常量表统一预热，此处保留原构造函数）。
+  const anchorW1 =
+    /binary;compiled=null;instance=null;constructor\((\w+)\)\{this\.binary=\1\}/;
+
+  // W2: KeptInstance.call 中同步 new WebAssembly.Module 改为读取异步预编译缓存。
+  const anchorW2 =
+    /this\.compiled\?\?=new WebAssembly\.Module\(\(0,[^)]*\)\(this\.binary\)\)/;
+
+  // W3: renderModule 中同步 new WebAssembly.Module 改为读取异步预编译缓存。
+  const anchorW3 =
+    /function (\w+)\(\)\{([^{}]*?)\?\?=new WebAssembly\.Module\(\(0,[^)]*\)\(([^)]*)\)\)([^{}]*?)\}/;
+
+  // W4: Qy(MP3 解码器)构造函数中同步 new WebAssembly.Instance(Qp) 改为从预热池取用。
+  const anchorW4 =
+    /this\.wasm=new WebAssembly\.Instance\((\w+)\)\.exports/;
+
+  // W5: KeptInstance.call 中同步 new WebAssembly.Instance(this.compiled) 改为从预热池取用。
+  const anchorW5 =
+    /this\.instance\|\|\(this\.instance=new WebAssembly\.Instance\(this\.compiled\)\.exports,/;
+
+  // W6: renderModule.Qg 中同步 new WebAssembly.Instance(r(), {env:{failure,sine,cosine}}) 改为从 slot 池取用。
+  const anchorW6 =
+    /function\((\w+)\)\{let (\w+)=new WebAssembly\.Instance\(\w+\(\),\{env:\{failure:\1,sine:Math\.sin,cosine:Math\.cos\}\}\)\.exports;/;
+
+  // N: 构建期扫描全部 >4096 字符的静态 WASM base64，并精确分类：
+  //    render = 最大的 334.1KB(→445KB base64) 渲染 WASM；
+  //    mp3    = 约 29.1KB(→38.8KB base64) 的 MP3 解码器 WASM；
+  //    kept   = 其余 3 个 KeptInstance 静态 WASM（约 13.8KB / 153.9KB / 127.5KB）。
+  // 校验 5 个字面量均能匹配且内容指纹（长度+前48字符）互不重复。
+  const wasmLiteralRe = /["'](AGFzbQ[A-Za-z0-9+/=]{1000,})["']/g;
+  const wasmLiteralMatches = Array.from(src.matchAll(wasmLiteralRe)).filter(match => match[1].length > 4096);
+  const wasmEntries = wasmLiteralMatches.map(match => {
+    const b64 = match[1];
+    const bytes = Buffer.from(b64, 'base64').length;
+    return {
+      index: match.index,
+      full: match[0],
+      b64,
+      bytes,
+      key: `${b64.length}:${b64.slice(0, 48)}`,
+    };
+  });
+  const wasmKeySet = new Set(wasmEntries.map(entry => entry.key));
+  let renderEntry = null;
+  let mp3Entry = null;
+  const keptEntries = [];
+  if (wasmEntries.length === 5 && wasmKeySet.size === wasmEntries.length) {
+    for (const entry of wasmEntries) {
+      if (entry.bytes > 200000) {
+        if (!renderEntry) renderEntry = entry;
+      } else if (entry.bytes >= 20000 && entry.bytes <= 60000) {
+        if (!mp3Entry) mp3Entry = entry;
+      } else {
+        keptEntries.push(entry);
+      }
+    }
+  }
+  const wasmClassificationOk =
+    wasmEntries.length === 5 &&
+    wasmKeySet.size === wasmEntries.length &&
+    keptEntries.length === 3 &&
+    Boolean(renderEntry) &&
+    Boolean(mp3Entry);
+
   const missing = [];
   if (!anchorF.test(src)) missing.push('F(readLibrary 前向位图补齐)');
   if (!anchorG.test(src)) missing.push('G(setHtml <sbr /> 软换行)');
@@ -137,11 +416,54 @@ export function patchSwf2esRuntimeFixes(src) {
   if (!anchorL.test(src)) missing.push('L(WebGL 上下文丢失恢复与宿主唤醒钩子)');
   if (!anchorM1.test(src)) missing.push('M1(step 连续补帧调度)');
   if (!anchorM2.test(src)) missing.push('M2(drawMotion 连续插值)');
+  if (!anchorW1.test(src)) missing.push('W1(KeptInstance 构造函数)');
+  if (!anchorW2.test(src)) missing.push('W2(KeptInstance 同步 new WebAssembly.Module 替换)');
+  if (!anchorW3.test(src)) missing.push('W3(renderModule 同步 new WebAssembly.Module 替换)');
+  if (!anchorW4.test(src)) missing.push('W4(Qy MP3 同步 new WebAssembly.Instance 替换)');
+  if (!anchorW5.test(src)) missing.push('W5(KeptInstance 同步 new WebAssembly.Instance 替换)');
+  if (!anchorW6.test(src)) missing.push('W6(renderModule.Qg 同步 new WebAssembly.Instance 替换)');
+  if (wasmEntries.length !== 5) {
+    missing.push(`N(静态 WASM base64 数量异常：预期 5，实际 ${wasmEntries.length})`);
+  } else if (!wasmClassificationOk) {
+    missing.push(
+      `N(静态 WASM 分类异常：kept=${keptEntries.length} render=${renderEntry ? renderEntry.bytes : 0}B mp3=${mp3Entry ? mp3Entry.bytes : 0}B 唯一指纹=${wasmKeySet.size}/${wasmEntries.length})`,
+    );
+  }
   if (missing.length) {
     throw new Error(`swf2es.js 运行时修复锚点未命中：${missing.join('、')}；请检查 swf2es 版本是否变化`);
   }
 
+  const wasmKeptCtorCount = countMatches(anchorW1, src);
+  const wasmKeptCallCount = countMatches(anchorW2, src);
+  const wasmRenderCount = countMatches(anchorW3, src);
+  const wasmMp3Count = countMatches(anchorW4, src);
+  const wasmKeptInstanceCount = countMatches(anchorW5, src);
+  const wasmRenderInstanceCount = countMatches(anchorW6, src);
+  if (
+    wasmKeptCtorCount !== 1 ||
+    wasmKeptCallCount !== 1 ||
+    wasmRenderCount !== 1 ||
+    wasmMp3Count !== 1 ||
+    wasmKeptInstanceCount !== 1 ||
+    wasmRenderInstanceCount !== 1
+  ) {
+    throw new Error(
+      `swf2es.js WASM 预热锚点命中数量异常：KeptInstance 构造=${wasmKeptCtorCount}，Module 调用=${wasmKeptCallCount}，renderModule=${wasmRenderCount}，Qy.Instance=${wasmMp3Count}，Kept.Instance=${wasmKeptInstanceCount}，renderModule.Qg=${wasmRenderInstanceCount}`,
+    );
+  }
+
+  // N: 将 5 个字面量提取为顶部常量表，原位置替换为 (__mwtWasmB64[i])，避免重复拷贝 base64 且保持任意上下文语法合法。
   let code = src;
+  for (let i = wasmEntries.length - 1; i >= 0; i--) {
+    const entry = wasmEntries[i];
+    code = code.slice(0, entry.index) + `(__mwtWasmB64[${i}])` + code.slice(entry.index + entry.full.length);
+  }
+  const wasmRoles = wasmEntries.map(entry =>
+    entry === renderEntry ? 'render' : entry === mp3Entry ? 'mp3' : 'kept',
+  );
+  const wasmTableCode =
+    `const __mwtWasmB64=${JSON.stringify(wasmEntries.map(entry => entry.b64))};` +
+    `globalThis.__mwtSetupWasm(__mwtWasmB64,${JSON.stringify(wasmRoles)});\n`;
 
   code = code.replace(
     anchorF,
@@ -208,6 +530,44 @@ export function patchSwf2esRuntimeFixes(src) {
     return `drawMotion(${g.mSelf},${g.mNow},${g.mDelta},${g.mPlayed}){const __fr=this.player.frameRate||30,__frameMs=1e3/__fr,__alpha=Math.max(0,Math.min(1,(this.player.frameElapsed||0)/__frameMs)),__tick=Boolean(${g.mSelf}.pendingTick||${g.mPlayed}>0);${g.mSelf}.pendingTick=!1;const __moved=this.draw({alpha:__alpha,tick:__tick});${g.mSelf}.moved=Boolean(__moved);${g.mSelf}.finishAt=1/0;this.stats.extraFrame=!__tick}`;
   });
 
+  code = code.replace(anchorW1, (_, argVar) =>
+    `binary;compiled=null;instance=null;constructor(${argVar}){this.binary=${argVar}}`,
+  );
+
+  code = code.replace(anchorW2, () =>
+    'this.compiled??=globalThis.__mwtGetWasmModule(this.binary)',
+  );
+
+  code = code.replace(anchorW3, (_, fnVar, prefix, binExpr, suffix) =>
+    `function ${fnVar}(){${prefix}??=globalThis.__mwtGetWasmModule(${binExpr})${suffix}}`,
+  );
+
+  code = code.replace(anchorW4, () =>
+    'this.wasm=globalThis.__mwtTakeMp3Instance()',
+  );
+
+  code = code.replace(anchorW5, () =>
+    'this.instance||(this.instance=globalThis.__mwtTakeKeptInstance(this.binary),',
+  );
+
+  code = code.replace(anchorW6, (_, argVar, tVar) =>
+    // Qg 弹出预热 slot、绑定本次 failure 后直接复用其 exports；原 return 段保留在替换串之后。
+    `function(${argVar}){let ${tVar}=globalThis.__mwtTakeRenderSlot(${argVar}).instance.exports;`,
+  );
+
+  if (code.includes('new WebAssembly.Module')) {
+    throw new Error('swf2es.js 仍残留同步 new WebAssembly.Module 调用');
+  }
+  // Ag(A) 是 codegen 同步兜底函数（主流程走 worker.js 或异步 As(A)），允许保留这 1 处；其余必须全部异步化。
+  const leftoverInstances = code
+    .replace(/function\s+\w+\(\w+\)\{let\s+\w+=\w+\(\);return\s+\w+\(new WebAssembly\.Instance\(\w+,\w+\.imports\),/g, '')
+    .match(/new WebAssembly\.Instance/g);
+  if (leftoverInstances && leftoverInstances.length > 0) {
+    throw new Error(`swf2es.js 仍残留 ${leftoverInstances.length} 处未异步化的主线程同步 new WebAssembly.Instance 调用`);
+  }
+
+  code = `${MWT_WASM_PRELUDE}\n${wasmTableCode}${code}`;
+
   return {
     code,
     stats: {
@@ -219,6 +579,18 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorK: true,
       anchorL: true,
       anchorM: true,
+      anchorW: true,
+      anchorN: true,
+      wasmPrecompile: {
+        keptInstances: keptEntries.length,
+        renderModules: renderEntry ? 1 : 0,
+        mp3Decoders: mp3Entry ? 1 : 0,
+        embeddedWasms: wasmEntries.length,
+        renderBytes: renderEntry ? renderEntry.bytes : 0,
+        mp3Bytes: mp3Entry ? mp3Entry.bytes : 0,
+        keptBytes: keptEntries.map(entry => entry.bytes),
+        poolSizes: { render: 10, mp3: 8, kept: keptEntries.length },
+      },
       bytesBefore: Buffer.byteLength(src, 'utf8'),
       bytesAfter: Buffer.byteLength(code, 'utf8'),
     },
@@ -478,6 +850,9 @@ export function patchSwf2esSource(src) {
     anchorK: runtimePatched.stats.anchorK,
     anchorL: runtimePatched.stats.anchorL,
     anchorM: runtimePatched.stats.anchorM,
+    anchorW: runtimePatched.stats.anchorW,
+    anchorN: runtimePatched.stats.anchorN,
+    wasmPrecompile: runtimePatched.stats.wasmPrecompile,
     importMetaUrlReplaced,
     bytesBefore: Buffer.byteLength(src, 'utf8'),
     bytesAfter: Buffer.byteLength(code, 'utf8'),
@@ -495,6 +870,23 @@ if (isMain) {
     const src = readFileSync(path.join(distDir, 'swf2es.js'), 'utf8');
     const { code, stats } = patchSwf2esSource(src);
     if (code.includes('import.meta.url')) throw new Error('补丁后仍残留 import.meta.url');
+    if (code.includes('new WebAssembly.Module')) throw new Error('补丁后仍残留同步 new WebAssembly.Module');
+    const patchedBody = code.startsWith(MWT_WASM_PRELUDE) ? code.slice(MWT_WASM_PRELUDE.length) : code;
+    const leftoverMainInstances = patchedBody
+      .replace(/function\s+\w+\(\w+\)\{let\s+\w+=\w+\(\);return\s+\w+\(new WebAssembly\.Instance\(\w+,\w+\.imports\),/g, '')
+      .match(/new WebAssembly\.Instance/g);
+    if (leftoverMainInstances && leftoverMainInstances.length > 0) {
+      throw new Error(`补丁后主体仍残留 ${leftoverMainInstances.length} 处同步 new WebAssembly.Instance`);
+    }
+    if (!code.includes('__mwtPrewarmWasm')) throw new Error('补丁后缺少 WASM 异步预热入口');
+    if (!stats.anchorW) throw new Error('WASM 预热补丁统计缺失（anchorW）');
+    if (stats.anchorN !== true) throw new Error('WASM 预热补丁统计缺失（anchorN）');
+    if (!stats.wasmPrecompile || stats.wasmPrecompile.embeddedWasms !== 5) {
+      throw new Error('内嵌静态 WASM 数量应恰好为 5');
+    }
+    if (stats.wasmPrecompile.keptInstances !== 3 || stats.wasmPrecompile.renderModules !== 1 || stats.wasmPrecompile.mp3Decoders !== 1) {
+      throw new Error('内嵌静态 WASM 分类结果异常（应 kept=3 / render=1 / mp3=1）');
+    }
 
     const wasm = readFileSync(path.join(distDir, 'codegen.wasm'));
     const stripped = stripWasmDebugSections(wasm);

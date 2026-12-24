@@ -367,6 +367,9 @@ function build(opts) {
       let bytes = sharedBytes;
       if (rel === 'es/swf2es.js') {
         const patched = patchSwf2esRuntimeFixes(raw.toString('utf8'));
+        if (patched.stats?.anchorN !== true) {
+          throw new Error('多文件版 swf2es.js 未应用内嵌 WASM 异步预热补丁（anchorN）');
+        }
         bytes = Buffer.from(patched.code, 'utf8');
       }
       const dest = path.join(multiOutDir, rel);
@@ -380,6 +383,9 @@ function build(opts) {
       if (rel === 'es/swf2es.js') {
         const patched = patchSwf2esSource(raw.toString('utf8'));
         patchStats = patched.stats;
+        if (patchStats?.anchorN !== true) {
+          throw new Error('单文件版 swf2es.js 未应用内嵌 WASM 异步预热补丁（anchorN）');
+        }
         bytes = Buffer.from(patched.code, 'utf8');
       } else if (rel === 'es/codegen.wasm') {
         bytes = stripWasmDebugSections(raw);

@@ -325,6 +325,11 @@
       swf2esConfigured = true;
     }
 
+    if (typeof globalThis.__mwtPrewarmWasm === 'function') {
+      statusEl.textContent = '正在初始化引擎…';
+      await globalThis.__mwtPrewarmWasm();
+    }
+
     const player = document.createElement('swf2es-player');
     player.setAttribute('allowscriptaccess', 'never');
     player.setAttribute('cache', 'false');
