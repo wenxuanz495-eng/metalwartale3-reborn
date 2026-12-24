@@ -77,7 +77,23 @@ function stripBackupMeta(record) {
   };
 }
 
-function triggerFileDownload(blob, filename) {
+function triggerFileDownload(blob, filename, rawBytes = null) {
+  if (
+    typeof window !== 'undefined' &&
+    window.MwtAndroid &&
+    typeof window.MwtAndroid.saveExportBase64 === 'function' &&
+    rawBytes != null
+  ) {
+    const bytes = rawBytes instanceof Uint8Array
+      ? rawBytes
+      : new TextEncoder().encode(String(rawBytes));
+    try {
+      const ok = window.MwtAndroid.saveExportBase64(filename, bytesToBase64(bytes));
+      if (ok) return true;
+    } catch {
+      // Android 桥接异常时回退到浏览器 Blob 下载
+    }
+  }
   if (typeof document === 'undefined' || typeof URL === 'undefined') return false;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -694,7 +710,7 @@ export function createSaveManager(options = {}) {
     }
     const bytes = copyBytes(primaryRecord.bytes);
     const filename = 'game_save.bin';
-    triggerFileDownload(new Blob([bytes], { type: 'application/octet-stream' }), filename);
+    triggerFileDownload(new Blob([bytes], { type: 'application/octet-stream' }), filename, bytes);
     return {
       ok: true,
       filename,
@@ -764,7 +780,7 @@ export function createSaveManager(options = {}) {
     const bytes = copyBytes(found.bytes);
     const stamp = formatStampForFilename(new Date(found.createdAt || Date.now()));
     const filename = `game_save-backup-${stamp}.bin`;
-    triggerFileDownload(new Blob([bytes], { type: 'application/octet-stream' }), filename);
+    triggerFileDownload(new Blob([bytes], { type: 'application/octet-stream' }), filename, bytes);
     return {
       ok: true,
       filename,
@@ -806,7 +822,7 @@ export function createSaveManager(options = {}) {
     };
     const filename = `mwt3-save-vault-${formatStampForFilename()}.json`;
     const jsonText = JSON.stringify(bundle, null, 2);
-    triggerFileDownload(new Blob([jsonText], { type: 'application/json; charset=utf-8' }), filename);
+    triggerFileDownload(new Blob([jsonText], { type: 'application/json; charset=utf-8' }), filename, jsonText);
     return {
       ok: true,
       filename,
