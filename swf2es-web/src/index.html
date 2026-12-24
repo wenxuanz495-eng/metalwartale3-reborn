@@ -242,11 +242,17 @@
     return { url, method: String(method).toUpperCase(), body };
   }
 
+  const BASE_PATH = BASE.pathname.endsWith('/') ? BASE.pathname : `${BASE.pathname}/`;
+
   function normalizePath(rawUrl) {
     try {
       const url = new URL(String(rawUrl), BASE);
       let pathname = decodeURIComponent(url.pathname);
-      pathname = pathname.replace(/^\/+/, '');
+      if (BASE_PATH !== '/' && pathname.startsWith(BASE_PATH)) {
+        pathname = pathname.slice(BASE_PATH.length);
+      } else {
+        pathname = pathname.replace(/^\/+/, '');
+      }
       if (pathname.split('/').some(segment => segment === '..')) return null;
       return pathname;
     } catch {
