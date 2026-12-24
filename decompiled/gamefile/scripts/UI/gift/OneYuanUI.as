@@ -58,7 +58,7 @@ package UI.gift
             gd0 = arr5[n];
             all_M += gd0.Mprice * gd0.num;
          }
-         this.title_txt.htmlText = "仅需20M币，即可获得以下价值<font color=\'#FFFF00\'>" + all_M + "</font>M币的物品";
+         this.title_txt.htmlText = "离线活动福利：消耗20M币，即可获得以下价值<font color=\'#FFFF00\'>" + all_M + "</font>M币的物品";
       }
       
       public function getGift(e:* = null) : *
@@ -66,7 +66,7 @@ package UI.gift
          var GD:GameData = Game.gameData;
          if(GD.MCoin < 20)
          {
-            Game.uiGroup.checkTip.showCheck2("M币不足，请充值！",4,null,null,2);
+            Game.uiGroup.checkTip.showCheck2("M币不足，可通过游玩关卡与活动免费获取！",4,null,null,2);
          }
          else if(GD.materialsItems.getSurplus() < 3)
          {
@@ -104,7 +104,7 @@ package UI.gift
                items0 = ig0.addItems(d0.id,true);
             }
          }
-         Game.uiGroup.checkTip.showTip("购买成功！",1);
+         Game.uiGroup.checkTip.showTip("领取成功！",1);
          Game.SG.playSound("upgradeArms");
          GD.giftData.oneYuanB = true;
          this.fleshData();

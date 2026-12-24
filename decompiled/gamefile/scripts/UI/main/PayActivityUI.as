@@ -42,7 +42,7 @@ package UI.main
          this.context.getGift2_btn.visible = !gd0.nationalDayPayB;
          this.context.getGift3_btn.visible = !gd0.nationalDayGiftB;
          var pay0:Number = Game.payController2.getTrueTotalRecharged() - Game.gameData.rankAdd.oldRecharged2;
-         this.context.txt2.text = "当前版本累计充值：" + pay0;
+         this.context.txt2.text = "当前版本累计获得M币：" + pay0;
          if(pay0 > 879)
          {
             this.context.getGift2_btn.mouseEnabled = true;

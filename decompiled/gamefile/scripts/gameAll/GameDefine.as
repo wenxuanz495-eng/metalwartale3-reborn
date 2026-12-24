@@ -231,7 +231,7 @@ package gameAll
       
       public var recommendLevelArr:Array = [];
       
-      public var noticeContext:String = "   <font color=\'#FFFF00\'>亲爱的玩家，超合金战记2 1.007补丁正式更新！</font>\n\n   如之前有充值方面的问题，请前往论坛联系客服解决问题！更多精彩活动，更多新关卡，我们将在后续版本中陆续推出！";
+      public var noticeContext:String = "   <font color=\'#FFFF00\'>亲爱的玩家，超合金战记2 1.007补丁正式更新！</font>\n\n   本版本为非商用离线版，无充值入口，M币可通过游玩关卡与活动免费获取。更多精彩活动，更多新关卡，我们将在后续版本中陆续推出！";
       
       public var tips:TipsDefine = new TipsDefine();
       

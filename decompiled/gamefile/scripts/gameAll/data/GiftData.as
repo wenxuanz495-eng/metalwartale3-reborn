@@ -1584,7 +1584,7 @@ package gameAll.data
             money0 = int(arr0[index0]);
             ++this.onePayArr[index0];
             this.nowGetIndex = index0;
-            return "您获得了1个" + money0 + "M币的一次充值礼包。\n请到“充值活动”中领取。";
+            return "您获得了1个" + money0 + "M币的一次性离线福利礼包。\n请到“离线福利活动”中领取。";
          }
          this.nowGetIndex = -1;
          return "";

@@ -16,8 +16,6 @@ package UI.main
    import UI.task.TaskUI;
    import flash.display.Sprite;
    import flash.events.MouseEvent;
-   import flash.net.URLRequest;
-   import flash.net.navigateToURL;
    import gameAll.data.GameData;
    
    public class MainUI extends Sprite
@@ -263,7 +261,6 @@ package UI.main
       
       public function gotoBBS(e:* = null) : *
       {
-         navigateToURL(new URLRequest("http://my.4399.com/forums-mtag-tagid-81243.html"),"_blank");
       }
       
       public function startSaveDelay() : *

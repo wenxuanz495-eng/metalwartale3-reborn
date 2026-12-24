@@ -543,7 +543,7 @@ package UI.main
             }
             else if(str0 == "MCoin")
             {
-               str1 = this.getColor("通过充值获得M币\n1人民币=10M币","#FFFFFF");
+               str1 = this.getColor("M币通过游玩关卡与活动免费获取\n非商用离线版无充值入口","#FFFFFF");
                this.tipBox.showText(str1);
             }
             else if(str0 == "lifeMax")

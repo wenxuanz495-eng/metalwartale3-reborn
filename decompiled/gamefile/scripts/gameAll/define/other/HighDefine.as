@@ -67,7 +67,7 @@ package gameAll.define.other
          this.name_arr.push(["rank","extra.name","extra.type","extra.playerName","score"]);
          this.cn_arr.push(["排名","账号","角色","公会","星级总数量"]);
          this.name_arr.push(["rank","userName","extra.playerName","extra.group","score"]);
-         this.cn_arr.push(["排名","账号","角色","公会","充值金额"]);
+         this.cn_arr.push(["排名","账号","角色","公会","累计获得M币"]);
          this.name_arr.push(["rank","userName","extra.playerName","extra.group","score"]);
          for(n in this.verticalLabel_cn_arr2)
          {

@@ -57,7 +57,7 @@ package UI.gift
          var name_arr:Array = [];
          for(n in pay_arr)
          {
-            name_arr.push("一次充值满 " + pay_arr[n] + " M币");
+            name_arr.push("累计获得 " + pay_arr[n] + " M币");
          }
          this.switchLabel.addLabel(name_arr,35 * name_arr.length,false);
          this.switchLabel.x = 231;
@@ -131,7 +131,7 @@ package UI.gift
             all_M += gd0.Mprice * gd0.num;
          }
          mustM = int(pay_arr[index0]);
-         this.taskName_txt.htmlText = "一次性充值满 " + StringToDefine.getFontColor(mustM + "","#FFFF00") + " M币，即送价值 " + StringToDefine.getFontColor(all_M + "","#FFFF00") + " M币的礼包";
+         this.taskName_txt.htmlText = "累计获得满 " + StringToDefine.getFontColor(mustM + "","#FFFF00") + " M币，即送价值 " + StringToDefine.getFontColor(all_M + "","#FFFF00") + " M币的离线礼包";
       }
       
       public function showBtn(num0:int) : *

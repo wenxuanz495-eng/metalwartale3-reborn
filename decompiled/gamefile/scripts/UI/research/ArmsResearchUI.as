@@ -490,7 +490,7 @@ package UI.research
       
       public function gotoPay() : *
       {
-         trace("前往充值");
+         trace("前往武器培养");
       }
       
       private function mouseUp(event:MouseEvent) : *

@@ -140,3 +140,13 @@ UI\rank\RankUI.as
 UI\main\ConChooseUI.as
 UI\main\NoticeUI.as
 UI\gift\PayGiftUI.as
+UI\gift\LeveLGiftUI.as
+UI\gift\Prize51.as
+UI\main\MainUI.as
+UI\_new\main\_InfoUI.as
+gameAll\GameDefine.as
+gameAll\define\TipsDefine.as
+gameAll\PayController.as
+UI\exchange\Douwa_Exchange_API.as
+UI\TestTextUI.as
+gameAll\define\other\HighDefine.as

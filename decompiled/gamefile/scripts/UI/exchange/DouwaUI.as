@@ -166,22 +166,18 @@ package UI.exchange
       
       public function gotoClick(e:*) : *
       {
-         navigateToURL(new URLRequest("http://my.4399.com/jifen/product-id-132"),"_blank");
       }
       
       public function gotoClick2(e:*) : *
       {
-         navigateToURL(new URLRequest("http://my.4399.com/jifen/product-id-330"),"_blank");
       }
       
       public function gotoClick3(e:*) : *
       {
-         navigateToURL(new URLRequest("http://my.4399.com/jifen/product-id-164"),"_blank");
       }
       
       public function gotoClick4(e:*) : *
       {
-         navigateToURL(new URLRequest("http://my.4399.com/jifen/product-id-209"),"_blank");
       }
       
       public function click(e:*) : *
