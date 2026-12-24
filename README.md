@@ -1,7 +1,7 @@
-# 超合金战记 · `swf2es` 高帧率 Web 开发分支（`feat/swf2es-web`）
+# 超合金战记 · `swf2es` 高帧率 Web 现行主线（`main`）
 
-> 本分支自端游 `main`（`68398ff`）拉出，用于构建《超合金战记》下一代 **`swf2es`（WebGL 2 + JS）高帧率 Web 版本**（取代已雪藏的 Adobe AIR 路线与已放弃的 Ruffle 路线，兼顾未来手机端，远期衔接 Godot）。
-> **当前定位**：独立主力开发分支，完成全部里程碑验证可行后转正为主分支；原版 FlashPlayer + Go 服务端桌面端完整保留在 `main` 分支。
+> 本主线用于构建《超合金战记》下一代 **`swf2es`（WebGL 2 + JS）高帧率 Web 与安卓离线版本**（取代已雪藏的 Adobe AIR 路线与已放弃的 Ruffle 路线，远期衔接 Godot）。
+> **当前定位**：本项目现行主力主线（4.0.1 起由 `feat/swf2es-web` 正式转正）；原版 3.x FlashPlayer + Go 服务端桌面端完整归档在历史支线 `archive/flash-go-v3`。
 > **任务进度、打卡清单与更新标签（Tag）账本**：请先看 [`更新总结/swf2es高帧率专项/开发大纲与任务清单.md`](更新总结/swf2es高帧率专项/开发大纲与任务清单.md)。
 
 ## 架构概览（新路线）
