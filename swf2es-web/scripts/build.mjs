@@ -370,6 +370,9 @@ function build(opts) {
         if (patched.stats?.anchorN !== true) {
           throw new Error('多文件版 swf2es.js 未应用内嵌 WASM 异步预热补丁（anchorN）');
         }
+        if (patched.stats?.anchorO !== true) {
+          throw new Error('多文件版 swf2es.js 未应用设备字体字形纯白化补丁（anchorO）');
+        }
         bytes = Buffer.from(patched.code, 'utf8');
       }
       const dest = path.join(multiOutDir, rel);
@@ -385,6 +388,9 @@ function build(opts) {
         patchStats = patched.stats;
         if (patchStats?.anchorN !== true) {
           throw new Error('单文件版 swf2es.js 未应用内嵌 WASM 异步预热补丁（anchorN）');
+        }
+        if (patchStats?.anchorO !== true) {
+          throw new Error('单文件版 swf2es.js 未应用设备字体字形纯白化补丁（anchorO）');
         }
         bytes = Buffer.from(patched.code, 'utf8');
       } else if (rel === 'es/codegen.wasm') {

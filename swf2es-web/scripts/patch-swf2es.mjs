@@ -342,6 +342,11 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorM2 =
     /drawMotion\((?<mSelf>\w+),(?<mNow>\w+),(?<mDelta>\w+),(?<mPlayed>\w+)\)\{let (?<mPending>\w+)=1\/0!==\k<mSelf>\.finishAt,(?<mHalf>\w+)=500\/this\.player\.frameRate,(?<mMid>\w+)=!this\.dirty&&!\k<mPending>&&1===\k<mPlayed>&&\k<mDelta>>0&&\k<mDelta><=\k<mHalf>\+\.5&&this\.busy<\k<mHalf>&&this\.player\.frameElapsed<\k<mHalf>-\.5;\k<mSelf>\.finishAt=1\/0,this\.draw\(\k<mMid>\?"midpoint":"sample"\)&&\(\k<mSelf>\.finishAt=\k<mNow>\+\k<mHalf>-this\.player\.frameElapsed\),this\.stats\.extraFrame=\k<mPending>&&0===\k<mPlayed>\}/;
 
+  // O: 修复设备字体栅格化在 Force Dark / 深色反色下白字被反成深灰的问题：读回像素后强制将字形遮罩 RGB 刷为纯白 255。
+  // rasterize(A,t,e){let{width:g,height:i,x:I,y:r,letterSpacing:C,rtl:B}=e,Q=s(A,C,B,g,i);return Q?(Q.fillStyle="#ffffff",...):null}
+  const anchorO =
+    /rasterize\((\w+),(\w+),(\w+)\)\{let\s*\{width:(\w+),height:(\w+),x:(\w+),y:(\w+),letterSpacing:(\w+),rtl:(\w+)\}=\3,(\w+)=(\w+)\(\1,\8,\9,\4,\5\);return\s+\10\?\(\10\.fillStyle="#ffffff",\10\.textBaseline="alphabetic",\10\.fillText\(\2,\6,\7\),\10\.getImageData\(0,0,\4,\5\)\.data\):null\}/;
+
   // W1: 校验 KeptInstance 结构（base64 由顶部常量表统一预热，此处保留原构造函数）。
   const anchorW1 =
     /binary;compiled=null;instance=null;constructor\((\w+)\)\{this\.binary=\1\}/;
@@ -416,6 +421,7 @@ export function patchSwf2esRuntimeFixes(src) {
   if (!anchorL.test(src)) missing.push('L(WebGL 上下文丢失恢复与宿主唤醒钩子)');
   if (!anchorM1.test(src)) missing.push('M1(step 连续补帧调度)');
   if (!anchorM2.test(src)) missing.push('M2(drawMotion 连续插值)');
+  if (!anchorO.test(src)) missing.push('O(rasterize 设备字体字形纯白化)');
   if (!anchorW1.test(src)) missing.push('W1(KeptInstance 构造函数)');
   if (!anchorW2.test(src)) missing.push('W2(KeptInstance 同步 new WebAssembly.Module 替换)');
   if (!anchorW3.test(src)) missing.push('W3(renderModule 同步 new WebAssembly.Module 替换)');
@@ -530,6 +536,11 @@ export function patchSwf2esRuntimeFixes(src) {
     return `drawMotion(${g.mSelf},${g.mNow},${g.mDelta},${g.mPlayed}){const __fr=this.player.frameRate||30,__frameMs=1e3/__fr,__alpha=Math.max(0,Math.min(1,(this.player.frameElapsed||0)/__frameMs)),__tick=Boolean(${g.mSelf}.pendingTick||${g.mPlayed}>0);${g.mSelf}.pendingTick=!1;const __moved=this.draw({alpha:__alpha,tick:__tick});${g.mSelf}.moved=Boolean(__moved);${g.mSelf}.finishAt=1/0;this.stats.extraFrame=!__tick}`;
   });
 
+  code = code.replace(anchorO, (_, argVar, textVar, optsVar, wVar, hVar, xVar, yVar, spaceVar, rtlVar, canvasVar, makeCanvasFn) =>
+    // 先按原逻辑画白字并读回 RGBA，再把所有不透明字形像素的 RGB 强制刷为纯白 255，彻底免疫系统 Force Dark 反色。
+    `rasterize(${argVar},${textVar},${optsVar}){let{width:${wVar},height:${hVar},x:${xVar},y:${yVar},letterSpacing:${spaceVar},rtl:${rtlVar}}=${optsVar},${canvasVar}=${makeCanvasFn}(${argVar},${spaceVar},${rtlVar},${wVar},${hVar});if(!${canvasVar})return null;${canvasVar}.fillStyle="#ffffff",${canvasVar}.textBaseline="alphabetic",${canvasVar}.fillText(${textVar},${xVar},${yVar});let __d=${canvasVar}.getImageData(0,0,${wVar},${hVar}).data;for(let __k=0;__k<__d.length;__k+=4)if(__d[__k+3]){__d[__k]=255;__d[__k+1]=255;__d[__k+2]=255;}return __d}`,
+  );
+
   code = code.replace(anchorW1, (_, argVar) =>
     `binary;compiled=null;instance=null;constructor(${argVar}){this.binary=${argVar}}`,
   );
@@ -579,6 +590,7 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorK: true,
       anchorL: true,
       anchorM: true,
+      anchorO: true,
       anchorW: true,
       anchorN: true,
       wasmPrecompile: {
@@ -850,6 +862,7 @@ export function patchSwf2esSource(src) {
     anchorK: runtimePatched.stats.anchorK,
     anchorL: runtimePatched.stats.anchorL,
     anchorM: runtimePatched.stats.anchorM,
+    anchorO: runtimePatched.stats.anchorO,
     anchorW: runtimePatched.stats.anchorW,
     anchorN: runtimePatched.stats.anchorN,
     wasmPrecompile: runtimePatched.stats.wasmPrecompile,
@@ -881,6 +894,7 @@ if (isMain) {
     if (!code.includes('__mwtPrewarmWasm')) throw new Error('补丁后缺少 WASM 异步预热入口');
     if (!stats.anchorW) throw new Error('WASM 预热补丁统计缺失（anchorW）');
     if (stats.anchorN !== true) throw new Error('WASM 预热补丁统计缺失（anchorN）');
+    if (stats.anchorO !== true) throw new Error('设备字体字形纯白化补丁统计缺失（anchorO）');
     if (!stats.wasmPrecompile || stats.wasmPrecompile.embeddedWasms !== 5) {
       throw new Error('内嵌静态 WASM 数量应恰好为 5');
     }

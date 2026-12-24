@@ -73,6 +73,12 @@ public class MainActivity extends AppCompatActivity {
         configureWebView(webView);
         setContentView(webView);
 
+        // 禁止系统深色模式 / 强制暗黑反色影响 WebView 与页面（否则 2D canvas 白字会被反成深灰）。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getWindow().getDecorView().setForceDarkAllowed(false);
+            webView.setForceDarkAllowed(false);
+        }
+
         // Android 7-9 导出到公共下载目录需要旧版存储权限；Android 10+ 使用 MediaStore 无需权限。
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -99,8 +105,15 @@ public class MainActivity extends AppCompatActivity {
         webView.loadUrl(START_URL);
     }
 
+    @SuppressWarnings("deprecation")
     private void configureWebView(WebView view) {
         WebSettings settings = view.getSettings();
+        // Android 13+ 使用 algorithmic darkening 开关，Android 10~12 使用旧 Force Dark 开关，统一关闭。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            settings.setAlgorithmicDarkeningAllowed(false);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            settings.setForceDark(WebSettings.FORCE_DARK_OFF);
+        }
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
