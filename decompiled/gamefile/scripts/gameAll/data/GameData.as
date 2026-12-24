@@ -1,4 +1,4 @@
-﻿package gameAll.data
+package gameAll.data
 {
    import body.hero.CarDefine;
    import data.TextWay;
@@ -194,6 +194,8 @@
       
       public var modUnlockAll:Boolean = false;
       
+      public var modUnlockPrologue:Boolean = false;
+      
       public var modCraftFree:Boolean = false;
       
       public var modNoExtraCooldown:Boolean = false;
@@ -202,9 +204,21 @@
       
       public var modAllLevelsPassed:Boolean = false;
       
+      public var modVipFollowStory:Boolean = true;
+      
+      public var modSkillTrainFree:Boolean = false;
+      
+      public var modFreeBuy:Boolean = false;
+      
+      public var modNoSkillCooldown:Boolean = false;
+      
+      public var modInfiniteGift:Boolean = false;
+      
       public var autoCollectLifePer:Boolean = true;
 
       public var disableAutoCollectLifePer:Boolean = true;
+
+      public var autoCollectLifePerInAuto:Boolean = true;
 
       public var autoSellWhiteChip:Boolean = false;
 
@@ -316,6 +330,10 @@
       
       public function delNowGoodsDefine(d0:GoodsDefine) : *
       {
+         if(this.modFreeBuy)
+         {
+            return;
+         }
          this.addCoin(-d0.price);
          this.materialsItems.useItemsNum("superalloy_X",d0.Xprice);
          this.materialsItems.useItemsNum("superalloy_Y",d0.Yprice);
@@ -381,11 +399,13 @@
          this.modGod = obj.hasOwnProperty("modGod") ? Boolean(obj.modGod) : false;
          this.modOneHit = obj.hasOwnProperty("modOneHit") ? Boolean(obj.modOneHit) : false;
          this.modUnlockAll = obj.hasOwnProperty("modUnlockAll") ? Boolean(obj.modUnlockAll) : false;
+         this.modUnlockPrologue = obj.hasOwnProperty("modUnlockPrologue") ? Boolean(obj.modUnlockPrologue) : false;
          this.modCraftFree = obj.hasOwnProperty("modCraftFree") ? Boolean(obj.modCraftFree) : false;
          this.modNoExtraCooldown = obj.hasOwnProperty("modNoExtraCooldown") ? Boolean(obj.modNoExtraCooldown) : false;
          this.modNoTaskCooldown = obj.hasOwnProperty("modNoTaskCooldown") ? Boolean(obj.modNoTaskCooldown) : false;
          this.autoCollectLifePer = obj.hasOwnProperty("autoCollectLifePer") ? Boolean(obj.autoCollectLifePer) : true;
          this.disableAutoCollectLifePer = obj.hasOwnProperty("disableAutoCollectLifePer") ? Boolean(obj.disableAutoCollectLifePer) : true;
+         this.autoCollectLifePerInAuto = obj.hasOwnProperty("autoCollectLifePerInAuto") ? Boolean(obj.autoCollectLifePerInAuto) : true;
          this.autoSellWhiteChip = obj.hasOwnProperty("autoSellWhiteChip") ? Boolean(obj.autoSellWhiteChip) : false;
          this.autoSellGreenChip = obj.hasOwnProperty("autoSellGreenChip") ? Boolean(obj.autoSellGreenChip) : false;
          this.autoSellBlueChip = obj.hasOwnProperty("autoSellBlueChip") ? Boolean(obj.autoSellBlueChip) : false;
@@ -403,6 +423,11 @@
             this.autoNextLevel = false;
          }
          this.modAllLevelsPassed = obj.hasOwnProperty("modAllLevelsPassed") ? Boolean(obj.modAllLevelsPassed) : false;
+         this.modVipFollowStory = obj.hasOwnProperty("modVipFollowStory") ? Boolean(obj.modVipFollowStory) : true;
+         this.modSkillTrainFree = obj.hasOwnProperty("modSkillTrainFree") ? Boolean(obj.modSkillTrainFree) : false;
+         this.modFreeBuy = obj.hasOwnProperty("modFreeBuy") ? Boolean(obj.modFreeBuy) : false;
+         this.modNoSkillCooldown = obj.hasOwnProperty("modNoSkillCooldown") ? Boolean(obj.modNoSkillCooldown) : false;
+         this.modInfiniteGift = obj.hasOwnProperty("modInfiniteGift") ? Boolean(obj.modInfiniteGift) : false;
          this.vipAideAutoB = obj.hasOwnProperty("vipAideAutoB") ? Boolean(obj.vipAideAutoB) : false;
          this.isZuobi = false;
          this.zuobiStr = "";
@@ -540,7 +565,6 @@
       private function completeModCraftResearch() : void
       {
          var n:* = undefined;
-         var skill0:* = undefined;
          for(n = 0; n < this.armsItems.equMaxNum; n++)
          {
             this.armsItems.unlockSite(int(n));
@@ -548,15 +572,6 @@
          for(n = 0; n < this.subItems.equMaxNum; n++)
          {
             this.subItems.unlockSite(int(n));
-         }
-         for each(skill0 in Game.defineGroup.skill.arr)
-         {
-            // The anti-gravity device is a normal player upgrade. The crafting
-            // modifier must not change its saved level.
-            if(skill0.name != "jump")
-            {
-               this.playerData.setSkillLevel(skill0.name,skill0.maxLevel);
-            }
          }
       }
 

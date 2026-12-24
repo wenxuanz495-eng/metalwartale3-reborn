@@ -43,6 +43,8 @@ package UI.gift
       
       private var legacyTextFixed:Boolean = false;
       
+      private var payIndexArr:Array = [];
+      
       public function PayGiftUI()
       {
          super();
@@ -59,18 +61,46 @@ package UI.gift
          this.switchLabel.setLabelClass(PayGiftBtn);
          this.dingzhi_mc.stop();
          this.dingzhi_mc.visible = false;
+         this.dingzhi_mc.mouseEnabled = false;
+         this.dingzhi_mc.mouseChildren = false;
+         if(this.contains(this.dingzhi_mc))
+         {
+            this.removeChild(this.dingzhi_mc);
+         }
          this.init();
          this.return_btn.addEventListener(MouseEvent.CLICK,this.close);
+      }
+      
+      private function isRemovedPayTier(amount0:int) : Boolean
+      {
+         return amount0 == 4399 || amount0 == 7998 || amount0 == 9998;
+      }
+      
+      private function getPayIndex(index0:int) : int
+      {
+         if(index0 >= 0 && index0 < this.payIndexArr.length)
+         {
+            return int(this.payIndexArr[index0]);
+         }
+         return -1;
       }
       
       public function init() : *
       {
          var n:* = undefined;
+         var i:int = 0;
          var pay_arr:Array = Game.gameDefine.gift.pay_arr;
          var name_arr:Array = [];
-         for(n in pay_arr)
+         this.payIndexArr = [];
+         // 保留原数组下标，仅过滤商业定制档位展示，避免旧存档 unlock_arr 错位
+         for(i = 0; i < pay_arr.length; i++)
          {
-            name_arr.push("累计获得 " + pay_arr[n] + " M币");
+            if(this.isRemovedPayTier(int(pay_arr[i])))
+            {
+               continue;
+            }
+            this.payIndexArr.push(i);
+            name_arr.push("累计获得 " + pay_arr[i] + " M币");
          }
          this.switchLabel.addLabel(name_arr,30 * name_arr.length,false,"new_pay");
          this.switchLabel.x = 267;
@@ -82,7 +112,6 @@ package UI.gift
          this.sBar.setTarget(this.switchLabel);
          this.switchLabel.mask = this.listCover_mc;
          this.buy_btn.addEventListener(MouseEvent.CLICK,this.getGift);
-         addChild(this.dingzhi_mc);
       }
       
       public function fleshData() : *
@@ -111,15 +140,20 @@ package UI.gift
          var nowM:int = 0;
          var n:* = undefined;
          var gd0:GoodsDefine = null;
+         var realIndex:int = this.getPayIndex(index0);
+         if(realIndex < 0)
+         {
+            return;
+         }
          var pay_arr:Array = Game.gameDefine.gift.pay_arr;
-         var arr0:Array = Game.gameDefine.gift.payGift[index0];
+         var arr0:Array = Game.gameDefine.gift.payGift[realIndex];
          var ccolor:Array = ["red","yellow","purple","green"];
-         var num00:int = index0 % 4;
+         var num00:int = realIndex % 4;
          var color0:String = ccolor[num00];
          var arr1:Array = Game.goodsDefineGroup.getArr_byStrArr(arr0,Game.gameData.level,true,color0);
          this.itemsBox.inData_byArr(arr1);
-         var unlock:int = Game.gameData.giftData.getUnlock(index0);
-         var mustM:int = int(pay_arr[index0]);
+         var unlock:int = Game.gameData.giftData.getUnlock(realIndex);
+         var mustM:int = int(pay_arr[realIndex]);
          nowM = int(Game.gameData.totalEarnedMCoin);
          this.MCoin_txt.htmlText = "历史累计获得：" + StringToDefine.getFontColor(nowM + " M币","#FFFF00");
          if(mustM > nowM)
@@ -134,23 +168,6 @@ package UI.gift
          {
             this.showBtn(1);
          }
-         var bagNum0:int = int(Game.gameDefine.gift.payBagMust[index0]);
-         if(bagNum0 <= 0)
-         {
-            this.dingzhi_mc.visible = true;
-            if(mustM > nowM)
-            {
-               this.dingzhi_mc.gotoAndStop(-bagNum0 * 5 + 2);
-            }
-            else
-            {
-               this.dingzhi_mc.gotoAndStop(-bagNum0 * 5 + 1);
-            }
-         }
-         else
-         {
-            this.dingzhi_mc.visible = false;
-         }
          var all_M:int = 0;
          for(n in arr1)
          {
@@ -158,7 +175,7 @@ package UI.gift
             all_M += gd0.Mprice * gd0.num;
          }
          this.taskName_txt.htmlText = "历史累计获得 " + StringToDefine.getFontColor(mustM + "","#FFFF00") + " M币，即可领取本档礼包";
-         if(index0 == pay_arr.length - 1)
+         if(realIndex == pay_arr.length - 1)
          {
             this.taskName_txt.htmlText += "，并解锁纪念称号“骨灰级死忠粉”";
          }
@@ -194,7 +211,11 @@ package UI.gift
          var m:int = 0;
          var affixLevel0:int = 0;
          var GD:GameData = Game.gameData;
-         var index0:int = this.switchLabel.nowIndex;
+         var index0:int = this.getPayIndex(this.switchLabel.nowIndex);
+         if(index0 < 0)
+         {
+            return;
+         }
          var bagNum0:int = int(Game.gameDefine.gift.payBagMust[index0]);
          if(GD.materialsItems.getSurplus() < bagNum0)
          {

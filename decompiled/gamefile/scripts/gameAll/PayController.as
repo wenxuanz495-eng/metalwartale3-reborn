@@ -175,9 +175,7 @@ package gameAll
       
       public function openPayLink() : *
       {
-         this.payMoneyVar.money = 100;
-         Game.uiGroup.checkTip.showCheck2("请务必在充值完毕后点击确定，否则你将得不到额外的功勋奖励。",2,this.getMCoin);
-         this.payCtrl("payMoney");
+         Game.uiGroup.checkTip.showCheck2("本离线版无充值入口，M币可通过游玩关卡与活动免费获取。",2);
       }
       
       public function payMoneySuccess(testNum0:int = -1) : *
@@ -216,7 +214,7 @@ package gameAll
       public function payMoneyFail() : *
       {
          Game.uiGroup.loadingUI.hide();
-         Game.uiGroup.checkTip.showCheck2("充值失败！",2,null,null,2);
+         Game.uiGroup.checkTip.showCheck2("离线模式暂不支持该操作。",2,null,null,2);
          this.connectB = false;
       }
       
@@ -464,7 +462,7 @@ package gameAll
                   {
                      Game.cheating.nowMcoinInB = false;
                   }
-                  Game.testText.addTestText("存档内排除累计充值数：" + Game.gameData.backstageMCoin);
+                  Game.testText.addTestText("存档内排除累计获得数：" + Game.gameData.backstageMCoin);
                   doFunType = 1;
                   break;
                }
@@ -501,7 +499,7 @@ package gameAll
                }
                break;
             case "payMoney":
-               this.testText.addTestText("充值游戏币失败");
+               this.testText.addTestText("离线游戏币操作失败");
                this.payMoneyFail();
                break;
             case "paiedMoney":
@@ -516,7 +514,7 @@ package gameAll
             case "rechargedMoney":
                if(e.data !== null && !(e.data is Boolean))
                {
-                  this.testText.addTestText("获取累积充值的游戏币为：" + e.data.balance);
+                  this.testText.addTestText("获取累计获得的游戏币为：" + e.data.balance);
                   this.totalRecharged = e.data.balance;
                   this.affter_getTotalRecharged();
                   doFunType = 1;
@@ -524,15 +522,15 @@ package gameAll
                   pay2 = this.getTrueTotalRecharged() - Game.gameData.rankAdd.oldRecharged_1;
                   if(pay0 == pay2)
                   {
-                     this.testText.addTestText("玩具充值总数为：" + pay0);
+                     this.testText.addTestText("累计获得总数为：" + pay0);
                   }
                   else
                   {
-                     this.testText.addTestText("玩具充值总数异常：N1: " + pay2 + " N2:" + pay0);
+                     this.testText.addTestText("累计获得总数异常：N1: " + pay2 + " N2:" + pay0);
                   }
                   break;
                }
-               this.testText.addTestText("获取累积充值的游戏币错误！");
+               this.testText.addTestText("获取累计获得的游戏币错误！");
                doFunType = 2;
                break;
             case "payError":

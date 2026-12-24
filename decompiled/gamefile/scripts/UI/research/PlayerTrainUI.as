@@ -252,7 +252,7 @@ package UI.research
             {
                mcoin0 = int(this.nowData.mustMcoin);
             }
-            if(mcoin0 > 0)
+            if(mcoin0 > 0 && !(this.GD != null && this.GD.modSkillTrainFree))
             {
                Game.payController.decMCoin(mcoin0,this.upgradeComplete);
             }
@@ -321,6 +321,10 @@ package UI.research
 
       private function getTrainBatchCost(startLevel0:int, num0:int, type0:String) : Number
       {
+         if(this.GD != null && this.GD.modSkillTrainFree)
+         {
+            return 0;
+         }
          var cost0:Number = 0;
          var endLevel0:int = startLevel0 + num0;
          if(type0 != "all")
@@ -360,6 +364,11 @@ package UI.research
             return;
          }
          this.pendingAllTrainCost = this.getTrainBatchCost(add0.level,this.pendingAllTrainNum,add0.type);
+         if(this.GD != null && this.GD.modSkillTrainFree)
+         {
+            this.completeAllTrain();
+            return;
+         }
          if(add0.type == "all" && this.pendingAllTrainCost > this.GD.MCoin)
          {
             Game.uiGroup.checkTip.showCheck2("M币不足，需要 " + this.pendingAllTrainCost + " M币。",2);
@@ -475,6 +484,11 @@ package UI.research
             }
             i++;
          }
+         if(this.GD != null && this.GD.modSkillTrainFree)
+         {
+            result0.GCoin = 0;
+            result0.MCoin = 0;
+         }
          return result0;
       }
 
@@ -497,6 +511,11 @@ package UI.research
          if(this.GD.level + 1 < int(cost0.mustLevel))
          {
             Game.uiGroup.checkTip.showCheck2("玩家等级不足，需要达到 " + cost0.mustLevel + " 级。",2);
+            return;
+         }
+         if(this.GD != null && this.GD.modSkillTrainFree)
+         {
+            this.completeSkillBatch();
             return;
          }
          if(this.pendingSkillGCost > this.GD.GCoin)
@@ -526,7 +545,7 @@ package UI.research
          {
             return;
          }
-         if(this.pendingSkillGCost > 0)
+         if(this.pendingSkillGCost > 0 && !(this.GD != null && this.GD.modSkillTrainFree))
          {
             this.GD.addCoin(-this.pendingSkillGCost);
          }
@@ -575,11 +594,25 @@ package UI.research
          {
             if(e.target.name == "quickUpgrade100_btn")
             {
-               Game.payController.decMCoin(100,this.upgradeComplete_noUseUp,this.affter_m_buyCheck2);
+               if(this.GD != null && this.GD.modSkillTrainFree)
+               {
+                  this.upgradeComplete_noUseUp();
+               }
+               else
+               {
+                  Game.payController.decMCoin(100,this.upgradeComplete_noUseUp,this.affter_m_buyCheck2);
+               }
             }
             else if(e.target.name == "quickUpgrade200_btn")
             {
-               Game.payController.decMCoin(200,this.upgradeComplete_noUseUp,this.affter_m_buyCheck2);
+               if(this.GD != null && this.GD.modSkillTrainFree)
+               {
+                  this.upgradeComplete_noUseUp();
+               }
+               else
+               {
+                  Game.payController.decMCoin(200,this.upgradeComplete_noUseUp,this.affter_m_buyCheck2);
+               }
             }
          }
       }
@@ -607,7 +640,7 @@ package UI.research
                gcoin0 = int(this.nowData.mustGcoin);
                mcoin0 = int(this.nowData.mustMcoin);
             }
-            if(mcoin0 <= 0)
+            if(mcoin0 <= 0 && !(this.GD != null && this.GD.modSkillTrainFree))
             {
                this.GD.addCoin(-gcoin0);
             }
@@ -728,6 +761,13 @@ package UI.research
             }
             this.nowGCoin_txt.text = "当前G币：" + this.GD.GCoin;
          }
+         if(this.GD != null && this.GD.modSkillTrainFree)
+         {
+            coin0 = 0;
+            coinB = true;
+            this.gotoShop_btn.visible = false;
+            this.pay_btn.visible = false;
+         }
          if(coin0 <= 0)
          {
             this.no_1.visible = true;
@@ -827,6 +867,13 @@ package UI.research
                this.gotoShop_btn.visible = true;
             }
             this.nowGCoin_txt.text = "当前G币：" + this.GD.GCoin;
+         }
+         if(this.GD != null && this.GD.modSkillTrainFree)
+         {
+            coin0 = 0;
+            coinB = true;
+            this.gotoShop_btn.visible = false;
+            this.pay_btn.visible = false;
          }
          if(coin0 <= 0)
          {

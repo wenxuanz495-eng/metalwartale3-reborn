@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="color-scheme" content="only light" />
+<title>超合金战记 III · swf2es 多文件目录</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; overscroll-behavior: none; color-scheme: only light; }
+  body {
+    background: #0b1119;
+    color: #c3d2de;
+    font: 15px/1.5 'Noto Sans CJK SC', 'MWTFont', system-ui, sans-serif;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+  }
+  main {
+    width: min(100vw, calc((100dvh - 104px) * 12 / 7));
+    min-width: min(100vw, 480px);
+    padding: 0 12px;
+  }
+  header, footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+  }
+  header strong { letter-spacing: .5px; }
+  header b { color: #ff9d50; }
+  #stats { font: 13px/1.4 ui-monospace, Consolas, monospace; color: #8fa3b4; }
+  #stage {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 12 / 7;
+    background: #000;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  swf2es-player { display: block; width: 100%; height: 100%; }
+  footer { align-items: flex-start; }
+  #status {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: #7e91a2;
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  button {
+    background: #242f3c;
+    color: #fff;
+    border: 1px solid #445970;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+  }
+  button:hover:not(:disabled) { border-color: #ff9d50; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  @media (max-height: 540px) and (orientation: landscape) {
+    header { display: none; }
+    main {
+      width: min(100vw, calc((100dvh - 34px) * 12 / 7));
+      min-width: 0;
+      padding: 0 4px;
+    }
+    footer { padding: 2px 0; gap: 6px; }
+    footer button { padding: 4px 10px; font-size: 12px; }
+    #status { font-size: 11px; }
+  }
+  :fullscreen main {
+    width: min(100vw, calc(100dvh * 12 / 7));
+    min-width: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
+  :fullscreen header, :fullscreen footer { display: none; }
+  :fullscreen #stage { width: min(100vw, calc(100dvh * 12 / 7)); }
+  @font-face {
+    font-family: 'Noto Sans CJK SC';
+    src: url('./mwt.otf') format('opentype');
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'MWTFont';
+    src: url('./mwt.otf') format('opentype');
+    font-display: swap;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <strong>MWT3　/　<b>swf2es · 多文件目录</b></strong>
+    <span id="stats">等待启动…</span>
+  </header>
+  <section id="stage"></section>
+  <footer id="controls">
+    <span id="status">正在准备资源…</span>
+    <div class="actions">
+      <button type="button" data-milestone="M2" title="打开官方存档管理与备份保险箱">存档</button>
+      <button type="button" data-milestone="M3" disabled title="M3 修改器（待实现）">修改器</button>
+      <button type="button" data-milestone="M5" title="切换高刷补帧档位与查看帧率监测">补帧 60Hz</button>
+      <button type="button" data-milestone="M7" title="触屏虚拟摇杆、4种操控模式与按键位置自定义">触控</button>
+      <button type="button" id="fullscreen">全屏</button>
+    </div>
+  </footer>
+</main>
+
+<script src="./mwt-save.js"></script>
+<script>
+  window.MwtSave.installAudioContextTracker();
+</script>
+<script>
+  // 诊断状态：供冒烟测试与后续 M2/M3/M5 控制栏复用。
+  window.__mwtState = {
+    mode: 'multi',
+    started: false,
+    ready: false,
+    frames: 0,
+    fps: 0,
+    playMs: 0,
+    drawMs: 0,
+    renderFps: 0,
+    logicFps: 0,
+    fpsMode: '60',
+    interpEnabled: true,
+    extraFrames: 0,
+    maxPlayMs: 0,
+    maxDrawMs: 0,
+    missing: [],
+    errors: [],
+  };
+  window.__mwtMissing = window.__mwtState.missing;
+</script>
+
+<script type="module">
+  const state = window.__mwtState;
+  const missing = state.missing;
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status');
+  const statsEl = $('stats');
+  const stageEl = $('stage');
+
+  const nativeFetch = window.fetch.bind(window);
+  const BASE = new URL('./', location.href);
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.wasm': 'application/wasm',
+    '.swf': 'application/x-shockwave-flash',
+    '.otf': 'font/otf',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.txt': 'text/plain; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.bin': 'application/octet-stream',
+  };
+
+  function markMissing(key) {
+    if (!missing.includes(key)) missing.push(key);
+    statusEl.textContent = `缺少资源：${key}`;
+    console.warn('[MWT] 缺少资源：', key);
+  }
+
+  function pushError(message) {
+    const text = String(message || '未知错误');
+    state.errors.push(text);
+    statusEl.textContent = `错误：${text}`;
+    console.error('[MWT]', text);
+  }
+
+  function reply(bytes, status = 200, type = 'application/octet-stream') {
+    return {
+      status,
+      headers: [
+        ['content-type', type],
+        ['content-length', String(bytes.byteLength)],
+      ],
+      bytes,
+    };
+  }
+
+  function textReply(text, status = 200, type = 'text/plain; charset=utf-8') {
+    return reply(encoder.encode(text), status, type);
+  }
+
+  async function extractBodyBytes(rawBody) {
+    if (rawBody == null) return null;
+    if (rawBody instanceof Uint8Array) return new Uint8Array(rawBody);
+    if (rawBody instanceof ArrayBuffer) return new Uint8Array(rawBody.slice(0));
+    if (ArrayBuffer.isView(rawBody)) {
+      return new Uint8Array(rawBody.buffer.slice(rawBody.byteOffset, rawBody.byteOffset + rawBody.byteLength));
+    }
+    if (typeof Blob !== 'undefined' && rawBody instanceof Blob) {
+      return new Uint8Array(await rawBody.arrayBuffer());
+    }
+    if (typeof rawBody === 'string') return encoder.encode(rawBody);
+    return null;
+  }
+
+  async function parseRequest(input, init) {
+    let url = '';
+    let method = 'GET';
+    let body = null;
+    if (typeof Request !== 'undefined' && input instanceof Request) {
+      url = input.url;
+      method = input.method || 'GET';
+      if (method !== 'GET' && method !== 'HEAD') {
+        body = new Uint8Array(await input.clone().arrayBuffer());
+      }
+    } else if (typeof input === 'string' || input instanceof URL) {
+      url = String(input);
+      method = (init && typeof init === 'object' && init.method) || 'GET';
+      if (init && typeof init === 'object' && init.body != null) {
+        body = await extractBodyBytes(init.body);
+      }
+    } else if (input && typeof input === 'object') {
+      url = input.url || '';
+      method = input.method || 'GET';
+      if (input.body != null) {
+        body = await extractBodyBytes(input.body);
+      } else if (init && typeof init === 'object' && init.body != null) {
+        body = await extractBodyBytes(init.body);
+      }
+    }
+    return { url, method: String(method).toUpperCase(), body };
+  }
+
+  const BASE_PATH = BASE.pathname.endsWith('/') ? BASE.pathname : `${BASE.pathname}/`;
+
+  function normalizePath(rawUrl) {
+    try {
+      const url = new URL(String(rawUrl), BASE);
+      let pathname = decodeURIComponent(url.pathname);
+      if (BASE_PATH !== '/' && pathname.startsWith(BASE_PATH)) {
+        pathname = pathname.slice(BASE_PATH.length);
+      } else {
+        pathname = pathname.replace(/^\/+/, '');
+      }
+      if (pathname.split('/').some(segment => segment === '..')) return null;
+      return pathname;
+    } catch {
+      return null;
+    }
+  }
+
+  async function readResource(key) {
+    try {
+      const res = await nativeFetch(new URL(key, BASE));
+      if (!res.ok) {
+        markMissing(key);
+        return null;
+      }
+      return new Uint8Array(await res.arrayBuffer());
+    } catch {
+      markMissing(key);
+      return null;
+    }
+  }
+
+  async function readTextResource(key) {
+    const bytes = await readResource(key);
+    return bytes ? decoder.decode(bytes).replace(/\r\n/g, '\n') : null;
+  }
+
+  let saveUi = null;
+  let modifierUi = null;
+  let fpsControl = null;
+  let touchControls = null;
+  let stabilityGuard = null;
+  let lockOverlay = null;
+  let playerInstance = null;
+  let swf2esConfigured = false;
+  let sessionTouchedSave = false;
+
+  const saveManager = window.MwtSave.createSaveManager({
+    mode: 'multi',
+    getEmptyTemplateBytes: () => readResource('swf/empty-save-template.bin'),
+    onEvent: evt => {
+      saveUi?.handleSaveEvent(evt);
+    },
+  });
+  window.__mwtSaveManager = saveManager;
+  window.__mwtSessionInGame = () => sessionTouchedSave;
+
+  function destroyPlayerInstance() {
+    if (playerInstance) {
+      try { playerInstance.frameListener = null; } catch {}
+      try { playerInstance.remove(); } catch {}
+      playerInstance = null;
+    }
+    for (const child of Array.from(stageEl.children)) {
+      if (child.hasAttribute?.('data-mwt-touch-root')) continue;
+      child.remove();
+    }
+  }
+
+  async function mountAndLoadPlayer() {
+    destroyPlayerInstance();
+    sessionTouchedSave = false;
+
+    if (!swf2esConfigured) {
+      const mod = await import('./es/swf2es.js');
+      mod.configure({
+        base: BASE.href,
+        url: BASE.href,
+        fetch: localFetch,
+      });
+      swf2esConfigured = true;
+    }
+
+    if (typeof globalThis.__mwtPrewarmWasm === 'function') {
+      statusEl.textContent = '正在初始化引擎…';
+      await globalThis.__mwtPrewarmWasm();
+    }
+
+    const player = document.createElement('swf2es-player');
+    player.setAttribute('allowscriptaccess', 'never');
+    player.setAttribute('cache', 'false');
+    player.setAttribute('width', '960');
+    player.setAttribute('height', '560');
+    player.addEventListener('error', event => {
+      pushError(String(event.detail?.error || event.error || event.message || event));
+    });
+    player.frameListener = snapshot => {
+      if (!snapshot) return;
+      const delta = Number(snapshot.frames) || 0;
+      if (delta > 0) {
+        state.ready = true;
+      }
+      state.fps = Number(snapshot.frameRate) || state.fps;
+      state.playMs = Number(snapshot.play) || state.playMs;
+      state.drawMs = Number(snapshot.draw) || state.drawMs;
+      if (fpsControl) {
+        fpsControl.onFrameSnapshot(snapshot);
+      } else {
+        if (delta > 0) state.frames += delta;
+        statsEl.textContent = `${state.fps} Hz · 逻辑 ${fmt(state.playMs)} ms · 绘制 ${fmt(state.drawMs)} ms · 累计帧 ${state.frames}`;
+      }
+    };
+    stageEl.append(player);
+    playerInstance = player;
+
+    await player.load('game.swf');
+    state.started = true;
+    statusEl.textContent = '多文件目录模式 · 本地 HTTP 调试';
+  }
+
+  saveUi = window.MwtSave.mountSaveUI({
+    button: document.querySelector('button[data-milestone="M2"]'),
+    saveManager,
+    statusEl,
+    isInGameSession: () => sessionTouchedSave,
+    resetToTitleScreen: async () => {
+      await mountAndLoadPlayer();
+      statusEl.textContent = '已重新载入主题界面 · 可安全读取最新存档';
+    },
+  });
+
+  modifierUi = window.MwtSave.mountModifierUI({
+    button: document.querySelector('button[data-milestone="M3"]'),
+    saveManager,
+    isInGameSession: () => sessionTouchedSave,
+    resetToTitleScreen: async () => {
+      await mountAndLoadPlayer();
+      statusEl.textContent = '已重新载入主题界面 · 可安全修改存档';
+    },
+  });
+  window.__mwtModifierUi = modifierUi;
+
+  fpsControl = window.MwtSave.mountFpsControl({
+    button: document.querySelector('button[data-milestone="M5"]'),
+    statsEl,
+    statusEl,
+    state,
+  });
+
+  touchControls = window.MwtSave.mountTouchControls({
+    button: document.querySelector('button[data-milestone="M7"]'),
+    stageEl,
+    getPlayer: () => playerInstance,
+    statusEl,
+    state,
+  });
+
+  stabilityGuard = window.MwtSave.mountStabilityGuard({
+    getPlayer: () => playerInstance,
+    getState: () => state,
+    statusEl,
+    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden)),
+    onHardRecover: async () => {
+      await mountAndLoadPlayer();
+      statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
+    },
+  });
+
+  const tabLock = window.MwtSave.createTabLock({
+    scopeKey: 'mwt3-swf2es-save-lock-v1',
+    onLostLock: reason => {
+      saveManager.setWriteBlocked(reason);
+      destroyPlayerInstance();
+      state.started = false;
+      modifierUi?.close();
+      saveUi?.close();
+      fpsControl?.close();
+      touchControls?.close();
+      lockOverlay?.showLost(reason);
+    },
+  });
+  window.__mwtTabLock = tabLock;
+
+  async function bootGame() {
+    saveManager.setWriteBlocked('');
+    await saveManager.init();
+    window.__fontUrl = new URL('./mwt.otf', BASE).href;
+    if (document.fonts?.load) {
+      await document.fonts.load("16px 'MWTFont'").catch(() => {});
+    }
+    await mountAndLoadPlayer();
+  }
+
+  lockOverlay = window.MwtSave.createTabLockOverlay({
+    tabLock,
+    onAcquired: async () => {
+      try {
+        await bootGame();
+      } catch (err) {
+        pushError(String(err?.message || err));
+      }
+    },
+  });
+
+  async function handleApi(key, method, body) {
+    if (key === 'api/game-save') {
+      sessionTouchedSave = true;
+    }
+    const saveRes = await saveManager.handleApiRequest(key, method, body);
+    if (saveRes) {
+      if (saveRes.bytes) return reply(saveRes.bytes, saveRes.status, saveRes.type);
+      return textReply(saveRes.text ?? '', saveRes.status, saveRes.type);
+    }
+    if (key === 'api/bgm/status') return textReply('{"ready":false}', 200, 'application/json; charset=utf-8');
+    if (key === 'api/bgm/catalog') return textReply('{"tracks":[]}', 200, 'application/json; charset=utf-8');
+    if (method === 'POST') return textReply('ok', 200);
+    return textReply('{}', 200, 'application/json; charset=utf-8');
+  }
+
+  // swf2es 注入的 fetch：接收 {url, method, headers, body} 或 Request/string，
+  // 返回 {status, headers: [[k,v],...], bytes: Uint8Array}。
+  async function localFetch(input, init) {
+    const { url, method, body } = await parseRequest(input, init);
+    if (!url) return textReply('', 400);
+    const key = normalizePath(url);
+    if (key === null) return textReply('', 400);
+
+    if (key.startsWith('api/')) return handleApi(key, method, body);
+
+    // 公告文件：真实文本由构建产物提供；旧名回退到游戏更新公告。
+    if (key === '公告.txt' || key === '游戏公告.txt') {
+      const text = await readTextResource('游戏更新公告.txt');
+      return textReply(text ?? '', 200);
+    }
+    if (key === '游戏更新公告.txt' || key === '感谢公告.txt') {
+      const text = await readTextResource(key);
+      if (text === null) return textReply('', 404);
+      return textReply(text, 200);
+    }
+    if (key === 'favicon.ico') return reply(new Uint8Array(), 200, 'image/x-icon');
+
+    try {
+      const res = await nativeFetch(new URL(key, BASE), {
+        method: method === 'HEAD' ? 'GET' : method,
+      });
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!res.ok) {
+        markMissing(key);
+        return reply(bytes, res.status, res.headers.get('content-type') || 'text/plain; charset=utf-8');
+      }
+      const dot = key.lastIndexOf('.');
+      const ext = dot >= 0 ? key.slice(dot).toLowerCase() : '';
+      return reply(bytes, res.status, res.headers.get('content-type') || MIME[ext] || 'application/octet-stream');
+    } catch {
+      markMissing(key);
+      return reply(new Uint8Array(), 404, 'text/plain; charset=utf-8');
+    }
+  }
+
+  // 兼容页面内其他代码对 window.fetch 的调用。
+  window.fetch = async (input, init) => {
+    const r = await localFetch(input, init);
+    return new Response(r.bytes, { status: r.status, headers: r.headers });
+  };
+
+  function fmt(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toFixed(2) : '0.00';
+  }
+
+  window.addEventListener('error', event => {
+    pushError(event.message || String(event.error || event));
+  });
+  window.addEventListener('unhandledrejection', event => {
+    pushError(String(event.reason?.message || event.reason || event));
+  });
+
+  (async () => {
+    try {
+      const lockRes = await tabLock.acquire();
+      if (!lockRes.acquired) {
+        saveManager.setWriteBlocked('检测到同浏览器双开标签页，当前页面已锁定并禁止写档。');
+        statusEl.textContent = '防双开保护已触发：请回到原游戏标签页或关闭旧页后重试';
+        lockOverlay.showBlocked(lockRes);
+        return;
+      }
+      await bootGame();
+    } catch (err) {
+      pushError(String(err?.message || err));
+      statusEl.textContent = `启动失败：${err?.message || err}`;
+      console.error('[MWT] 启动失败', err);
+    }
+  })();
+
+  $('fullscreen').addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+      return;
+    }
+    try {
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        stageEl.requestFullscreen?.();
+      }
+    } catch {}
+  });
+</script>
+</body>
+</html>

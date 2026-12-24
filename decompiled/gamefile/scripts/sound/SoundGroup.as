@@ -168,13 +168,38 @@ package sound
          {
             initialVolume = 0.7;
          }
-         this.setMasterVolume(initialVolume);
+         this.masterVolume = Math.max(0,Math.min(1,initialVolume));
+         this.effectsVolume = this.quantizePercent(this.masterVolume);
+         SoundMixer.soundTransform = new SoundTransform(this.baseOutputGain);
       }
       
+      private function syncDisplayEffectsTransform() : *
+      {
+         try
+         {
+            if(Game.ME != null)
+            {
+               Game.ME.soundTransform = new SoundTransform(this.effectsVolume);
+               if(Game.gameSprite != null)
+               {
+                  Game.gameSprite.soundTransform = new SoundTransform(1);
+               }
+            }
+            else if(Game.gameSprite != null)
+            {
+               Game.gameSprite.soundTransform = new SoundTransform(this.effectsVolume);
+            }
+         }
+         catch(error:Error)
+         {
+         }
+      }
+
       public function addSoundList(labelArr:Array) : *
       {
          var n:* = undefined;
          var label0:String = null;
+         this.syncDisplayEffectsTransform();
          for(n in labelArr)
          {
             label0 = labelArr[n];
@@ -287,6 +312,32 @@ package sound
          }
       }
 
+      public function stopAllFlashMusic() : *
+      {
+         var n:* = undefined;
+         var s0:OneMusic = null;
+         for(n in this.arr2)
+         {
+            s0 = this.arr2[n];
+            s0.stopFlashOnly();
+         }
+      }
+
+      private function syncFlashMusicGain() : *
+      {
+         var n:* = undefined;
+         var s0:OneMusic = null;
+         var gain:Number = this.getMusicGain();
+         for(n in this.arr2)
+         {
+            s0 = this.arr2[n];
+            if(s0.SC != null)
+            {
+               s0.SC.soundTransform = new SoundTransform(gain);
+            }
+         }
+      }
+
       public function setSoundVolume(value:Number) : *
       {
          var n:* = undefined;
@@ -302,18 +353,47 @@ package sound
          }
       }
 
+      private function quantizePercent(value:Number) : Number
+      {
+         var clamped:Number = Math.max(0,Math.min(1,value));
+         var pct:int = int(Math.round(clamped * 100));
+         if(pct <= 0)
+         {
+            return 0;
+         }
+         if(pct >= 100)
+         {
+            return 1;
+         }
+         return (pct + 0.0001) / 100;
+      }
+
       public function setMasterVolume(value:Number) : *
       {
+         var n:* = undefined;
+         var s0:OneSound = null;
+         var gain:Number = 0;
          this.masterVolume = Math.max(0,Math.min(1,value));
-         SoundMixer.soundTransform = new SoundTransform(this.masterVolume * this.baseOutputGain);
+         gain = this.quantizePercent(this.masterVolume);
+         SoundMixer.soundTransform = new SoundTransform(this.baseOutputGain);
+         this.effectsVolume = gain;
+         this.syncDisplayEffectsTransform();
+         for(n in this.arr)
+         {
+            s0 = this.arr[n];
+            if(s0.SC != null)
+            {
+               s0.SC.soundTransform = new SoundTransform(this.effectsVolume * this.soundVolume);
+            }
+         }
       }
 
       public function setEffectsVolume(value:Number) : *
       {
          var n:* = undefined;
          var s0:OneSound = null;
-         this.effectsVolume = Math.max(0,Math.min(1,value));
-         Game.gameSprite.soundTransform = new SoundTransform(this.effectsVolume);
+         this.effectsVolume = this.quantizePercent(value);
+         this.syncDisplayEffectsTransform();
          for(n in this.arr)
          {
             s0 = this.arr[n];
@@ -458,6 +538,7 @@ package sound
             this.customPlaylistBGMEnabled = false;
          }
          this.restartCurrentExternalBGM();
+         this.syncFlashMusicGain();
       }
 
       public function setCustomPlaylistBGMEnabled(value:Boolean) : *
@@ -475,6 +556,7 @@ package sound
          {
             this.externalBGMRequest("/api/bgm/stop");
          }
+         this.syncFlashMusicGain();
       }
 
       private function playlistBGMEnabled() : Boolean
@@ -709,7 +791,16 @@ package sound
 
       public function getMusicGain() : Number
       {
-         return this.bgmEnabled && !this.playlistBGMEnabled() ? this.musicVolume * this.bgmBoost : 0;
+         var mVol:Number = this.quantizePercent(this.musicVolume);
+         if(this.bgmEnabled && !this.playlistBGMEnabled())
+         {
+            return mVol * this.bgmBoost;
+         }
+         if(!this.externalBGMReady && this.playlistBGMEnabled())
+         {
+            return mVol * this.bgmBoost;
+         }
+         return 0;
       }
 
       public function playExternalMusic(owner:OneMusic) : Boolean
@@ -761,7 +852,11 @@ package sound
          }
          this.externalBGMOwner = null;
          this.externalBGMLabel = "";
-         if(this.externalBGMReady && !this.playlistBGMEnabled())
+         if(!this.externalBGMReady)
+         {
+            return false;
+         }
+         if(!this.playlistBGMEnabled())
          {
             this.scheduleExternalBGMStop();
          }

@@ -1,4 +1,4 @@
-﻿package UI.shop
+package UI.shop
 {
    import UI.ClickEvent;
    import UI.label.LabelCtrl;
@@ -355,13 +355,18 @@
          var heartNum:int = this.GD.materialsItems.getNumByBase("ertongaixin");
          var price:int = this.getHeartPrice(d0);
          var itemName:String = d0.name != null && d0.name != "" ? d0.name : d0.id;
-         if(heartNum < price)
+         var maxNum0:int = int(heartNum / Math.max(1, price));
+         if(this.GD != null && this.GD.modFreeBuy)
+         {
+            maxNum0 = Math.max(99, int(heartNum / Math.max(1, price)));
+         }
+         else if(heartNum < price)
          {
             Game.uiGroup.checkTip.showCheck2("没有可用于兑换的儿童节爱心。",2);
             return;
          }
          this.nowBuyGoods = d0.copy();
-         Game.uiGroup.checkTip.showBarterCheck(price + "个儿童节爱心",itemName,int(heartNum / price),this.yesHeartPriceBuySelected);
+         Game.uiGroup.checkTip.showBarterCheck(price + "个儿童节爱心",itemName,maxNum0,this.yesHeartPriceBuySelected);
       }
 
       private function yesHeartPriceBuySelected() : *
@@ -376,7 +381,8 @@
          var price:int = this.getHeartPrice(d0);
          var heartCost:int = exchangeNum * price;
          var itemName:String = d0 != null && d0.name != null && d0.name != "" ? d0.name : (d0 != null ? d0.id : "");
-         if(d0 == null || exchangeNum < 1 || heartNum < heartCost)
+         var freeBuyB:Boolean = this.GD != null && this.GD.modFreeBuy;
+         if(d0 == null || exchangeNum < 1 || !freeBuyB && heartNum < heartCost)
          {
             Game.uiGroup.checkTip.showCheck2("儿童节爱心数量不足。",2);
             return;
@@ -386,7 +392,10 @@
             Game.uiGroup.checkTip.showCheck2("材料背包没有空位，无法完成兑换。",2);
             return;
          }
-         this.GD.materialsItems.useItemsNum("ertongaixin",heartCost);
+         if(!freeBuyB)
+         {
+            this.GD.materialsItems.useItemsNum("ertongaixin",heartCost);
+         }
          this.GD[d0.type + "Items"].addItems(d0.id,exchangeNum);
          Game.uiGroup.checkTip.showCheck2("兑换成功：消耗" + heartCost + "个儿童节爱心，获得" + exchangeNum + "个" + itemName + "。",2);
          Game.uiGroup.saveDataNoUI();
@@ -412,12 +421,18 @@
          var sourceId:String = targetId == "xuehua" ? "ertongaixin" : "xuehua";
          var sourceName:String = targetId == "xuehua" ? "儿童节爱心" : "雪花";
          var targetName:String = targetId == "xuehua" ? "雪花" : "儿童节爱心";
-         if(this.GD.materialsItems.getNumByBase(sourceId) < 1)
+         var sourceNum:int = this.GD.materialsItems.getNumByBase(sourceId);
+         var maxNum0:int = sourceNum;
+         if(this.GD != null && this.GD.modFreeBuy)
+         {
+            maxNum0 = Math.max(99, sourceNum);
+         }
+         else if(sourceNum < 1)
          {
             Game.uiGroup.checkTip.showCheck2("没有可用于兑换的" + sourceName + "。",2);
             return;
          }
-         Game.uiGroup.checkTip.showBarterCheck(sourceName,targetName,this.GD.materialsItems.getNumByBase(sourceId),this.yesMaterialBarterSelected);
+         Game.uiGroup.checkTip.showBarterCheck(sourceName,targetName,maxNum0,this.yesMaterialBarterSelected);
       }
       
       private function yesMaterialBarterSelected() : *
@@ -449,17 +464,21 @@
          var sourceName:String = targetId == "xuehua" ? "儿童节爱心" : "雪花";
          var targetName:String = targetId == "xuehua" ? "雪花" : "儿童节爱心";
          var sourceNum:int = this.GD.materialsItems.getNumByBase(sourceId);
-         if(sourceNum < exchangeNum || exchangeNum < 1)
+         var freeBuyB:Boolean = this.GD != null && this.GD.modFreeBuy;
+         if(!freeBuyB && sourceNum < exchangeNum || exchangeNum < 1)
          {
             Game.uiGroup.checkTip.showCheck2(sourceName + "数量不足。",2);
             return;
          }
-         if(this.GD.materialsItems.getItemsByBase(targetId) == null && this.GD.materialsItems.getSurplus() <= 0 && exchangeNum < sourceNum)
+         if(this.GD.materialsItems.getItemsByBase(targetId) == null && this.GD.materialsItems.getSurplus() <= 0 && (freeBuyB || exchangeNum < sourceNum))
          {
             Game.uiGroup.checkTip.showCheck2("材料背包没有空位，无法完成兑换。",2);
             return;
          }
-         this.GD.materialsItems.useItemsNum(sourceId,exchangeNum);
+         if(!freeBuyB)
+         {
+            this.GD.materialsItems.useItemsNum(sourceId,exchangeNum);
+         }
          this.GD.materialsItems.addItems(targetId,exchangeNum);
          Game.uiGroup.checkTip.showCheck2("兑换成功：" + exchangeNum + "个" + sourceName + " → " + exchangeNum + "个" + targetName + "。",2);
          Game.uiGroup.saveDataNoUI("雪花与儿童节爱心互换");
@@ -482,6 +501,12 @@
       {
          var obj0:ShopBuyObject = null;
          var d0:GoodsDefine = Game.uiGroup.checkTip.buyDefine;
+         if(this.GD != null && this.GD.modFreeBuy)
+         {
+            this.buyAffterFun();
+            Game.uiGroup.saveDataNoUI();
+            return;
+         }
          if(d0.priceType.indexOf("Mprice") == -1)
          {
             this.buyAffterFun();

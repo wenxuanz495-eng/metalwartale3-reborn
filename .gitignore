@@ -90,3 +90,20 @@ Desktop.ini
 /tmp-*/
 /tools/ffmpeg/
 
+# swf2es Web high-FPS build outputs (single-file HTML >100MB, never commit to GitHub)
+/swf2es-web/dist/
+/swf2es-web/out/
+/swf2es-web/.cache/
+/swf2es-web/node_modules/
+/swf2es-web/**/MWT3-*.html
+/swf2es-web/**/*.bundle.html
+
+# Android WebView shell build outputs (large assets/APKs/keystores never commit)
+/swf2es-android/app/src/main/assets/
+/swf2es-android/app/build/
+/swf2es-android/build/
+/swf2es-android/.gradle/
+*.apk
+*.jks
+
+

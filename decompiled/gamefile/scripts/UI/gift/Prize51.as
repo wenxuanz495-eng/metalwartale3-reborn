@@ -143,7 +143,7 @@ package UI.gift
             case 1:
                if(nowcharge < 1000)
                {
-                  Game.uiGroup.checkTip.showCheck2("您当前版本充值数不足以领取该奖励,是否充值?",1,Game.uiGroup.pay);
+                  Game.uiGroup.checkTip.showCheck2("当前版本累计获得M币不足，无法领取该奖励。\n离线版可通过游玩关卡与活动免费获取M币。",2);
                   return;
                }
                giftArr = ["GCoin,5000000,1","materials,red_crystal_9,1"];
@@ -151,7 +151,7 @@ package UI.gift
             case 2:
                if(nowcharge < 2000)
                {
-                  Game.uiGroup.checkTip.showCheck2("您当前版本充值数不足以领取该奖励,是否充值?",1,Game.uiGroup.pay);
+                  Game.uiGroup.checkTip.showCheck2("当前版本累计获得M币不足，无法领取该奖励。\n离线版可通过游玩关卡与活动免费获取M币。",2);
                   return;
                }
                giftArr = ["GCoin,5000000,1","materials,yellow_crystal_9,1"];
@@ -159,7 +159,7 @@ package UI.gift
             case 3:
                if(nowcharge < 3000)
                {
-                  Game.uiGroup.checkTip.showCheck2("您当前版本充值数不足以领取该奖励,是否充值?",1,Game.uiGroup.pay);
+                  Game.uiGroup.checkTip.showCheck2("当前版本累计获得M币不足，无法领取该奖励。\n离线版可通过游玩关卡与活动免费获取M币。",2);
                   return;
                }
                giftArr = ["GCoin,5000000,1","materials,green_crystal_9,1"];

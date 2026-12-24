@@ -38,8 +38,8 @@ package UI
       
       public function flesh() : *
       {
-         this.txt2.text = "当前版本充值数：" + (Game.payController2.getTrueTotalRecharged() - Game.gameData.rankAdd.oldRecharged2);
-         this.txt2.appendText("\n总充值数：" + Game.payController2.nowRecharged);
+         this.txt2.text = "当前版本累计获得数：" + (Game.payController2.getTrueTotalRecharged() - Game.gameData.rankAdd.oldRecharged2);
+         this.txt2.appendText("\n总累计获得数：" + Game.payController2.nowRecharged);
       }
    }
 }

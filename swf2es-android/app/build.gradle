@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mwt3.swf2es'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.mwt3.swf2es'
+        minSdk 24
+        targetSdk 34
+        versionCode 40100
+        versionName '4.0.1.0'
+    }
+
+    signingConfigs {
+        release {
+            def ksFile = project.findProperty('MWT_KEYSTORE_FILE')
+            def ksPass = project.findProperty('MWT_KEYSTORE_PASSWORD')
+            def ksAlias = project.findProperty('MWT_KEY_ALIAS')
+            def ksKeyPass = project.findProperty('MWT_KEY_PASSWORD')
+            if (ksFile && ksPass && ksAlias && ksKeyPass) {
+                storeFile file(ksFile)
+                storePassword ksPass.toString()
+                keyAlias ksAlias.toString()
+                keyPassword ksKeyPass.toString()
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

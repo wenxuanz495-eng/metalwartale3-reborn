@@ -9,3 +9,4 @@
 | [TACTICAL_MODE.md](TACTICAL_MODE.md) | Human | 长期战术 / Roguelike 模式设计 |
 | [ROADMAP.md](ROADMAP.md) | Human+AI | P0–P3 优先级与明确不采用的方向 |
 | [CUSTOM_WEAPON_20K_PLAN.md](CUSTOM_WEAPON_20K_PLAN.md) | Human | 已完成：定制武器商城价统一 20,000 MB（2026-07-21） |
+| [原版机制与经典Bug参考（摘自合金详解3.3）.md](原版机制与经典Bug参考（摘自合金详解3.3）.md) | Human+AI | **原版 4399 历史参考**（非离线版定稿）：底层战力/免伤/克制/晶体/车身数值、Boss 机制与经典 Bug 档案，用于维护排查与对照 |

@@ -175,6 +175,10 @@ package gameAll.data
       
       public function getGift_byIndex(index0:int) : Boolean
       {
+         if(Game.gameData != null && Game.gameData.modInfiniteGift)
+         {
+            return false;
+         }
          this.giftGetB[index0] = true;
          if(this.value < max)
          {
@@ -206,6 +210,10 @@ package gameAll.data
          {
             d0 = arr0[n];
             sB = Boolean(this.giftGetB[n]);
+            if(Game.gameData != null && Game.gameData.modInfiniteGift)
+            {
+               sB = false;
+            }
             if(sB)
             {
                arr1.push("over");

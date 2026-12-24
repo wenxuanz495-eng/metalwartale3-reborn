@@ -1548,13 +1548,13 @@ package UI
       
       public function openAllSound() : *
       {
-         SoundMixer.soundTransform = new SoundTransform(Game.SG.masterVolume * Game.SG.baseOutputGain);
+         SoundMixer.soundTransform = new SoundTransform(Game.SG.baseOutputGain);
       }
       
       public function pay(e:* = null) : *
       {
          Game.payController.openPayLink();
-         trace("uigroup 充值！！！");
+         trace("uigroup 离线福利入口！！！");
       }
       
       public function zuobile(str0:String = "") : *

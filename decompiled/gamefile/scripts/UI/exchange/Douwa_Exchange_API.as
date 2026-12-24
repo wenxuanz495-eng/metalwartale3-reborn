@@ -17,7 +17,7 @@ package UI.exchange
       
       internal var loader:URLLoader = new URLLoader();
       
-      internal var url:URLRequest = new URLRequest("http://my.4399.com/jifen/activation");
+      internal var url:URLRequest = new URLRequest("");
       
       public var gid0:String = "30";
       

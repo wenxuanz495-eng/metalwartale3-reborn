@@ -111,7 +111,7 @@ package UI.rank
          {
             this.nextBox.visible = false;
          }
-         if(GD.rankAdd.rankGiftB || !this.nowBox.visible)
+         if(GD.rankAdd.rankGiftB && !(Game.gameData != null && Game.gameData.modInfiniteGift) || !this.nowBox.visible)
          {
             this.getGift_btn.mouseEnabled = false;
             this.getGift_btn.alpha = 0.4;
@@ -149,7 +149,10 @@ package UI.rank
          Game.uiGroup.addGift_byArr([gd0],true,GD.level,false);
          Game.SG.playSound("upgradeArms");
          trace("领取礼物！");
-         Game.gameData.rankAdd.rankGiftB = true;
+         if(!(Game.gameData != null && Game.gameData.modInfiniteGift))
+         {
+            Game.gameData.rankAdd.rankGiftB = true;
+         }
          this.fleshData();
          Game.uiGroup.saveDataNoUI();
       }

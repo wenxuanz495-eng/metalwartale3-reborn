@@ -12,7 +12,6 @@ package UI.server
    import flash.net.URLLoader;
    import flash.net.URLLoaderDataFormat;
    import flash.net.URLRequest;
-   import flash.net.navigateToURL;
    import flash.text.StyleSheet;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -522,7 +521,6 @@ package UI.server
       
       public function gotoBBS(e:*) : *
       {
-         navigateToURL(new URLRequest("http://my.4399.com/forums-mtag-tagid-81243.html"),"_blank");
       }
       
       public function show(fun0:Function = null, fun1:Function = null) : *

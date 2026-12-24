@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 深海军蓝圆角底板 -->
+    <path
+        android:fillColor="#0B1626"
+        android:pathData="M18,4 H90 A14,14 0 0 1 104,18 V90 A14,14 0 0 1 90,104 H18 A14,14 0 0 1 4,90 V18 A14,14 0 0 1 18,4 Z" />
+
+    <!-- 合金六边形盾牌 + 橙色描边 -->
+    <path
+        android:fillColor="#12263D"
+        android:strokeColor="#FF9D50"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round"
+        android:pathData="M54,13 L88,33 L88,75 L54,95 L20,75 L20,33 Z" />
+
+    <!-- 内层合金纹路 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF9D50"
+        android:strokeAlpha="0.35"
+        android:strokeWidth="2"
+        android:strokeLineJoin="round"
+        android:pathData="M54,22 L80,37 L80,71 L54,86 L28,71 L28,37 Z" />
+
+    <!-- 粗体 M -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4F7FB"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M29,69 L29,43 L40,56 L51,43 L51,69" />
+
+    <!-- 粗体 3 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF9D50"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M61,45 C63,40 70,38 75,41 C81,44 81,51 75,54 C82,56 84,64 78,69 C73,73 65,71 61,67" />
+
+    <!-- 底部合金横杠 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF9D50"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M32,80 L76,80" />
+</vector>

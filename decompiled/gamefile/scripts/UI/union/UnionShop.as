@@ -338,8 +338,9 @@ package UI.union
                   return;
                }
                var currency:int = obj.BuyType == "G" ? int(Game.gameData.GCoin) : int(Game.gameData.propsItems.getNumByBase(obj.BuyType == "H" ? "justice_badge" : "justice2_badge"));
-               var maxCount:int = obj.Price > 0 ? int(currency / obj.Price) : 9999999;
-               if(maxCount < 1)
+               var freeBuyB:Boolean = Game.gameData != null && Game.gameData.modFreeBuy;
+               var maxCount:int = freeBuyB ? 9999999 : (obj.Price > 0 ? int(currency / obj.Price) : 9999999);
+               if(!freeBuyB && maxCount < 1)
                {
                   Game.uiGroup.checkTip.showCheck2(this.getInsufficientMessage(obj.BuyType),2);
                   return;
@@ -382,35 +383,38 @@ package UI.union
             Game.uiGroup.checkTip.showCheck2("目标背包已满，无法购买商品。",3);
             return;
          }
-         if(obj.BuyType == "G")
+         if(!(Game.gameData != null && Game.gameData.modFreeBuy))
          {
-            hasm = Game.gameData.GCoin;
-            if(hasm < totalPrice)
+            if(obj.BuyType == "G")
             {
-               Game.uiGroup.checkTip.showCheck2("金币不足!",2);
-               return;
+               hasm = Game.gameData.GCoin;
+               if(hasm < totalPrice)
+               {
+                  Game.uiGroup.checkTip.showCheck2("金币不足!",2);
+                  return;
+               }
+               Game.gameData.addCoin(-totalPrice);
             }
-            Game.gameData.addCoin(-totalPrice);
-         }
-         else if(obj.BuyType == "X")
-         {
-            hasx = Game.gameData.propsItems.getNumByBase("justice2_badge");
-            if(hasx < totalPrice)
+            else if(obj.BuyType == "X")
             {
-               Game.uiGroup.checkTip.showCheck2("公会奖章不足!",2);
-               return;
+               hasx = Game.gameData.propsItems.getNumByBase("justice2_badge");
+               if(hasx < totalPrice)
+               {
+                  Game.uiGroup.checkTip.showCheck2("公会奖章不足!",2);
+                  return;
+               }
+               Game.gameData.propsItems.useItemsNum("justice2_badge",totalPrice);
             }
-            Game.gameData.propsItems.useItemsNum("justice2_badge",totalPrice);
-         }
-         else if(obj.BuyType == "H")
-         {
-            hasx = Game.gameData.propsItems.getNumByBase("justice_badge");
-            if(hasx < totalPrice)
+            else if(obj.BuyType == "H")
             {
-               Game.uiGroup.checkTip.showCheck2("荣誉勋章不足!",2);
-               return;
+               hasx = Game.gameData.propsItems.getNumByBase("justice_badge");
+               if(hasx < totalPrice)
+               {
+                  Game.uiGroup.checkTip.showCheck2("荣誉勋章不足!",2);
+                  return;
+               }
+               Game.gameData.propsItems.useItemsNum("justice_badge",totalPrice);
             }
-            Game.gameData.propsItems.useItemsNum("justice_badge",totalPrice);
          }
          gd.num = int(obj.Count) * buyCount;
          Game.uiGroup.addGift_byArr([gd],true,Game.gameData.level,true);

@@ -9,7 +9,7 @@
 |---|---|---|
 | [build/](build/README.md) | Human+AI | 构建入口、可复现构建、产物布局、黄金基线 |
 | [runtime/](runtime/README.md) | Human+AI | 运行入口、开发启动、存档 |
-| [gameplay/](gameplay/README.md) | Human+AI | 玩法规则（SSOT：SEAL_RULES）、路线图、长期设计 |
+| [gameplay/](gameplay/README.md) | Human+AI | 玩法规则（SSOT：SEAL_RULES）、路线图、长期设计与原版 4399 机制/Bug 历史参考 |
 | [status/](status/README.md) | Human+AI | 项目状态、1.2 合并进度与差异台账 |
 | [postmortems/](postmortems/README.md) | Human+AI | 事故复盘与排查手册 |
 | [guides/](guides/README.md) | AI | AI 操作规程（弹速字段维护等） |
@@ -18,7 +18,7 @@
 | [CURRENT_RESOURCE_MANIFEST.md](CURRENT_RESOURCE_MANIFEST.md) | Human+AI | 当前批准资源清单说明（配套 `config\build\current-resource-manifest.sha256` 的双清单校验机制） |
 | [4399平台残留地图.md](4399平台残留地图.md) | Human+AI | 客户端 4399 平台残留集中地图（URL/ID/密钥常量、平台模块、仍会真实外发的请求、默认玩家名三处联动）；清理或排查平台代码前先读 |
 | [BGM功能与修复总结.md](BGM功能与修复总结.md) | Human | BGM 功能与修复记录（2026-08-30 新增，暂置 docs 根） |
-| 根目录[发布装包规范.txt](../发布装包规范.txt) | Human | 装包规范（玩家包内也随包附带；由装包脚本从根目录复制，故留在根目录） |
+| [封装纪律规范.md](封装纪律规范.md) | Human+AI | `swf2es` 路线端游/手游统一封装流程、工具路径、版本号与临时封装目录层级纪律（4.0 系列起适用） |
 | [【重要必读】修改UI后卡在旧加载界面.md](【重要必读】修改UI后卡在旧加载界面.md) | Human+AI | UI 改动后卡旧加载界面的快速排查卡（红线 §4 入口，完整手册在 postmortems/） |
 | [更新总结/](../更新总结/) | Human+AI | 所有更新的任务总结：版本（`版本更新总结/`、`版本索引.md`）、武器家族（`武器家族内容/`）、功能性更新、bug 维护、未完成重点任务 |
 

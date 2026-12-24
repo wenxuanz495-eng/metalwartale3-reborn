@@ -254,7 +254,7 @@ package UI._new.main
          }
          else if(str0 == "MCoin")
          {
-            str1 = this.getColor("通过充值获得M币\n1人民币=10M币","#FFFFFF");
+            str1 = this.getColor("M币通过游玩关卡与活动免费获取\n非商用离线版无充值入口","#FFFFFF");
          }
          else if(str0 == "life")
          {
@@ -279,7 +279,7 @@ package UI._new.main
          else if(str0 == "achieve")
          {
             str1 += this.getColor("功勋获取加成：" + int(GD.itemsAdd.achieve * 100) + "%","#FFFF00") + "\n";
-            str1 += "击杀精英怪或者充值M币可获得\n功勋值，进而提升军衔。";
+            str1 += "击杀精英怪或使用M币兑换可获得\n功勋值，进而提升军衔。";
          }
          else if(str0 == "lifeAdd")
          {

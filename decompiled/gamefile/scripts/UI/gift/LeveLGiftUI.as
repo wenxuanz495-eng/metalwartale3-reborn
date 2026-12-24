@@ -58,6 +58,12 @@ package UI.gift
          this.switchLabel.setLabelClass(PayGiftBtn);
          this.dingzhi_mc.stop();
          this.dingzhi_mc.visible = false;
+         this.dingzhi_mc.mouseEnabled = false;
+         this.dingzhi_mc.mouseChildren = false;
+         if(this.contains(this.dingzhi_mc))
+         {
+            this.removeChild(this.dingzhi_mc);
+         }
          this.init();
          this.return_btn.addEventListener(MouseEvent.CLICK,this.close);
       }
@@ -81,7 +87,6 @@ package UI.gift
          this.sBar.setTarget(this.switchLabel);
          this.switchLabel.mask = this.listCover_mc;
          this.buy_btn.addEventListener(MouseEvent.CLICK,this.getGift);
-         addChild(this.dingzhi_mc);
       }
       
       public function fleshData() : *
@@ -149,23 +154,6 @@ package UI.gift
          else
          {
             this.showBtn(1);
-         }
-         var bagNum0:int = int(Game.gameDefine.gift.payBagMust[index0]);
-         if(bagNum0 <= 0)
-         {
-            this.dingzhi_mc.visible = true;
-            if(mustM > nowM)
-            {
-               this.dingzhi_mc.gotoAndStop(-bagNum0 * 5 + 2);
-            }
-            else
-            {
-               this.dingzhi_mc.gotoAndStop(-bagNum0 * 5 + 1);
-            }
-         }
-         else
-         {
-            this.dingzhi_mc.visible = false;
          }
          var all_M:int = 0;
          for(n in arr1)
