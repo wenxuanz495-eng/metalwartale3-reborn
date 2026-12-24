@@ -491,7 +491,7 @@ export function mountSaveUI({ button, saveManager, statusEl, onRequestReload, is
             <button type="button" class="mwt-save-btn" data-action="export-vault">打包下载全部备份</button>
             <button type="button" class="mwt-save-btn is-danger" data-action="clear-primary">重置为初始空档</button>
           </div>
-          <input type="file" id="mwt-save-file-input" accept=".bin,application/octet-stream,*/*" hidden>
+          <input type="file" id="mwt-save-file-input" hidden>
 
           <div id="mwt-save-import-preview" class="mwt-save-confirm-box" hidden></div>
           <div id="mwt-save-inline-confirm" class="mwt-save-confirm-box" hidden></div>

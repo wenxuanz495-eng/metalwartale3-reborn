@@ -35,8 +35,8 @@ const MWT_TOUCH_MODES = [
 ];
 
 const MWT_TOUCH_DEFAULT_POSITIONS = {
-  leftStick: { x: 13, y: 74 },
-  rightStick: { x: 86, y: 74 },
+  leftStick: { x: 10, y: 74 },
+  rightStick: { x: 90, y: 74 },
   jump: { x: 73, y: 82 },
   interact: { x: 26, y: 84 },
   rocket: { x: 73, y: 63 },
@@ -103,8 +103,8 @@ function mwtTouchReadConfig() {
         const pos = saved.positions[id];
         if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))) {
           base.positions[id] = {
-            x: mwtTouchClamp(pos.x, 4, 96),
-            y: mwtTouchClamp(pos.y, 4, 96),
+            x: mwtTouchClamp(pos.x, 2, 98),
+            y: mwtTouchClamp(pos.y, 2, 98),
           };
         }
       }
@@ -127,9 +127,10 @@ function mwtTouchInjectStyles() {
   style.id = MWT_TOUCH_STYLE_ID;
   style.textContent = `
     .mwt-touch-root {
-      position: absolute; inset: 0; z-index: 2147482000;
+      position: fixed; inset: 0; z-index: 50;
       pointer-events: none; touch-action: none;
       user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none;
       font: 12px/1.2 'Noto Sans CJK SC', 'MWTFont', system-ui, sans-serif;
       --mwt-touch-scale: 1; --mwt-touch-opacity: 0.68;
     }
@@ -142,6 +143,7 @@ function mwtTouchInjectStyles() {
       background: rgba(16, 25, 36, var(--mwt-touch-opacity));
       border: 1px solid rgba(255, 157, 80, 0.55);
       color: #fff; pointer-events: auto; touch-action: none;
+      -webkit-touch-callout: none;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       font-size: calc(11px * var(--mwt-touch-scale));
       line-height: 1.15; padding: 2px;
@@ -348,6 +350,7 @@ export function mountTouchControls(options = {}) {
   let sPulseActive = false;
   let sPulseTimer = 0;
   let dragState = null;
+  let modalOpenedAt = 0;
   let hoverPointerId = null;
   let hoverStartX = 0;
   let hoverStartY = 0;
@@ -521,10 +524,12 @@ export function mountTouchControls(options = {}) {
   pillEl.innerHTML =
     '<div data-mwt-touch-pill="toggle">收起</div>' +
     '<div data-mwt-touch-pill="hover">🔍 查看</div>' +
+    '<div data-mwt-touch-pill="fullscreen">全屏</div>' +
     '<div data-mwt-touch-pill="settings">⚙</div>';
   rootEl.append(pillEl);
   const pillToggle = pillEl.querySelector('[data-mwt-touch-pill="toggle"]');
   const pillHover = pillEl.querySelector('[data-mwt-touch-pill="hover"]');
+  const pillFullscreen = pillEl.querySelector('[data-mwt-touch-pill="fullscreen"]');
 
   const bannerEl = document.createElement('div');
   bannerEl.className = 'mwt-touch-banner';
@@ -535,7 +540,7 @@ export function mountTouchControls(options = {}) {
     '<div data-mwt-touch-banner-action="reset">恢复默认位置</div>';
   rootEl.append(bannerEl);
 
-  stageEl.append(rootEl);
+  document.body.append(rootEl);
 
   const modalEl = document.createElement('div');
   modalEl.id = MWT_TOUCH_MODAL_ID;
@@ -708,9 +713,9 @@ export function mountTouchControls(options = {}) {
     fs.timer = 0;
     const stickId = side === 'left' ? 'leftStick' : 'rightStick';
     const ctrl = controls[stickId];
-    const stageRect = stageEl.getBoundingClientRect();
-    const px = mwtTouchClamp(((fs.startX - stageRect.left) / stageRect.width) * 100, 4, 96);
-    const py = mwtTouchClamp(((fs.startY - stageRect.top) / stageRect.height) * 100, 4, 96);
+    const rootRect = rootEl.getBoundingClientRect();
+    const px = mwtTouchClamp(((fs.startX - rootRect.left) / rootRect.width) * 100, 2, 98);
+    const py = mwtTouchClamp(((fs.startY - rootRect.top) / rootRect.height) * 100, 2, 98);
     ctrl.el.style.left = `${px}%`;
     ctrl.el.style.top = `${py}%`;
     ctrl.el.style.display = 'flex';
@@ -720,7 +725,7 @@ export function mountTouchControls(options = {}) {
     st.pointerId = fs.pointerId;
     st.cx = fs.startX;
     st.cy = fs.startY;
-    st.radius = Math.max(28, stageRect.width * 0.06);
+    st.radius = Math.max(28, rootRect.width * 0.06);
     updateStick(side, fs.startX, fs.startY);
   }
 
@@ -784,7 +789,7 @@ export function mountTouchControls(options = {}) {
       startY: e.clientY,
       posX: pos.x,
       posY: pos.y,
-      stageRect: stageEl.getBoundingClientRect(),
+      rootRect: rootEl.getBoundingClientRect(),
     };
     try { el.setPointerCapture(e.pointerId); } catch {}
     el.classList.add('is-editing');
@@ -793,8 +798,8 @@ export function mountTouchControls(options = {}) {
   function updateEditDrag(e) {
     const d = dragState;
     if (!d) return;
-    const x = mwtTouchClamp(d.posX + ((e.clientX - d.startX) / d.stageRect.width) * 100, 4, 96);
-    const y = mwtTouchClamp(d.posY + ((e.clientY - d.startY) / d.stageRect.height) * 100, 4, 96);
+    const x = mwtTouchClamp(d.posX + ((e.clientX - d.startX) / d.rootRect.width) * 100, 2, 98);
+    const y = mwtTouchClamp(d.posY + ((e.clientY - d.startY) / d.rootRect.height) * 100, 2, 98);
     config.positions[d.id] = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
     d.el.style.left = `${config.positions[d.id].x}%`;
     d.el.style.top = `${config.positions[d.id].y}%`;
@@ -826,6 +831,13 @@ export function mountTouchControls(options = {}) {
         releaseAll();
         mwtTouchWriteConfig(config);
         applyConfig();
+      } else if (action === 'fullscreen') {
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.();
+        } else {
+          const request = document.documentElement.requestFullscreen || stageEl.requestFullscreen;
+          request?.call(document.documentElement.requestFullscreen ? document.documentElement : stageEl);
+        }
       } else if (action === 'settings') {
         open();
       }
@@ -963,6 +975,7 @@ export function mountTouchControls(options = {}) {
 
   function onStagePointerMove(e) {
     if (e.pointerId === 9901 || e.__mwtSynth) return;
+    if (e.target instanceof Element && e.target.closest(`[${MWT_TOUCH_ROOT_ATTR}]`)) return;
     if (config.enabled && config.hoverMode && !editMode && hoverPointerId === e.pointerId) {
       e.preventDefault();
       e.stopPropagation();
@@ -979,6 +992,7 @@ export function mountTouchControls(options = {}) {
 
   function onStagePointerEnd(e) {
     if (e.pointerId === 9901 || e.__mwtSynth) return;
+    if (e.target instanceof Element && e.target.closest(`[${MWT_TOUCH_ROOT_ATTR}]`)) return;
     if (config.enabled && config.hoverMode && !editMode && hoverPointerId === e.pointerId) {
       e.preventDefault();
       e.stopPropagation();
@@ -1015,6 +1029,7 @@ export function mountTouchControls(options = {}) {
 
   function open() {
     releaseAll();
+    modalOpenedAt = performance.now();
     modalEl.hidden = false;
     syncModal();
   }
@@ -1092,8 +1107,8 @@ export function mountTouchControls(options = {}) {
           const pos = partial.positions[id];
           if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))) {
             config.positions[id] = {
-              x: mwtTouchClamp(pos.x, 4, 96),
-              y: mwtTouchClamp(pos.y, 4, 96),
+              x: mwtTouchClamp(pos.x, 2, 98),
+              y: mwtTouchClamp(pos.y, 2, 98),
             };
           }
         }
@@ -1126,6 +1141,7 @@ export function mountTouchControls(options = {}) {
   modalEl.addEventListener('click', e => {
     const target = e.target;
     if (target === modalEl) {
+      if (performance.now() - modalOpenedAt < 350) return;
       close();
       return;
     }
@@ -1182,6 +1198,17 @@ export function mountTouchControls(options = {}) {
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !modalEl.hidden) close();
   });
+  function syncFullscreenPill() {
+    if (pillFullscreen) pillFullscreen.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+  }
+  document.addEventListener('fullscreenchange', syncFullscreenPill);
+  syncFullscreenPill();
+  window.addEventListener('contextmenu', e => {
+    if (config.enabled && modalEl.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
   window.addEventListener('blur', releaseAll);
   window.addEventListener('pagehide', releaseAll);
   document.addEventListener('visibilitychange', () => {

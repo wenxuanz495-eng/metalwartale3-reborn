@@ -896,7 +896,7 @@ async function runTouchM7Checks(page, { consoleErrors = [], pageErrors = [] } = 
   // 1. 确认 M7 触控控制器与按钮挂载正常
   const initSnap = await page.evaluate(() => {
     const btn = document.querySelector('button[data-milestone="M7"]');
-    const root = document.querySelector('#stage [data-mwt-touch-root]');
+    const root = document.querySelector('[data-mwt-touch-root]');
     return {
       hasApi: Boolean(window.__mwtTouch && typeof window.__mwtTouch.getDebugState === 'function'),
       hasButton: Boolean(btn && !btn.disabled),
