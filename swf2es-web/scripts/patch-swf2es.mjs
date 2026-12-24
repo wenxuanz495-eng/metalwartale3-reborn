@@ -181,6 +181,14 @@ const MWT_WASM_PRELUDE = `(() => {
     ensureMp3().catch(() => {});
     return exports;
   };
+  g.__mwtDpr = () => {
+    const raw = (typeof devicePixelRatio === "number" && devicePixelRatio > 0) ? devicePixelRatio : 1;
+    const isMobile = typeof window !== "undefined" && Boolean(
+      (g.MwtAndroid && typeof g.MwtAndroid.isAndroidApp === "function" && g.MwtAndroid.isAndroidApp()) ||
+      (window.matchMedia && window.matchMedia("(pointer: coarse)").matches)
+    );
+    return isMobile ? Math.min(raw, 2) : raw;
+  };
   g.__mwtSetupWasm = (list, roles) => {
     if (!Array.isArray(list) || !Array.isArray(roles) || list.length !== roles.length) {
       throw new Error("swf2es: invalid WASM table registration");
@@ -347,6 +355,10 @@ export function patchSwf2esRuntimeFixes(src) {
   const anchorO =
     /rasterize\((\w+),(\w+),(\w+)\)\{let\s*\{width:(\w+),height:(\w+),x:(\w+),y:(\w+),letterSpacing:(\w+),rtl:(\w+)\}=\3,(\w+)=(\w+)\(\1,\8,\9,\4,\5\);return\s+\10\?\(\10\.fillStyle="#ffffff",\10\.textBaseline="alphabetic",\10\.fillText\(\2,\6,\7\),\10\.getImageData\(0,0,\4,\5\)\.data\):null\}/;
 
+  // P: 手机端渲染倍率封顶 2.0（降低老机型 WebGL 显存占用与 4096 贴图越界风险，同时保持 step/layout 判定一致避免每帧重复 layout）。
+  const anchorP1 = /devicePixelRatio!==this\.dpr&&this\.layout\(\)/;
+  const anchorP2 = /this\.dpr=devicePixelRatio\|\|1/;
+
   // W1: 校验 KeptInstance 结构（base64 由顶部常量表统一预热，此处保留原构造函数）。
   const anchorW1 =
     /binary;compiled=null;instance=null;constructor\((\w+)\)\{this\.binary=\1\}/;
@@ -422,6 +434,8 @@ export function patchSwf2esRuntimeFixes(src) {
   if (!anchorM1.test(src)) missing.push('M1(step 连续补帧调度)');
   if (!anchorM2.test(src)) missing.push('M2(drawMotion 连续插值)');
   if (!anchorO.test(src)) missing.push('O(rasterize 设备字体字形纯白化)');
+  if (!anchorP1.test(src)) missing.push('P1(step 渲染倍率变更检测)');
+  if (!anchorP2.test(src)) missing.push('P2(layout 手机端渲染倍率封顶)');
   if (!anchorW1.test(src)) missing.push('W1(KeptInstance 构造函数)');
   if (!anchorW2.test(src)) missing.push('W2(KeptInstance 同步 new WebAssembly.Module 替换)');
   if (!anchorW3.test(src)) missing.push('W3(renderModule 同步 new WebAssembly.Module 替换)');
@@ -541,6 +555,9 @@ export function patchSwf2esRuntimeFixes(src) {
     `rasterize(${argVar},${textVar},${optsVar}){let{width:${wVar},height:${hVar},x:${xVar},y:${yVar},letterSpacing:${spaceVar},rtl:${rtlVar}}=${optsVar},${canvasVar}=${makeCanvasFn}(${argVar},${spaceVar},${rtlVar},${wVar},${hVar});if(!${canvasVar})return null;${canvasVar}.fillStyle="#ffffff",${canvasVar}.textBaseline="alphabetic",${canvasVar}.fillText(${textVar},${xVar},${yVar});let __d=${canvasVar}.getImageData(0,0,${wVar},${hVar}).data;for(let __k=0;__k<__d.length;__k+=4)if(__d[__k+3]){__d[__k]=255;__d[__k+1]=255;__d[__k+2]=255;}return __d}`,
   );
 
+  code = code.replace(anchorP1, 'globalThis.__mwtDpr()!==this.dpr&&this.layout()');
+  code = code.replace(anchorP2, 'this.dpr=globalThis.__mwtDpr()');
+
   code = code.replace(anchorW1, (_, argVar) =>
     `binary;compiled=null;instance=null;constructor(${argVar}){this.binary=${argVar}}`,
   );
@@ -591,6 +608,7 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorL: true,
       anchorM: true,
       anchorO: true,
+      anchorP: true,
       anchorW: true,
       anchorN: true,
       wasmPrecompile: {
@@ -863,6 +881,7 @@ export function patchSwf2esSource(src) {
     anchorL: runtimePatched.stats.anchorL,
     anchorM: runtimePatched.stats.anchorM,
     anchorO: runtimePatched.stats.anchorO,
+    anchorP: runtimePatched.stats.anchorP,
     anchorW: runtimePatched.stats.anchorW,
     anchorN: runtimePatched.stats.anchorN,
     wasmPrecompile: runtimePatched.stats.wasmPrecompile,
@@ -895,6 +914,7 @@ if (isMain) {
     if (!stats.anchorW) throw new Error('WASM 预热补丁统计缺失（anchorW）');
     if (stats.anchorN !== true) throw new Error('WASM 预热补丁统计缺失（anchorN）');
     if (stats.anchorO !== true) throw new Error('设备字体字形纯白化补丁统计缺失（anchorO）');
+    if (stats.anchorP !== true) throw new Error('手机端渲染倍率封顶补丁统计缺失（anchorP）');
     if (!stats.wasmPrecompile || stats.wasmPrecompile.embeddedWasms !== 5) {
       throw new Error('内嵌静态 WASM 数量应恰好为 5');
     }

@@ -373,6 +373,9 @@ function build(opts) {
         if (patched.stats?.anchorO !== true) {
           throw new Error('多文件版 swf2es.js 未应用设备字体字形纯白化补丁（anchorO）');
         }
+        if (patched.stats?.anchorP !== true) {
+          throw new Error('多文件版 swf2es.js 未应用手机端渲染倍率封顶补丁（anchorP）');
+        }
         bytes = Buffer.from(patched.code, 'utf8');
       }
       const dest = path.join(multiOutDir, rel);
@@ -391,6 +394,9 @@ function build(opts) {
         }
         if (patchStats?.anchorO !== true) {
           throw new Error('单文件版 swf2es.js 未应用设备字体字形纯白化补丁（anchorO）');
+        }
+        if (patchStats?.anchorP !== true) {
+          throw new Error('单文件版 swf2es.js 未应用手机端渲染倍率封顶补丁（anchorP）');
         }
         bytes = Buffer.from(patched.code, 'utf8');
       } else if (rel === 'es/codegen.wasm') {
