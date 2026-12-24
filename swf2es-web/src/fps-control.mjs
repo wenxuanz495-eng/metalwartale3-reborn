@@ -383,7 +383,10 @@ function mountFpsControl(options = {}) {
     }
   }
 
+  let modalOpenedAt = 0;
+
   function open() {
+    modalOpenedAt = performance.now();
     modalEl.hidden = false;
     const stats = getStats();
     lastModalPaintAt = performance.now();
@@ -539,6 +542,7 @@ function mountFpsControl(options = {}) {
   modalEl.addEventListener('click', event => {
     const target = event.target;
     if (target === modalEl) {
+      if (performance.now() - modalOpenedAt < 350) return;
       close();
       return;
     }
