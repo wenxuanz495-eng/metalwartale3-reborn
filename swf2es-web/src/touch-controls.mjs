@@ -354,8 +354,11 @@ export function mountTouchControls(options = {}) {
   let hoverPointerId = null;
   let hoverStartX = 0;
   let hoverStartY = 0;
-  let hoverMoved = false;
-  let lastHoverTap = null;
+  let hoverStartTime = 0;
+  let hoverLastX = 0;
+  let hoverLastY = 0;
+  let hoverTriggered = false;
+  let hoverTimer = 0;
   const keySources = new Map();
   const controls = {};
   const stickState = {
@@ -448,8 +451,9 @@ export function mountTouchControls(options = {}) {
     dragState = null;
     aimPointerId = null;
     hoverPointerId = null;
-    hoverMoved = false;
-    lastHoverTap = null;
+    if (hoverTimer) window.clearTimeout(hoverTimer);
+    hoverTimer = 0;
+    hoverTriggered = false;
   }
 
   const rootEl = document.createElement('div');
@@ -566,7 +570,7 @@ export function mountTouchControls(options = {}) {
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="downTriggerS"><span>左摇杆下拉自动触发 S 键（进传送门/补给站）</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="showInteractBtn"><span>显示独立「互动 S」按键</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="mouseSimulateTouch"><span>允许电脑鼠标在画面空白处模拟全屏直触射击</span></label>
-        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="hoverMode"><span>悬停查看模式（单击/滑动看物品介绍，双击触发点击）</span></label>
+        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="hoverMode"><span>悬停查看模式（单击正常交互，长按或滑动看物品介绍）</span></label>
         <div class="mwt-touch-section-title">外观</div>
         <label class="mwt-touch-slider"><span>按键缩放大小 <b data-touch-value="scale">1.00</b></span><input type="range" min="0.70" max="1.40" step="0.05" data-touch-slider="scale"></label>
         <label class="mwt-touch-slider"><span>按键不透明度 <b data-touch-value="opacity">0.68</b></span><input type="range" min="0.25" max="0.95" step="0.05" data-touch-slider="opacity"></label>
@@ -950,12 +954,21 @@ export function mountTouchControls(options = {}) {
       if (e.pointerType !== 'touch' && e.pointerType !== 'mouse') return;
       e.preventDefault();
       e.stopPropagation();
+      if (hoverTimer) window.clearTimeout(hoverTimer);
       hoverPointerId = e.pointerId;
       hoverStartX = e.clientX;
       hoverStartY = e.clientY;
-      hoverMoved = false;
+      hoverStartTime = performance.now();
+      hoverLastX = e.clientX;
+      hoverLastY = e.clientY;
+      hoverTriggered = false;
       try { stageEl.setPointerCapture(e.pointerId); } catch {}
-      mwtTouchDispatchCanvasPointer(getPlayerSafe(), 'pointermove', e.clientX, e.clientY, 0);
+      hoverTimer = window.setTimeout(() => {
+        if (hoverPointerId !== e.pointerId) return;
+        hoverTriggered = true;
+        hoverTimer = 0;
+        mwtTouchDispatchCanvasPointer(getPlayerSafe(), 'pointermove', hoverLastX, hoverLastY, 0);
+      }, 260);
       return;
     }
     if (!config.enabled || config.collapsed || editMode || config.mode !== 'full-aim') return;
@@ -979,8 +992,16 @@ export function mountTouchControls(options = {}) {
     if (config.enabled && config.hoverMode && !editMode && hoverPointerId === e.pointerId) {
       e.preventDefault();
       e.stopPropagation();
-      if (Math.hypot(e.clientX - hoverStartX, e.clientY - hoverStartY) >= 12) hoverMoved = true;
-      mwtTouchDispatchCanvasPointer(getPlayerSafe(), 'pointermove', e.clientX, e.clientY, 0);
+      hoverLastX = e.clientX;
+      hoverLastY = e.clientY;
+      if (!hoverTriggered && Math.hypot(e.clientX - hoverStartX, e.clientY - hoverStartY) >= 12) {
+        hoverTriggered = true;
+        if (hoverTimer) window.clearTimeout(hoverTimer);
+        hoverTimer = 0;
+      }
+      if (hoverTriggered) {
+        mwtTouchDispatchCanvasPointer(getPlayerSafe(), 'pointermove', e.clientX, e.clientY, 0);
+      }
       return;
     }
     if (aimPointerId !== e.pointerId) return;
@@ -996,22 +1017,16 @@ export function mountTouchControls(options = {}) {
     if (config.enabled && config.hoverMode && !editMode && hoverPointerId === e.pointerId) {
       e.preventDefault();
       e.stopPropagation();
+      if (hoverTimer) window.clearTimeout(hoverTimer);
+      hoverTimer = 0;
       hoverPointerId = null;
-      if (e.type === 'pointerup' && !hoverMoved) {
-        const now = performance.now();
-        const last = lastHoverTap;
-        const isDoubleTap = Boolean(last &&
-          (now - last.time) <= 380 &&
-          Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 32);
+      const wasTriggered = hoverTriggered;
+      hoverTriggered = false;
+      if (e.type === 'pointerup' && !wasTriggered && (performance.now() - hoverStartTime) < 260) {
         const player = getPlayerSafe();
-        if (isDoubleTap) {
-          lastHoverTap = null;
-          mwtTouchDispatchCanvasPointer(player, 'pointermove', e.clientX, e.clientY, 0);
-          mwtTouchDispatchCanvasPointer(player, 'pointerdown', e.clientX, e.clientY, 1);
-          mwtTouchDispatchCanvasPointer(player, 'pointerup', e.clientX, e.clientY, 0);
-        } else {
-          lastHoverTap = { time: now, x: e.clientX, y: e.clientY };
-        }
+        mwtTouchDispatchCanvasPointer(player, 'pointermove', e.clientX, e.clientY, 0);
+        mwtTouchDispatchCanvasPointer(player, 'pointerdown', e.clientX, e.clientY, 1);
+        mwtTouchDispatchCanvasPointer(player, 'pointerup', e.clientX, e.clientY, 0);
       }
       return;
     }
