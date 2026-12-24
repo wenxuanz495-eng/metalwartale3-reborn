@@ -20,6 +20,10 @@ const MWT_TOUCH_KEYS = {
   weapon2: { key: '2', code: 'Digit2', keyCode: 50 },
   weapon3: { key: '3', code: 'Digit3', keyCode: 51 },
   weapon4: { key: '4', code: 'Digit4', keyCode: 52 },
+  weapon5: { key: '5', code: 'Digit5', keyCode: 53 },
+  weapon6: { key: '6', code: 'Digit6', keyCode: 54 },
+  weapon7: { key: '7', code: 'Digit7', keyCode: 55 },
+  weapon8: { key: '8', code: 'Digit8', keyCode: 56 },
   menu: { key: 'Escape', code: 'Escape', keyCode: 27 },
 };
 
@@ -39,11 +43,16 @@ const MWT_TOUCH_DEFAULT_POSITIONS = {
   plasma: { x: 81, y: 53 },
   change: { x: 90, y: 50 },
   lighting: { x: 65, y: 73 },
-  weapon1: { x: 62, y: 10 },
-  weapon2: { x: 69, y: 10 },
-  weapon3: { x: 76, y: 10 },
+  weapon1: { x: 34, y: 12 },
+  weapon2: { x: 41, y: 12 },
+  weapon3: { x: 48, y: 12 },
+  weapon4: { x: 55, y: 12 },
+  weapon5: { x: 62, y: 12 },
+  weapon6: { x: 69, y: 12 },
+  weapon7: { x: 76, y: 12 },
+  weapon8: { x: 83, y: 12 },
   menu: { x: 93, y: 10 },
-  pill: { x: 50, y: 6 },
+  pill: { x: 50, y: 4.5 },
 };
 
 function mwtTouchClamp(value, min, max) {
@@ -133,6 +142,11 @@ function mwtTouchInjectStyles() {
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       font-size: calc(11px * var(--mwt-touch-scale));
       line-height: 1.15; padding: 2px;
+    }
+    .mwt-touch-btn.is-compact {
+      width: calc(38px * var(--mwt-touch-scale));
+      height: calc(32px * var(--mwt-touch-scale));
+      border-radius: 8px;
     }
     .mwt-touch-btn.is-active { background: rgba(255, 157, 80, 0.35); border-color: #ff9d50; }
     .mwt-touch-btn.is-editing { border-color: #7fd4ff; box-shadow: 0 0 0 2px rgba(127, 212, 255, 0.5); }
@@ -457,6 +471,7 @@ export function mountTouchControls(options = {}) {
   function createButton(id, label) {
     const el = document.createElement('div');
     el.className = 'mwt-touch-btn';
+    if (/^weapon[1-8]$/.test(id) || id === 'menu') el.classList.add('is-compact');
     el.setAttribute('role', 'button');
     el.dataset.mwtTouchId = id;
     el.textContent = label;
@@ -477,6 +492,11 @@ export function mountTouchControls(options = {}) {
     ['weapon1', '武1'],
     ['weapon2', '武2'],
     ['weapon3', '武3'],
+    ['weapon4', '武4'],
+    ['weapon5', '武5'],
+    ['weapon6', '武6'],
+    ['weapon7', '武7'],
+    ['weapon8', '武8'],
     ['menu', '暂停 Esc'],
   ];
   for (const [id, label] of BUTTON_DEFS) createButton(id, label);
