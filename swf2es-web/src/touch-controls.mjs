@@ -76,6 +76,7 @@ function mwtTouchDefaultConfig() {
     downTriggerS: true,
     showInteractBtn: true,
     mouseSimulateTouch: false,
+    hoverMode: false,
     scale: 1,
     opacity: 0.68,
     collapsed: false,
@@ -114,7 +115,9 @@ function mwtTouchReadConfig() {
 
 function mwtTouchWriteConfig(config) {
   try {
-    window.localStorage.setItem(MWT_TOUCH_STORAGE_KEY, JSON.stringify(config));
+    // hoverMode 不持久化为开启状态，避免重载后卡在查看模式无法点击。
+    const safe = { ...config, hoverMode: false };
+    window.localStorage.setItem(MWT_TOUCH_STORAGE_KEY, JSON.stringify(safe));
   } catch {}
 }
 
@@ -175,6 +178,10 @@ function mwtTouchInjectStyles() {
       padding: 4px 8px; border-radius: 999px;
       background: rgba(16, 25, 36, 0.82); border: 1px solid rgba(255, 157, 80, 0.55);
       color: #ffd7b5; font-size: 11px; white-space: nowrap; cursor: pointer;
+    }
+    .mwt-touch-pill > div.is-active {
+      background: rgba(255, 157, 80, 0.42); border-color: #ff9d50;
+      color: #fff; box-shadow: 0 0 8px rgba(255, 157, 80, 0.55);
     }
     .mwt-touch-banner {
       position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
@@ -341,6 +348,11 @@ export function mountTouchControls(options = {}) {
   let sPulseActive = false;
   let sPulseTimer = 0;
   let dragState = null;
+  let hoverPointerId = null;
+  let hoverStartX = 0;
+  let hoverStartY = 0;
+  let hoverMoved = false;
+  let lastHoverTap = null;
   const keySources = new Map();
   const controls = {};
   const stickState = {
@@ -432,6 +444,9 @@ export function mountTouchControls(options = {}) {
     if (dragState?.el) dragState.el.classList.remove('is-editing');
     dragState = null;
     aimPointerId = null;
+    hoverPointerId = null;
+    hoverMoved = false;
+    lastHoverTap = null;
   }
 
   const rootEl = document.createElement('div');
@@ -503,9 +518,13 @@ export function mountTouchControls(options = {}) {
 
   const pillEl = document.createElement('div');
   pillEl.className = 'mwt-touch-pill';
-  pillEl.innerHTML = '<div data-mwt-touch-pill="toggle">收起</div><div data-mwt-touch-pill="settings">⚙</div>';
+  pillEl.innerHTML =
+    '<div data-mwt-touch-pill="toggle">收起</div>' +
+    '<div data-mwt-touch-pill="hover">🔍 查看</div>' +
+    '<div data-mwt-touch-pill="settings">⚙</div>';
   rootEl.append(pillEl);
   const pillToggle = pillEl.querySelector('[data-mwt-touch-pill="toggle"]');
+  const pillHover = pillEl.querySelector('[data-mwt-touch-pill="hover"]');
 
   const bannerEl = document.createElement('div');
   bannerEl.className = 'mwt-touch-banner';
@@ -542,6 +561,7 @@ export function mountTouchControls(options = {}) {
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="downTriggerS"><span>左摇杆下拉自动触发 S 键（进传送门/补给站）</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="showInteractBtn"><span>显示独立「互动 S」按键</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="mouseSimulateTouch"><span>允许电脑鼠标在画面空白处模拟全屏直触射击</span></label>
+        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="hoverMode"><span>悬停查看模式（单击/滑动看物品介绍，双击触发点击）</span></label>
         <div class="mwt-touch-section-title">外观</div>
         <label class="mwt-touch-slider"><span>按键缩放大小 <b data-touch-value="scale">1.00</b></span><input type="range" min="0.70" max="1.40" step="0.05" data-touch-slider="scale"></label>
         <label class="mwt-touch-slider"><span>按键不透明度 <b data-touch-value="opacity">0.68</b></span><input type="range" min="0.25" max="0.95" step="0.05" data-touch-slider="opacity"></label>
@@ -556,7 +576,7 @@ export function mountTouchControls(options = {}) {
   document.body.append(modalEl);
 
   function syncModal() {
-    for (const key of ['enabled', 'downTriggerS', 'showInteractBtn', 'mouseSimulateTouch']) {
+    for (const key of ['enabled', 'downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode']) {
       const input = modalEl.querySelector(`[data-touch-toggle="${key}"]`);
       if (input) input.checked = Boolean(config[key]);
     }
@@ -579,24 +599,29 @@ export function mountTouchControls(options = {}) {
     rootEl.style.setProperty('--mwt-touch-opacity', String(config.opacity));
     const collapsed = Boolean(config.collapsed);
     const mode = config.mode;
+    const hoverActive = Boolean(config.enabled && config.hoverMode && !editMode);
     for (const [id, ctrl] of Object.entries(controls)) {
       const pos = config.positions[id] || { x: 50, y: 50 };
       ctrl.el.style.left = `${pos.x}%`;
       ctrl.el.style.top = `${pos.y}%`;
-      let show = !collapsed;
+      let show = !collapsed && !hoverActive;
       if (id === 'leftStick') show = show && (mode !== 'left-float' || editMode);
       if (id === 'rightStick') show = show && (mode === 'dual-fixed' || mode === 'left-float' || editMode);
       if (id === 'interact') show = show && config.showInteractBtn;
       if (editMode && (id === 'leftStick' || id === 'rightStick')) show = !collapsed;
       ctrl.el.style.display = show ? 'flex' : 'none';
     }
-    leftZone.style.display = config.enabled && !collapsed && !editMode && mode === 'left-float' ? 'block' : 'none';
-    rightZone.style.display = config.enabled && !collapsed && !editMode && mode === 'right-float' ? 'block' : 'none';
+    leftZone.style.display = config.enabled && !collapsed && !editMode && !hoverActive && mode === 'left-float' ? 'block' : 'none';
+    rightZone.style.display = config.enabled && !collapsed && !editMode && !hoverActive && mode === 'right-float' ? 'block' : 'none';
     pillEl.style.display = config.enabled ? 'flex' : 'none';
     const pillPos = config.positions.pill || { x: 50, y: 6 };
     pillEl.style.left = `${pillPos.x}%`;
     pillEl.style.top = `${pillPos.y}%`;
     pillToggle.textContent = collapsed ? '🎮 触控' : '收起';
+    if (pillHover) {
+      pillHover.classList.toggle('is-active', hoverActive);
+      pillHover.textContent = hoverActive ? '🔍 查看中' : '🔍 查看';
+    }
     bannerEl.hidden = !editMode;
     if (button) button.textContent = config.enabled ? '触控 ✓' : '触控';
     syncModal();
@@ -796,6 +821,11 @@ export function mountTouchControls(options = {}) {
         releaseAll();
         mwtTouchWriteConfig(config);
         applyConfig();
+      } else if (action === 'hover') {
+        config.hoverMode = !config.hoverMode;
+        releaseAll();
+        mwtTouchWriteConfig(config);
+        applyConfig();
       } else if (action === 'settings') {
         open();
       }
@@ -902,9 +932,22 @@ export function mountTouchControls(options = {}) {
 
   function onStagePointerDown(e) {
     if (e.pointerId === 9901 || e.__mwtSynth) return;
+    if (e.target instanceof Element && e.target.closest(`[${MWT_TOUCH_ROOT_ATTR}]`)) return;
+    if (config.enabled && config.hoverMode && !editMode) {
+      if (hoverPointerId !== null && hoverPointerId !== e.pointerId) return;
+      if (e.pointerType !== 'touch' && e.pointerType !== 'mouse') return;
+      e.preventDefault();
+      e.stopPropagation();
+      hoverPointerId = e.pointerId;
+      hoverStartX = e.clientX;
+      hoverStartY = e.clientY;
+      hoverMoved = false;
+      try { stageEl.setPointerCapture(e.pointerId); } catch {}
+      mwtTouchDispatchCanvasPointer(getPlayerSafe(), 'pointermove', e.clientX, e.clientY, 0);
+      return;
+    }
     if (!config.enabled || config.collapsed || editMode || config.mode !== 'full-aim') return;
     if (aimPointerId !== null && aimPointerId !== e.pointerId) return;
-    if (e.target instanceof Element && e.target.closest(`[${MWT_TOUCH_ROOT_ATTR}]`)) return;
     if (e.pointerType !== 'touch' && !config.mouseSimulateTouch) return;
     e.preventDefault();
     e.stopPropagation();
@@ -920,6 +963,13 @@ export function mountTouchControls(options = {}) {
 
   function onStagePointerMove(e) {
     if (e.pointerId === 9901 || e.__mwtSynth) return;
+    if (config.enabled && config.hoverMode && !editMode && hoverPointerId === e.pointerId) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (Math.hypot(e.clientX - hoverStartX, e.clientY - hoverStartY) >= 12) hoverMoved = true;
+      mwtTouchDispatchCanvasPointer(getPlayerSafe(), 'pointermove', e.clientX, e.clientY, 0);
+      return;
+    }
     if (aimPointerId !== e.pointerId) return;
     e.preventDefault();
     e.stopPropagation();
@@ -929,6 +979,28 @@ export function mountTouchControls(options = {}) {
 
   function onStagePointerEnd(e) {
     if (e.pointerId === 9901 || e.__mwtSynth) return;
+    if (config.enabled && config.hoverMode && !editMode && hoverPointerId === e.pointerId) {
+      e.preventDefault();
+      e.stopPropagation();
+      hoverPointerId = null;
+      if (e.type === 'pointerup' && !hoverMoved) {
+        const now = performance.now();
+        const last = lastHoverTap;
+        const isDoubleTap = Boolean(last &&
+          (now - last.time) <= 380 &&
+          Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 32);
+        const player = getPlayerSafe();
+        if (isDoubleTap) {
+          lastHoverTap = null;
+          mwtTouchDispatchCanvasPointer(player, 'pointermove', e.clientX, e.clientY, 0);
+          mwtTouchDispatchCanvasPointer(player, 'pointerdown', e.clientX, e.clientY, 1);
+          mwtTouchDispatchCanvasPointer(player, 'pointerup', e.clientX, e.clientY, 0);
+        } else {
+          lastHoverTap = { time: now, x: e.clientX, y: e.clientY };
+        }
+      }
+      return;
+    }
     if (aimPointerId !== e.pointerId) return;
     aimPointerId = null;
     aiming = false;
@@ -1010,7 +1082,7 @@ export function mountTouchControls(options = {}) {
     if (partial && typeof partial === 'object') {
       if (typeof partial.enabled === 'boolean') config.enabled = partial.enabled;
       if (MWT_TOUCH_MODES.some(item => item.mode === partial.mode)) config.mode = partial.mode;
-      for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'collapsed']) {
+      for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode', 'collapsed']) {
         if (typeof partial[key] === 'boolean') config[key] = partial[key];
       }
       if (Number.isFinite(Number(partial.scale))) config.scale = mwtTouchClamp(partial.scale, 0.7, 1.4);
@@ -1046,6 +1118,7 @@ export function mountTouchControls(options = {}) {
       opacity: config.opacity,
       downTriggerS: Boolean(config.downTriggerS),
       showInteractBtn: Boolean(config.showInteractBtn),
+      hoverMode: Boolean(config.hoverMode),
       positions: JSON.parse(JSON.stringify(config.positions)),
     };
   }
