@@ -60,6 +60,7 @@ package UI
    import flash.display.SimpleButton;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
    import flash.events.Event;
    import flash.events.IOErrorEvent;
@@ -73,7 +74,9 @@ package UI
    import flash.media.SoundTransform;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
+   import flash.text.TextFieldType;
    import flash.text.TextFormat;
+   import flash.ui.Keyboard;
    import flash.utils.Timer;
    import flash.utils.getTimer;
    import gameAll.data.ArmsItemsData;
@@ -116,6 +119,8 @@ package UI
       public var gameoverUI:GameOverUI;
 
       private var nextLevelButton:Sprite;
+
+      private var tabKeyListenerBound:Boolean = false;
 
       private var pendingAutoLevelAction:String = "";
       
@@ -223,6 +228,11 @@ package UI
          var sib:ShopIconBox = null;
          var liveness_box:ItemsBox = null;
          this.gameSprite = Game.gameSprite;
+         if(!this.tabKeyListenerBound && this.gameSprite != null && this.gameSprite.stage != null)
+         {
+            this.gameSprite.stage.addEventListener(KeyboardEvent.KEY_UP,this.onTabKeyUp);
+            this.tabKeyListenerBound = true;
+         }
          this.allback = new AllBack();
          this.allback.init();
          this.gameSprite.topUIL.addChild(this.allback);
@@ -1315,6 +1325,41 @@ package UI
          this.changeUI.propsUI.fleshAll();
          this.changeUI.gotoUI("materials");
          this.changeUI.onlyShowMaterials();
+      }
+
+      private function onTabKeyUp(e:KeyboardEvent) : void
+      {
+         var st:* = Game.gameSprite != null ? Game.gameSprite.stage : null;
+         if(e == null || e.keyCode != Keyboard.TAB || st == null)
+         {
+            return;
+         }
+         if(st.focus is TextField && TextField(st.focus).type == TextFieldType.INPUT)
+         {
+            return;
+         }
+         this.toggleBagByTab();
+      }
+
+      public function toggleBagByTab() : *
+      {
+         if(Game.gameState != "gaming")
+         {
+            return;
+         }
+         if((this.checkTip.visible && this.checkTip.back != null && this.checkTip.back.visible) || this.menuUI.visible || this.gameoverUI.visible || this.allback.isSettingsOpen())
+         {
+            return;
+         }
+         if(this._changeUI.visible || this.changeUI.visible)
+         {
+            this.show("startGame");
+            return;
+         }
+         if(this.leftUI.visible)
+         {
+            this.leftUI.gotoBag(null);
+         }
       }
       
       public function gotoShop(labelStr:String) : *

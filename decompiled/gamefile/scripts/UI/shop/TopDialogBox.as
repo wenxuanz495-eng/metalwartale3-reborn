@@ -10,6 +10,7 @@ package UI.shop
    import flash.geom.Point;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
    import flash.text.StaticText;
    import goods.GoodsDefine;
    import gs.TweenLite;
@@ -19,10 +20,6 @@ package UI.shop
    {
       
       private static const MAX_BUY_NUM:int = 9999999;
-      
-      private static const TIP_MC_SCALE:Number = 0.52;
-      
-      private static const TIP_TOP_MARGIN:Number = 56;
       
       public var back:Sprite;
       
@@ -63,6 +60,10 @@ package UI.shop
       private var baseMcY:Number = NaN;
 
       private var pageHint_txt:TextField = new TextField();
+
+      private var tipToast:Sprite = new Sprite();
+
+      private var tipToastTxt:TextField = new TextField();
       
       public var shop_mc:*;
       
@@ -119,6 +120,18 @@ package UI.shop
          this.pageHint_txt.mouseEnabled = false;
          this.pageHint_txt.visible = false;
          this.mc.addChild(this.pageHint_txt);
+         this.tipToast.visible = false;
+         this.tipToast.mouseEnabled = false;
+         this.tipToast.mouseChildren = false;
+         this.tipToastTxt.selectable = false;
+         this.tipToastTxt.mouseEnabled = false;
+         this.tipToastTxt.multiline = false;
+         this.tipToastTxt.wordWrap = false;
+         this.tipToastTxt.autoSize = TextFieldAutoSize.LEFT;
+         var tipFmt:TextFormat = new TextFormat("_sans",14,16777215,true);
+         this.tipToastTxt.defaultTextFormat = tipFmt;
+         this.tipToast.addChild(this.tipToastTxt);
+         this.addChild(this.tipToast);
          this.hideConsumptionSlogan(this.mc);
          this.txt.autoSize = "left";
          this.txt.wordWrap = false;
@@ -474,6 +487,54 @@ package UI.shop
       {
          this.show(str,1,_icon);
       }
+
+      private function showTipToast(str:String, _icon:int) : void
+      {
+         var text0:String = str;
+         text0 = text0.replace(/^\s+|\s+$/g,"");
+         text0 = text0.replace(/\r?\n/g," ");
+         var prefix:String = "";
+         if(_icon == 1)
+         {
+            prefix = "<font color=\'#39ff88\'>\u2713 </font>";
+         }
+         else if(_icon == 2)
+         {
+            prefix = "<font color=\'#ff4d4d\'>\u2715 </font>";
+         }
+         this.tipToastTxt.htmlText = prefix + text0;
+         var tw:Number = this.tipToastTxt.width;
+         var th:Number = this.tipToastTxt.height;
+         var padX:Number = 16;
+         var h:Number = 26;
+         var totalW:Number = Math.ceil(tw + padX * 2);
+         this.tipToast.graphics.clear();
+         this.tipToast.graphics.beginFill(0x041524,0.88);
+         this.tipToast.graphics.lineStyle(1,0x38f2ff,0.85);
+         this.tipToast.graphics.drawRoundRect(-totalW / 2,0,totalW,h,h / 2,h / 2);
+         this.tipToast.graphics.endFill();
+         this.tipToastTxt.x = -tw / 2;
+         this.tipToastTxt.y = Math.round((h - th) / 2);
+         var stageW:Number = 950;
+         if(this.stage != null)
+         {
+            stageW = this.stage.stageWidth;
+         }
+         var pt:Point = new Point(stageW / 2,30);
+         if(this.stage != null)
+         {
+            pt = this.globalToLocal(pt);
+         }
+         this.tipToast.x = pt.x;
+         this.tipToast.y = pt.y;
+         TweenLite.killTweensOf(this.tipToast);
+         this.tipToast.alpha = 1;
+         this.tipToast.visible = true;
+         TweenLite.to(this.tipToast,0.3,{
+            "autoAlpha":0,
+            "delay":0.9
+         });
+      }
       
       public function showCheck(str:String, fun1:Function = null, fun2:Function = null, _icon:int = 0) : *
       {
@@ -516,18 +577,26 @@ package UI.shop
          if(_hideDelay != -1)
          {
             this.hideDelay = _hideDelay;
-            this.mouseEnabled = false;
-            this.mouseChildren = false;
+            this.mc.visible = false;
             this.mc.mouseEnabled = false;
             this.mc.mouseChildren = false;
-            this.mc.scaleX = TIP_MC_SCALE;
-            this.mc.scaleY = TIP_MC_SCALE;
-            this.mc.y = TIP_TOP_MARGIN - this.localToGlobal(new Point(0,0)).y;
             this.back.visible = false;
-            this.hide2();
+            this.mouseEnabled = false;
+            this.mouseChildren = false;
+            this.showTipToast(str,_icon);
          }
          else
          {
+            TweenLite.killTweensOf(this.tipToast);
+            this.tipToast.visible = false;
+            this.mc.visible = true;
+            this.mc.y = this.baseMcY;
+            this.mc.scaleX = 1;
+            this.mc.scaleY = 1;
+            this.mouseEnabled = true;
+            this.mouseChildren = true;
+            this.mc.mouseEnabled = true;
+            this.mc.mouseChildren = true;
             this.mc.scaleX = 0.7;
             this.mc.scaleY = 0.7;
             this.back.visible = true;
@@ -602,6 +671,8 @@ package UI.shop
       
       public function hide() : *
       {
+         TweenLite.killTweensOf(this.tipToast);
+         this.tipToast.visible = false;
          this.back.visible = false;
          TweenLite.to(this.mc,0.2,{
             "scaleX":0.7,
