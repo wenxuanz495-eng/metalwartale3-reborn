@@ -26,23 +26,54 @@ package gameAll.level
       
       private var gamingUI:GamingUI;
       
+      private var replayMode:Boolean = false;
+      
       public function Level_0()
       {
          super();
       }
       
+      private function checkReplayPrologue() : Boolean
+      {
+         if(Game.gameData == null)
+         {
+            return false;
+         }
+         if(Game.gameData.newLevelData != null && Game.gameData.newLevelData.p1 != null && Game.gameData.newLevelData.p1.lockNum > 1)
+         {
+            return true;
+         }
+         if(Game.gameData.newLevelData != null && Game.gameData.newLevelData.scoreObj != null && Game.gameData.newLevelData.scoreObj.hasOwnProperty("p1_0_0"))
+         {
+            return true;
+         }
+         if(Game.gameData.level > 0)
+         {
+            return true;
+         }
+         if(Game.gameData.modUnlockPrologue || Game.gameData.modUnlockAll || Game.gameData.modAllLevelsPassed)
+         {
+            return true;
+         }
+         return false;
+      }
+
       override public function startLevel() : *
       {
          super.startLevel();
+         this.replayMode = this.checkReplayPrologue();
          Game.gameData.setValue_byLevel();
          this.gamingUI = Game.uiGroup.gamingUI;
          this.gamingUI.fleshShowArms();
-         this.gamingUI.hideSkillIcon();
-         this.gamingUI.hideArmsBar();
-         Game.uiGroup.leftUI.hideBtn();
-         addOnceFun(this.ctrlTipShow,1 / 5);
-         hero.changeRocket(1);
-         hero.changePlasma(1);
+         if(!this.replayMode)
+         {
+            this.gamingUI.hideSkillIcon();
+            this.gamingUI.hideArmsBar();
+            Game.uiGroup.leftUI.hideBtn();
+            addOnceFun(this.ctrlTipShow,1 / 5);
+            hero.changeRocket(1);
+            hero.changePlasma(1);
+         }
          Game.uiGroup.fleshNew();
          Game.payController2.payCtrl("getTotalRecharged",true);
       }
@@ -196,8 +227,11 @@ package gameAll.level
       private function lieuDie() : *
       {
          this.lieu.toDie();
-         Game.BG.clearArr(Game.BG.sub_arr);
-         hero.SG.fleshByArr(["elecGun_lv1"]);
+         if(!this.replayMode)
+         {
+            Game.BG.clearArr(Game.BG.sub_arr);
+            hero.SG.fleshByArr(["elecGun_lv1"]);
+         }
          hero.key.enabled = true;
       }
       
@@ -238,9 +272,15 @@ package gameAll.level
       private function getItms() : *
       {
          Game.dialogboxGroup.showGameTip("1-1-5");
-         Game.gameData.armsItems.addItems("fireFairy_lv1");
-         Game.gameData.armsItems.changeArmsByLabel("fireFairy_lv1");
-         this.gamingUI.fleshArms();
+         if(!this.replayMode)
+         {
+            var addedArms:ArmsItemsData = Game.gameData.armsItems.addItems("fireFairy_lv1");
+            if(addedArms != null)
+            {
+               Game.gameData.armsItems.changeArmsByLabel("fireFairy_lv1");
+            }
+            this.gamingUI.fleshArms();
+         }
       }
       
       private function showArms() : *
@@ -293,8 +333,19 @@ package gameAll.level
       private function skillShow() : *
       {
          this.gamingUI.showSkillIcon();
-         Game.gameData.playerData.setFullSkillArr([1,1,1,0,0]);
-         Game.eventGroup.fleshSkill();
+         if(!this.replayMode)
+         {
+            var curSkills:Array = Game.gameData.playerData.getFullSkillArr();
+            var nextSkills:Array = [
+               curSkills.length > 0 && int(curSkills[0]) > 1 ? int(curSkills[0]) : 1,
+               curSkills.length > 1 && int(curSkills[1]) > 1 ? int(curSkills[1]) : 1,
+               curSkills.length > 2 && int(curSkills[2]) > 1 ? int(curSkills[2]) : 1,
+               curSkills.length > 3 ? int(curSkills[3]) : 0,
+               curSkills.length > 4 ? int(curSkills[4]) : 0
+            ];
+            Game.gameData.playerData.setFullSkillArr(nextSkills);
+            Game.eventGroup.fleshSkill();
+         }
       }
       
       private function skillTeach() : *
@@ -411,8 +462,14 @@ package gameAll.level
       
       override public function exitEvent() : *
       {
-         var items0:ArmsItemsData = Game.gameData.subItems.addItems("elecGun_lv1");
-         Game.gameData.subItems.bag_to_equip(items0.site,0);
+         if(!this.replayMode)
+         {
+            var items0:ArmsItemsData = Game.gameData.subItems.addItems("elecGun_lv1");
+            if(items0 != null)
+            {
+               Game.gameData.subItems.bag_to_equip(items0.site,0);
+            }
+         }
          this.gamingUI.showArmsBar();
          this.gamingUI.showSkillIcon();
          Game.uiGroup.leftUI.showBtn();
