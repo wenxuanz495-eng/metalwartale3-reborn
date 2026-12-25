@@ -216,6 +216,7 @@ package UI.research
          this.armsLevelScroll.y = 88;
          this.armsLevelScroll.setHigh(360);
          addChild(this.armsLevelScroll);
+         this.armsLevelScroll.autoWheelB = false;
          this.mustLevel_txt = need_mc0.levelTxt;
          this.mustCoin_txt = need_mc0.coinTxt;
          this.nowCoinTxt = need_mc0.nowCoinTxt;
@@ -354,6 +355,10 @@ package UI.research
          var arr2:Array = this.filter.getOneList(this.armsFatherLabel,this.itemsData);
          this.armsBox.inData_byArr(arr2,true);
          this.pageBox.table = this.armsBox;
+         if(this.pageBox != null)
+         {
+            this.pageBox.wheelHitTarget = this.armsBox;
+         }
          this.armsBox.showPage(nowpage00,false,false);
          this.pageBox.fleshByTable();
          this.fleshBag();
@@ -394,6 +399,10 @@ package UI.research
          }
          this.bagItemsBox.inData_byItems(arr0);
          this.pageBox_2.table = this.bagItemsBox;
+         if(this.pageBox_2 != null)
+         {
+            this.pageBox_2.wheelHitTarget = this.bagItemsBox;
+         }
          this.pageBox_2.fleshByTable();
       }
       

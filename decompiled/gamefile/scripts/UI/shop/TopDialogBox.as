@@ -117,7 +117,7 @@ package UI.shop
          this.baseMcY = this.mc.y;
          this.m50DefaultX = this.m50_btn.x;
          this.m50DefaultY = this.m50_btn.y;
-         var maxLabelFmt:TextFormat = new TextFormat("_sans",16,16777215,true);
+         var maxLabelFmt:TextFormat = new TextFormat("_sans",15,16777215,false);
          this.skillMaxLabel_txt.defaultTextFormat = maxLabelFmt;
          this.skillMaxLabel_txt.autoSize = TextFieldAutoSize.CENTER;
          this.skillMaxLabel_txt.selectable = false;
@@ -707,14 +707,22 @@ package UI.shop
       public function showSkillNumberInput(str0:String, defaultValue:String, yesFun0:Function, maxFun0:Function, noFun0:Function = null, maxChars0:int = 3) : *
       {
          this.showNumberInput(str0,defaultValue,yesFun0,noFun0,maxChars0);
-         this.txt.y = -112;
+         this.txt.y = -82;
          this.txt.x = -this.txt.width / 2;
-         var inputMinY0:Number = this.txt.y + this.txt.height + 8;
-         if(this.input_txt.y < inputMinY0)
+         var inputMinY0:Number = this.txt.y + this.txt.height + 10;
+         var inputMaxY0:Number = 75 - this.input_txt.height;
+         if(inputMinY0 > inputMaxY0)
          {
-            this.input_txt.y = inputMinY0;
-            this.txtBack_mc.y = inputMinY0 + (this.inputBackDefaultY - this.inputDefaultY);
+            inputMinY0 = inputMaxY0;
          }
+         this.input_txt.y = inputMinY0;
+         var backY0:Number = inputMinY0 + (this.inputBackDefaultY - this.inputDefaultY);
+         var backMaxY0:Number = 75 - this.txtBack_mc.height;
+         if(backY0 > backMaxY0)
+         {
+            backY0 = backMaxY0;
+         }
+         this.txtBack_mc.y = backY0;
          this.yes_btn.x = -195;
          this.m50_btn.x = 0;
          this.no_btn.x = 195;

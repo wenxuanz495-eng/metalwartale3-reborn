@@ -91,6 +91,10 @@ package UI.research
          }
          this.carBox.inData_byItems(arr1);
          this.pageBox.table = this.carBox;
+         if(this.pageBox != null)
+         {
+            this.pageBox.wheelHitTarget = this.carBox;
+         }
          this.pageBox.fleshByTable();
          if(arr1.length == 0)
          {

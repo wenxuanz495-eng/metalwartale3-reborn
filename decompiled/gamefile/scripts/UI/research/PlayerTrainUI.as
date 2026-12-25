@@ -235,7 +235,11 @@ package UI.research
          {
             if(this.nowData is TrainAddData)
             {
-               Game.uiGroup.checkTip.showNumberInput(this.getTrainInputText(TrainAddData(this.nowData)),"1",this.prepareAllTrain,null,8);
+               var add0:TrainAddData = TrainAddData(this.nowData);
+               var curLvT:int = add0.level;
+               var lvCanUpT:int = this.getTrainLevelCapUpCount(add0,curLvT);
+               var coinCanUpT:int = this.getTrainCoinCapUpCount(add0,curLvT,lvCanUpT);
+               Game.uiGroup.checkTip.showSkillNumberInput(this.getTrainInputText(add0),coinCanUpT > 0 ? "1" : "0",this.prepareAllTrain,this.prepareTrainMaxBatch,null,3);
                return;
             }
             if(this.nowDefine is SkillDefine)
@@ -270,11 +274,83 @@ package UI.research
          }
       }
 
-      private function getTrainInputText(add0:TrainAddData) : String
+      private function getTrainLevelCapUpCount(add0:*, curLv:int) : int
       {
+         var lvCanUp:int = 0;
+         if(add0 == null || Game.gameData == null)
+         {
+            return lvCanUp;
+         }
+         var maxLv0:int = add0.maxLevel < 150 ? add0.maxLevel : 150;
+         var playerLv0:int = Game.gameData.level + 1;
+         var k:int = 1;
+         while(k <= maxLv0 - curLv)
+         {
+            var needLv0:int = Game.gameDefine.getTrainLevelNum(curLv + k - 1,add0.type);
+            if(playerLv0 >= needLv0)
+            {
+               lvCanUp = k;
+            }
+            else
+            {
+               break;
+            }
+            k++;
+         }
+         return lvCanUp;
+      }
+
+      private function getTrainCoinCapUpCount(add0:*, curLv:int, limitUp:int) : int
+      {
+         var coinCanUp:int = 0;
+         if(add0 == null || limitUp <= 0 || Game.gameData == null)
+         {
+            return coinCanUp;
+         }
+         var isMCoin:Boolean = add0.type == "all";
+         var haveCoin:Number = isMCoin ? Game.gameData.MCoin : Game.gameData.GCoin;
+         var k:int = 1;
+         while(k <= limitUp)
+         {
+            var cost0:Number = this.getTrainBatchCost(curLv,k,add0.type);
+            if(haveCoin >= cost0)
+            {
+               coinCanUp = k;
+            }
+            else
+            {
+               break;
+            }
+            k++;
+         }
+         return coinCanUp;
+      }
+
+      private function getTrainInputText(add0:*) : String
+      {
+         if(add0 == null)
+         {
+            return "";
+         }
+         var curLv0:int = int(add0.level);
          var currency0:String = add0.type == "all" ? "M币" : "G币";
-         var cost0:Number = add0.level < 150 ? this.getTrainBatchCost(add0.level,1,add0.type) : 0;
-         return "输入" + add0.cnName + "要提升的等级数：\n当前 " + add0.level + " 级，最高 150 级。\n提升 1 级需要 " + cost0 + " " + currency0 + "。";
+         var playerLv0:int = Game.gameData != null ? Game.gameData.level + 1 : 1;
+         var lvCanUp0:int = this.getTrainLevelCapUpCount(add0,curLv0);
+         var coinCanUp0:int = this.getTrainCoinCapUpCount(add0,curLv0,lvCanUp0);
+         var cost0:Number = curLv0 < 150 ? this.getTrainBatchCost(curLv0,1,add0.type) : 0;
+         var text0:String = "输入 " + add0.cnName + " 要提升的等级数：\n";
+         text0 += "当前 " + curLv0 + " 级，最高 150 级。\n";
+         text0 += "当前等级(" + playerLv0 + "级)最高可升 " + lvCanUp0 + " 级（至 " + (curLv0 + lvCanUp0) + " 级）。\n";
+         if(coinCanUp0 > 0)
+         {
+            var maxCost0:Number = this.getTrainBatchCost(curLv0,coinCanUp0,add0.type);
+            text0 += "当前" + currency0 + "最高可升 " + coinCanUp0 + " 级；升1级需 " + cost0 + " " + currency0 + "（一键最高共需 " + maxCost0 + " " + currency0 + "）。";
+         }
+         else
+         {
+            text0 += "当前" + currency0 + "不足以继续升级；升1级需 " + cost0 + " " + currency0 + "。";
+         }
+         return text0;
       }
 
       private function getSkillInputText(skill0:SkillDefine, curLv:int) : String
@@ -373,6 +449,40 @@ package UI.research
             k++;
          }
          return coinCanUp;
+      }
+
+      private function prepareTrainMaxBatch() : *
+      {
+         var add0:TrainAddData = this.nowData as TrainAddData;
+         if(add0 == null || this.GD == null)
+         {
+            return;
+         }
+         var maxLv0:int = add0.maxLevel < 150 ? add0.maxLevel : 150;
+         if(add0.level >= maxLv0)
+         {
+            Game.uiGroup.checkTip.showCheck2("已达最高级，无法继续训练。",2);
+            return;
+         }
+         var lvCanUp0:int = this.getTrainLevelCapUpCount(add0,add0.level);
+         if(lvCanUp0 <= 0)
+         {
+            Game.uiGroup.checkTip.showCheck2("当前人物等级不足，无法继续训练。",2);
+            return;
+         }
+         var coinCanUp0:int = this.getTrainCoinCapUpCount(add0,add0.level,lvCanUp0);
+         var currency0:String = add0.type == "all" ? "M币" : "G币";
+         if(coinCanUp0 <= 0)
+         {
+            Game.uiGroup.checkTip.showCheck2("当前" + currency0 + "不足，无法继续训练。",2);
+            return;
+         }
+         this.pendingAllTrainNum = coinCanUp0;
+         this.pendingAllTrainStartLevel = add0.level;
+         this.pendingTrainData = add0;
+         this.pendingTrainCurrency = currency0;
+         this.pendingAllTrainCost = this.getTrainBatchCost(add0.level,coinCanUp0,add0.type);
+         this.confirmAllTrain();
       }
 
       private function prepareAllTrain() : *

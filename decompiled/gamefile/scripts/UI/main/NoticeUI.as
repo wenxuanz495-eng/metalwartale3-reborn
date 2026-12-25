@@ -48,6 +48,7 @@ package UI.main
          this.sBar.x = 634 - 2;
          this.sBar.y = 100 + 3;
          addChild(this.sBar);
+         this.sBar.autoWheelB = false;
          this.sBar.setHigh(this.cover_mc.height - 6);
          this.context_mc.mask = this.cover_mc;
          this.get_btn.addEventListener(MouseEvent.CLICK,this.getGift);

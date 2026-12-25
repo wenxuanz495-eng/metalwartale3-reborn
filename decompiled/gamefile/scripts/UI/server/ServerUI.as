@@ -133,6 +133,7 @@ package UI.server
          this.sBar.x = 554;
          this.sBar.y = 342;
          addChild(this.sBar);
+         this.sBar.autoWheelB = false;
          this.context_mc.mask = this.cover_mc;
          if(this.context_mc.numChildren == 0)
          {

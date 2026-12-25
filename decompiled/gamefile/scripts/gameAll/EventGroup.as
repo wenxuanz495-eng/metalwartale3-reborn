@@ -612,25 +612,36 @@ package gameAll
          var targetRank:int = 0;
          var currentRank:int = 0;
          var nowVip:String = null;
-         if(this.LG.state != "normal" || this.GD.nowDifficult != 0 || this.GD.newLevelData.levelPack != "p1")
+         var scoreObj:Object = null;
+         var milestones:Array = null;
+         var p1Index:int = 0;
+         var d:int = 0;
+         var key:String = null;
+         if(this.LG.state != "normal" || this.GD.newLevelData.levelPack != "p1")
          {
             return;
          }
-         if(this.LG.index == 13)
+         scoreObj = this.GD.newLevelData.scoreObj;
+         if(scoreObj == null)
          {
-            targetRank = 1;
+            scoreObj = {};
          }
-         else if(this.LG.index == 30)
+         milestones = [13,30,37,52];
+         for(var i:int = 0; i < milestones.length; i++)
          {
-            targetRank = 2;
-         }
-         else if(this.LG.index == 37)
-         {
-            targetRank = 3;
-         }
-         else if(this.LG.index == 52)
-         {
-            targetRank = 4;
+            p1Index = int(milestones[i]);
+            if(this.LG.index == p1Index && targetRank < i + 1)
+            {
+               targetRank = i + 1;
+            }
+            for(d = 0; d <= 3; d++)
+            {
+               key = "p1_" + d + "_" + p1Index;
+               if(scoreObj.hasOwnProperty(key) && Number(scoreObj[key]) >= 0 && targetRank < i + 1)
+               {
+                  targetRank = i + 1;
+               }
+            }
          }
          if(targetRank == 0)
          {

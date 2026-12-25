@@ -450,13 +450,13 @@ export function detectClearedLevelIndex(data) {
   for (const [k, rawV] of entries) {
     const score = Number(rawV);
     if (!Number.isFinite(score) || score < 0) continue;
-    let m = /^p1_0_(\d+)$/.exec(k);
+    let m = /^p1_[0-3]_(\d+)$/.exec(k);
     if (m) {
       const lv = Number(m[1]);
       if (lv >= 0 && lv < P1_LEVEL_COUNT && lv > best) best = lv;
       continue;
     }
-    m = /^p2_0_(\d+)$/.exec(k);
+    m = /^p2_[0-3]_(\d+)$/.exec(k);
     if (m) {
       const rawLv = Number(m[1]);
       if (rawLv >= P2_SCORE_OFFSET && rawLv < P2_SCORE_OFFSET + P2_LEVEL_COUNT) {
@@ -466,7 +466,7 @@ export function detectClearedLevelIndex(data) {
     }
   }
   if (best >= 0) return best;
-  if (entries.length === 0 && data?.newLevelData) {
+  if (data?.newLevelData) {
     const nld = data.newLevelData;
     const p2Lock = Math.trunc(Number(nld.p2?.lockNum || 0));
     if (p2Lock >= 2) {

@@ -89,6 +89,10 @@ package UI.change
          this.itemsBox.setTotalNum(this.itemsData.bagMaxNum);
          this.itemsBox.pageBox = this.pageBox;
          this.pageBox.table = this.itemsBox;
+         if(this.pageBox != null)
+         {
+            this.pageBox.wheelHitTarget = this.itemsBox;
+         }
          this.pageBox.fleshByTable();
          this.itemsBox.addEventListener(ClickEvent.ON_DOWN,this.iconDown);
          this.itemsBox.addEventListener(ClickEvent.ON_UP,this.iconUp);

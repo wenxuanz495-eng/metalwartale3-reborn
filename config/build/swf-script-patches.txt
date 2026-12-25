@@ -152,3 +152,4 @@ UI\TestTextUI.as
 gameAll\define\other\HighDefine.as
 effect\GhostingEffectBMC.as
 enemy\gundam\GundamBody.as
+UI\button\SountoScrollBar.as
