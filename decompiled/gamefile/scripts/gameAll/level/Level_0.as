@@ -105,6 +105,7 @@ package gameAll.level
          Game.dialogboxGroup.showDialog(this.lieu,"原能魔方！！");
          hero.hitHurtB = 1;
          this.gundam = BG.addGundam();
+         this.gundam.hitHurtB = 1;
          this.gundam.setLevel(1000);
          this.gundam.img.goPlayLoop_break("plane");
          this.gundam.changeState("plane");
@@ -126,13 +127,24 @@ package gameAll.level
       
       private function gundamHitCube() : *
       {
+         if(this.gundam == null || this.magic_cube == null)
+         {
+            removeFun(this.gundamHitCube);
+            return;
+         }
          var cx:Number = this.gundam.mot.x0 - this.magic_cube.x;
          var cy:Number = this.gundam.mot.y0 - 130 - this.magic_cube.y;
          if(Math.abs(cx) < 200 && Math.abs(cy) < 200)
          {
-            this.magic_cube.parent.removeChild(this.magic_cube);
+            if(this.magic_cube.parent != null)
+            {
+               this.magic_cube.parent.removeChild(this.magic_cube);
+            }
             removeFun(this.gundamHitCube);
-            Game.dialogboxGroup.showDialog(this.lieu,"？？？？？？？",null,3);
+            if(this.lieu != null)
+            {
+               Game.dialogboxGroup.showDialog(this.lieu,"？？？？？？？",null,3);
+            }
             this.gundam.mot.followPoint(Game.oneScene.moveRectArr[1].x - 200,441 - 300 / Math.sqrt(3));
             addOnceFun(this.gundamChange,3 / 5);
             addOnceFun(this.gundamSay1,2 / 5);
@@ -143,11 +155,14 @@ package gameAll.level
             addOnceFun(this.lieuDie,0.5 / 5);
             addOnceFun(this.heroSeeLieu,2 / 5);
             addOnceFun(this.heroSay,4 / 5);
-            addOnceFun(this.gundamLieu,5 / 5);
-            addOnceFun(this.gundamChange3,6 / 5);
+            addOnceFun(this.gundamLieu,3.2 / 5);
+            addOnceFun(this.gundamChange3,4.2 / 5);
             addOnceFun(this.gundamLeave,0.8 / 5);
-            addOnceFun(this.getItms,2 / 5);
-            addOnceFun(this.gamingUI.showArmsBar,4 / 5);
+            addOnceFun(this.getItms,1.2 / 5);
+            if(this.gamingUI != null)
+            {
+               addOnceFun(this.gamingUI.showArmsBar,4 / 5);
+            }
             addOnceFun(this.showArms,0.5 / 5);
             addOnceFun(this.showEnegry,5 / 4);
             addOnceFun(this.showEnegry2,5 / 4);
@@ -247,26 +262,41 @@ package gameAll.level
       
       private function gundamLieu() : *
       {
-         BG.delBody_inArr(BG.heroCar_arr,this.lieu);
-         Game.dialogboxGroup.showDialog(this.gundam,"那个中尉居然舍身为你挡了一枪！人类还真有意思，我，等你来复仇！");
+         if(this.lieu != null)
+         {
+            BG.delBody_inArr(BG.heroCar_arr,this.lieu);
+         }
+         if(this.gundam != null)
+         {
+            Game.dialogboxGroup.showDialog(this.gundam,"那个中尉居然舍身为你挡了一枪！人类还真有意思，我，等你来复仇！");
+         }
          hero.hitHurtB = 0;
       }
       
       private function gundamChange3() : *
       {
-         this.gundam.changeState("plane");
-         this.gundam.img.flipToRight();
-         this.gundam.mot.followPoint(this.gundam.mot.x0 - 100,this.gundam.mot.y0);
+         if(this.gundam != null)
+         {
+            this.gundam.changeState("plane");
+            this.gundam.img.flipToRight();
+            this.gundam.mot.followPoint(this.gundam.mot.x0 - 100,this.gundam.mot.y0);
+         }
       }
       
       private function gundamLeave() : *
       {
-         this.gundam.mot.followPoint(-2800,-1300);
-         this.gundam.img.flipToRight();
-         this.gundam.speedUp(0.6);
-         this.gamingUI.bossBarTarget = null;
-         this.gamingUI.hideBossBar();
-         this.gundam.hitHurtB = 1;
+         if(this.gundam != null)
+         {
+            this.gundam.mot.followPoint(-2800,-1300);
+            this.gundam.img.flipToRight();
+            this.gundam.speedUp(0.6);
+            this.gundam.hitHurtB = 1;
+         }
+         if(this.gamingUI != null)
+         {
+            this.gamingUI.bossBarTarget = null;
+            this.gamingUI.hideBossBar();
+         }
       }
       
       private function getItms() : *
@@ -285,10 +315,13 @@ package gameAll.level
       
       private function showArms() : *
       {
-         var jumpicon:DisplayObject = this.gamingUI.arms2;
-         var p0:Point = jumpicon.localToGlobal(new Point());
-         p0.x += jumpicon.width / 2;
-         Game.dialogboxGroup.showSkillTip("1-1-6",p0);
+         if(this.gamingUI != null && this.gamingUI.arms2 != null)
+         {
+            var jumpicon:DisplayObject = this.gamingUI.arms2;
+            var p0:Point = jumpicon.localToGlobal(new Point());
+            p0.x += jumpicon.width / 2;
+            Game.dialogboxGroup.showSkillTip("1-1-6",p0);
+         }
          BG.clearArr(BG.Gundam_arr);
          this.gundam = null;
       }

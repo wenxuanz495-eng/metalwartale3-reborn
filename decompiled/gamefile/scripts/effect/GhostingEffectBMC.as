@@ -59,6 +59,22 @@ package effect
          rect0.height = this.getInt(rect0.height);
          rect0.x -= 20;
          rect0.width += 20;
+         if(rect0.width < 1)
+         {
+            rect0.width = 1;
+         }
+         else if(rect0.width > 512)
+         {
+            rect0.width = 512;
+         }
+         if(rect0.height < 1)
+         {
+            rect0.height = 1;
+         }
+         else if(rect0.height > 512)
+         {
+            rect0.height = 512;
+         }
          var mix:Matrix = new Matrix();
          if(flipB)
          {
@@ -74,7 +90,7 @@ package effect
          mix.ty = -rect0.y;
          var bmp0:BitmapData = new BitmapData(rect0.width,rect0.height,true,0);
          bmp0.draw(mc,mix);
-         this.createAnimation(bmp0,8);
+         this.createAnimation(bmp0,5);
       }
       
       protected function createAnimation(bmp0:BitmapData, len0:int) : *
@@ -82,7 +98,7 @@ package effect
          var bmp1:BitmapData = null;
          var rect0:Rectangle = new Rectangle(0,0,bmp0.width,bmp0.height);
          var np:Point = new Point();
-         var bf:BlurFilter = new BlurFilter(6,0);
+         var bf:BlurFilter = new BlurFilter(4,0,1);
          this.bmpArr[0] = bmp0;
          for(var n:int = 1; n < len0; n++)
          {
@@ -118,9 +134,15 @@ package effect
       public function dispose() : *
       {
          var n:* = undefined;
-         for(n in this.bmpArr)
+         if(this.bmpArr != null)
          {
-            this.bmpArr[n].dispose();
+            for(n in this.bmpArr)
+            {
+               if(this.bmpArr[n] != null)
+               {
+                  this.bmpArr[n].dispose();
+               }
+            }
          }
          this.killMe();
       }

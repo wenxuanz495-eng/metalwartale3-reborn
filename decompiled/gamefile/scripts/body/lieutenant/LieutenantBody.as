@@ -258,32 +258,35 @@ package body.lieutenant
          this.plasmaTimer();
          if(this._die > 0)
          {
-            if(this.dieEffect.label == "electric_effect")
+            if(this.dieEffect != null && this.dieEffect.mc != null)
             {
-               if(this.dieEffect.currentFrame >= 29)
+               if(this.dieEffect.label == "electric_effect")
                {
-                  --this.electNum;
-                  if(this.electNum < 0)
+                  if(this.dieEffect.currentFrame >= 29)
                   {
-                     Game.oneScene.shake.startShake(20,1.2,Math.random() * 20,-10,20,1,"random");
-                     this.dieEffect = Game.EG.addEffect("car","boom_effect",this.img);
-                  }
-                  else
-                  {
-                     this.dieEffect.gotoAndPlay(1);
-                     this.shake.startShake(30,1,Math.random() * 10,-5,5,1,"random");
+                     --this.electNum;
+                     if(this.electNum < 0)
+                     {
+                        Game.oneScene.shake.startShake(20,1.2,Math.random() * 20,-10,20,1,"random");
+                        this.dieEffect = Game.EG.addEffect("car","boom_effect",this.img);
+                     }
+                     else
+                     {
+                        this.dieEffect.gotoAndPlay(1);
+                        this.shake.startShake(30,1,Math.random() * 10,-5,5,1,"random");
+                     }
                   }
                }
-            }
-            else if(this.dieEffect.label == "boom_effect")
-            {
-               if(this.dieEffect.currentFrame == 14)
+               else if(this.dieEffect.label == "boom_effect")
                {
-                  this.img.sp.visible = false;
-               }
-               else if(this.dieEffect.currentFrame == 25)
-               {
-                  this.img.visible = false;
+                  if(this.dieEffect.currentFrame == 14)
+                  {
+                     this.img.sp.visible = false;
+                  }
+                  else if(this.dieEffect.currentFrame == 25)
+                  {
+                     this.img.visible = false;
+                  }
                }
             }
          }
