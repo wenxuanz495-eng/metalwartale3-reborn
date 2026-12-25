@@ -105,7 +105,7 @@ package gameAll.level
          Game.dialogboxGroup.showDialog(this.lieu,"原能魔方！！");
          hero.hitHurtB = 1;
          this.gundam = BG.addGundam();
-         this.gundam.hitHurtB = 1;
+         this.gundam.plotInvincible = true;
          this.gundam.setLevel(1000);
          this.gundam.img.goPlayLoop_break("plane");
          this.gundam.changeState("plane");

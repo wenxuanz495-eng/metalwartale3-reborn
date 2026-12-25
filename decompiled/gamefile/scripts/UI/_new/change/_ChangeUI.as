@@ -175,6 +175,7 @@ package UI._new.change
          var fa2:* = e.target;
          var fa0:ChangeIconBox = this.dragCtrl.dragFather;
          var canDragUpB:Boolean = false;
+         var skinUsedB:Boolean = false;
          if(Boolean(this.dragCtrl.dragTarget) && ic2.state != "lock")
          {
             if(!(fa0.type == "car" && fa0.dataType == "equip" && ic2.state != "fill"))
@@ -225,7 +226,14 @@ package UI._new.change
                         if(car_d0.skinB)
                         {
                            moveB0 = false;
-                           Game.uiGroup.checkTip.showCheck2("战车皮肤没有属性，不能装备到战车栏。",2);
+                           if(this.dragCtrl.dragFather.dataType != "equip")
+                           {
+                              skinUsedB = this.useCarSkinFromDrag(car_d0);
+                           }
+                           else
+                           {
+                              Game.uiGroup.checkTip.showCheck2("战车皮肤没有属性，不能装备到战车栏。",2);
+                           }
                         }
                         else if(car_d0.getNowInstallLevel() > Game.gameData.level + 1)
                         {
@@ -239,7 +247,7 @@ package UI._new.change
                            if(car_d1.skinB)
                            {
                               moveB0 = false;
-                              Game.uiGroup.checkTip.showCheck2("战车皮肤没有属性，不能与已装备战车交换。",2);
+                              skinUsedB = this.useCarSkinFromDrag(car_d1);
                            }
                            else if(car_d1.getNowInstallLevel() > Game.gameData.level + 1)
                            {
@@ -247,7 +255,7 @@ package UI._new.change
                            }
                         }
                      }
-                     if(!moveB0 && !car_d0.skinB && !(car_d1 != null && car_d1.skinB))
+                     if(!moveB0 && !skinUsedB && !car_d0.skinB && !(car_d1 != null && car_d1.skinB))
                      {
                         Game.uiGroup.checkTip.showCheck2("车身装备等级太高，无法装备。",2);
                      }
@@ -265,7 +273,16 @@ package UI._new.change
                }
             }
          }
-         if(ic2.state == "fill" && !canDragUpB)
+         if(skinUsedB)
+         {
+            this.dragCtrl.clear();
+            Game.uiGroup.itemsIconOut();
+            this.bag.oneSell_box.visible = false;
+            this.bag.oneSellCar_box.visible = false;
+            CtrlListCtrl.hideList();
+            return;
+         }
+         if(ic2.state == "fill" && !canDragUpB && !(fa2.dataType == "equip" && car_d0 != null && car_d0.skinB))
          {
             CtrlListCtrl.iconClick(ic2,fa2);
             CtrlListCtrl.fleshFun = this.fleshData;
@@ -285,6 +302,28 @@ package UI._new.change
             Game.eventGroup.fleshSub();
             Game.eventGroup.fleshCar();
          }
+      }
+      
+      private function useCarSkinFromDrag(car0:CarItemsData) : Boolean
+      {
+         if(car0 == null || !car0.skinB)
+         {
+            return false;
+         }
+         if(!Game.gameData.carItems.setActiveSkin(car0.id))
+         {
+            Game.uiGroup.checkTip.showCheck2("使用战车皮肤失败。",2);
+            return false;
+         }
+         CtrlListCtrl.refreshCarSkin("使用战车皮肤");
+         Game.uiGroup.checkTip.showTip("已使用 " + car0.getDefine().name + " 战车皮肤。",1);
+         if(Game.gameState != "no")
+         {
+            Game.eventGroup.fleshArms();
+            Game.eventGroup.fleshSub();
+            Game.eventGroup.fleshCar();
+         }
+         return true;
       }
       
       private function iconOver(e:ClickEvent) : *

@@ -258,7 +258,14 @@ package net
                   f5 = pname.indexOf("laserPoint");
                   if(f0 >= 0)
                   {
-                     sm0.armsPoint = new Point(pmc.x,pmc.y);
+                     if(swf_label == "car" && name_label == "ao")
+                     {
+                        sm0.armsPoint = new Point(pmc.x - 22.3,pmc.y + 3.75);
+                     }
+                     else
+                     {
+                        sm0.armsPoint = new Point(pmc.x,pmc.y);
+                     }
                      pmc.visible = false;
                      pmc.scaleX = 0.1;
                      pmc.scaleY = 0.1;

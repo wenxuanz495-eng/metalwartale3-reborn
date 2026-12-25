@@ -51,6 +51,8 @@ package enemy.gundam
       
       public var hitHurtB:int = 0;
       
+      public var plotInvincible:Boolean = false;
+      
       public var camp:String = "enemy";
       
       public var type:String = "soldier";

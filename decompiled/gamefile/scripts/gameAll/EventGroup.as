@@ -14,6 +14,7 @@ package gameAll
    import effect.text.RiseTextGroup;
    import enemy.AI.EnemySkill;
    import enemy._die.DieDelayGroup;
+   import enemy.gundam.GundamBody;
    import enemy._normal.Normal_FlyBody;
    import enemy.intercessor.IntercessorBody;
    import enemy.knowing.KnowingBody;
@@ -1092,11 +1093,18 @@ package gameAll
                else if(b1 is SubBody)
                {
                }
-               if(Game.gameData.modOneHit && (b1 is HeroCarBody || (b1 is SubBody && b1.father is HeroCarBody)))
+               if(b0 is GundamBody && (b0 as GundamBody).plotInvincible)
                {
-                  hurt0 = b0.define.maxLife + 1;
+                  hurt0 = 0;
                }
-               b0.define.nowLife -= hurt0;
+               else
+               {
+                  if(Game.gameData.modOneHit && (b1 is HeroCarBody || (b1 is SubBody && b1.father is HeroCarBody)))
+                  {
+                     hurt0 = b0.define.maxLife + 1;
+                  }
+                  b0.define.nowLife -= hurt0;
+               }
                b0.img.startHurtEffect(0.1);
                if(b0.type != "soldier")
                {

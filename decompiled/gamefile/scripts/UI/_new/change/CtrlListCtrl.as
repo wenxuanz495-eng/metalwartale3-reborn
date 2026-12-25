@@ -443,10 +443,13 @@ package UI._new.change
                if(Game.gameState == "no")
                {
                   list_arr = [Game.gameData.carItems.activeSkinId == id0.id ? 14 : 13,3];
-                  ctrlList.fleshName(list_arr);
-                  return true;
                }
-               return false;
+               else
+               {
+                  list_arr = [Game.gameData.carItems.activeSkinId == id0.id ? 14 : 13];
+               }
+               ctrlList.fleshName(list_arr);
+               return true;
             }
             if(fa0.dataType == "equip")
             {
@@ -627,12 +630,30 @@ package UI._new.change
          Game.uiGroup.checkTip.showCheck2("制作完成！该战车已变为无属性皮肤并立即启用。",2);
       }
 
-      private static function refreshCarSkin(reason0:String) : *
+      public static function refreshCarSkin(reason0:String) : *
       {
-         fleshData();
+         if(Game.uiGroup != null && Game.uiGroup._changeUI != null)
+         {
+            Game.uiGroup._changeUI.fleshData();
+            if(father != null && father.type == "car")
+            {
+               Game.uiGroup._changeUI.bag.showLabel("car");
+            }
+         }
+         Game.gameData.fleshAdd_byItems();
+         if(Game.uiGroup != null && Game.uiGroup.allback != null && Game.uiGroup.allback.info != null)
+         {
+            Game.uiGroup.allback.info.fleshData();
+         }
          Game.eventGroup.fleshCar();
-         Game.uiGroup.carShow.copyAll();
-         Game.uiGroup.saveDataNoUI(reason0);
+         if(Game.uiGroup != null && Game.uiGroup.carShow != null)
+         {
+            Game.uiGroup.carShow.copyAll();
+         }
+         if(Game.uiGroup != null)
+         {
+            Game.uiGroup.saveDataNoUI(reason0);
+         }
       }
       
       private static function itemsList() : *

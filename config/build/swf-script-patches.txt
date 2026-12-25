@@ -151,3 +151,4 @@ UI\exchange\Douwa_Exchange_API.as
 UI\TestTextUI.as
 gameAll\define\other\HighDefine.as
 effect\GhostingEffectBMC.as
+enemy\gundam\GundamBody.as
