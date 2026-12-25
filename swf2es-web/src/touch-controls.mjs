@@ -77,6 +77,8 @@ function mwtTouchDefaultConfig() {
     showInteractBtn: true,
     mouseSimulateTouch: false,
     hoverMode: false,
+    backgroundRun: true,
+    backgroundMute: true,
     scale: 1,
     opacity: 0.68,
     collapsed: false,
@@ -93,7 +95,7 @@ function mwtTouchReadConfig() {
     if (!saved || typeof saved !== 'object') return base;
     if (typeof saved.enabled === 'boolean') base.enabled = saved.enabled;
     if (MWT_TOUCH_MODES.some(item => item.mode === saved.mode)) base.mode = saved.mode;
-    for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'collapsed']) {
+    for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'collapsed', 'backgroundRun', 'backgroundMute']) {
       if (typeof saved[key] === 'boolean') base[key] = saved[key];
     }
     if (Number.isFinite(Number(saved.scale))) base.scale = mwtTouchClamp(saved.scale, 0.7, 1.4);
@@ -230,6 +232,21 @@ function mwtTouchInjectStyles() {
     .mwt-touch-section-title { margin-top: 4px; font-size: 12px; font-weight: 700; color: #ffb27a; letter-spacing: .5px; }
     .mwt-touch-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #d6e2ec; cursor: pointer; }
     .mwt-touch-row input { accent-color: #ff9d50; width: 16px; height: 16px; }
+    .mwt-touch-row[hidden] { display: none; }
+    .mwt-touch-select {
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 6px;
+      background: #141f2d; color: #d6e2ec; border: 1px solid #2b3f55;
+      font: inherit; font-size: 13px; cursor: pointer;
+    }
+    .mwt-touch-select:hover, .mwt-touch-select:focus { border-color: #4d6b89; outline: none; }
+    .mwt-touch-gfx-diag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .mwt-touch-gfx-diag code {
+      flex: 1 1 260px; min-width: 0; padding: 7px 10px; border-radius: 6px;
+      background: #0c141d; border: 1px solid #26384b; color: #9fd0f5;
+      font: 11px/1.4 ui-monospace, Consolas, monospace; word-break: break-all;
+      user-select: all; -webkit-user-select: all;
+    }
+    .mwt-touch-gfx-tip { flex: 1 1 220px; font-size: 12px; color: #ffcf9e; }
     .mwt-touch-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
     .mwt-touch-mode {
       display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
@@ -576,6 +593,22 @@ export function mountTouchControls(options = {}) {
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="showInteractBtn"><span>显示独立「互动 S」按键</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="mouseSimulateTouch"><span>允许电脑鼠标在画面空白处模拟全屏直触射击</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="hoverMode"><span>悬停查看模式（单击正常交互，长按或滑动看物品介绍）</span></label>
+        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="backgroundRun"><span>后台运行（切后台保持 30 帧省电托管；取消则自动暂停）</span></label>
+        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="backgroundMute"><span>后台静音（零音量保活静音，不影响后台托管刷关）</span></label>
+        <div class="mwt-touch-section-title">图形渲染兼容（防部分手机背景黑墙）</div>
+        <select class="mwt-touch-select" data-touch-gfx-mode>
+          <option value="standard">标准（默认，满速 + 自动防黑墙兜底）</option>
+          <option value="compat">兼容模式（关闭批量绘制，防背景黑墙）</option>
+          <option value="high-compat">高兼容模式（深度防黑墙，关闭额外扩展）</option>
+        </select>
+        <div class="mwt-touch-row" data-touch-gfx-reload hidden>
+          <span class="mwt-touch-gfx-tip">已保存，刷新后生效</span>
+          <button type="button" class="mwt-touch-btn2" data-touch-action="gfx-reload">立即应用并刷新</button>
+        </div>
+        <div class="mwt-touch-gfx-diag">
+          <code data-touch-gfx-code></code>
+          <button type="button" class="mwt-touch-btn2" data-touch-action="gfx-copy">复制诊断码</button>
+        </div>
         <div class="mwt-touch-section-title">外观</div>
         <label class="mwt-touch-slider"><span>按键缩放大小 <b data-touch-value="scale">1.00</b></span><input type="range" min="0.70" max="1.40" step="0.05" data-touch-slider="scale"></label>
         <label class="mwt-touch-slider"><span>按键不透明度 <b data-touch-value="opacity">0.68</b></span><input type="range" min="0.25" max="0.95" step="0.05" data-touch-slider="opacity"></label>
@@ -589,8 +622,39 @@ export function mountTouchControls(options = {}) {
   `;
   document.body.append(modalEl);
 
+  function syncBackgroundPolicy() {
+    try {
+      window.__mwtStabilityGuard?.setBackgroundPolicy?.({
+        backgroundRun: Boolean(config.backgroundRun),
+        backgroundMute: Boolean(config.backgroundMute),
+      });
+    } catch {}
+  }
+
+  function syncGfxModal() {
+    const gfx = window.__mwtGfx;
+    let savedMode = 'standard';
+    try { savedMode = gfx?.getMode?.() || 'standard'; } catch {}
+    if (!['standard', 'compat', 'high-compat'].includes(savedMode)) savedMode = 'standard';
+    const select = modalEl.querySelector('[data-touch-gfx-mode]');
+    if (select) select.value = savedMode;
+    let activeMode = savedMode;
+    try {
+      activeMode = gfx?.getActiveMode?.() || window.__mwtGfxCompat?.mode || savedMode;
+    } catch {}
+    if (!['standard', 'compat', 'high-compat'].includes(activeMode)) activeMode = 'standard';
+    const reloadRow = modalEl.querySelector('[data-touch-gfx-reload]');
+    if (reloadRow) reloadRow.hidden = savedMode === activeMode;
+    const codeEl = modalEl.querySelector('[data-touch-gfx-code]');
+    if (codeEl) {
+      let code = '';
+      try { code = gfx?.getDiagCode?.() || ''; } catch {}
+      codeEl.textContent = code || 'GL2-未初始化';
+    }
+  }
+
   function syncModal() {
-    for (const key of ['enabled', 'downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode']) {
+    for (const key of ['enabled', 'downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode', 'backgroundRun', 'backgroundMute']) {
       const input = modalEl.querySelector(`[data-touch-toggle="${key}"]`);
       if (input) input.checked = Boolean(config[key]);
     }
@@ -605,6 +669,7 @@ export function mountTouchControls(options = {}) {
       card.classList.toggle('is-active', active);
       card.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
+    syncGfxModal();
   }
 
   function applyConfig() {
@@ -645,6 +710,7 @@ export function mountTouchControls(options = {}) {
     bannerEl.hidden = !editMode;
     if (button) button.textContent = config.enabled ? '触控 ✓' : '触控';
     syncModal();
+    syncBackgroundPolicy();
   }
 
   function updateLeftStick(nx, ny) {
@@ -1144,7 +1210,7 @@ export function mountTouchControls(options = {}) {
     if (partial && typeof partial === 'object') {
       if (typeof partial.enabled === 'boolean') config.enabled = partial.enabled;
       if (MWT_TOUCH_MODES.some(item => item.mode === partial.mode)) config.mode = partial.mode;
-      for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode', 'collapsed']) {
+      for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode', 'collapsed', 'backgroundRun', 'backgroundMute']) {
         if (typeof partial[key] === 'boolean') config[key] = partial[key];
       }
       if (Number.isFinite(Number(partial.scale))) config.scale = mwtTouchClamp(partial.scale, 0.7, 1.4);
@@ -1181,6 +1247,9 @@ export function mountTouchControls(options = {}) {
       downTriggerS: Boolean(config.downTriggerS),
       showInteractBtn: Boolean(config.showInteractBtn),
       hoverMode: Boolean(config.hoverMode),
+      backgroundRun: Boolean(config.backgroundRun),
+      backgroundMute: Boolean(config.backgroundMute),
+      gfxCompatMode: window.__mwtGfx?.getMode?.() || 'standard',
       positions: JSON.parse(JSON.stringify(config.positions)),
     };
   }
@@ -1206,10 +1275,33 @@ export function mountTouchControls(options = {}) {
       close();
       enterEditMode();
     } else if (action === 'reset') resetAll();
+    else if (action === 'gfx-reload') {
+      try { window.location.reload(); } catch {}
+    } else if (action === 'gfx-copy') {
+      const markCopied = ok => {
+        if (ok === false) return;
+        actionBtn.textContent = '已复制 ✓';
+        window.setTimeout(() => {
+          try { actionBtn.textContent = '复制诊断码'; } catch {}
+        }, 1600);
+      };
+      try {
+        const res = window.__mwtGfx?.copyDiag?.();
+        if (res && typeof res.then === 'function') res.then(markCopied).catch(() => {});
+        else markCopied(res);
+      } catch {}
+    }
   });
 
   modalEl.addEventListener('change', e => {
     const target = e.target;
+    if (target instanceof HTMLSelectElement && target.matches('[data-touch-gfx-mode]')) {
+      let result = null;
+      try { result = window.__mwtGfx?.setMode?.(target.value) || null; } catch {}
+      const reloadRow = modalEl.querySelector('[data-touch-gfx-reload]');
+      if (reloadRow) reloadRow.hidden = !(result && result.needsReload);
+      return;
+    }
     if (!(target instanceof HTMLInputElement)) return;
     const toggle = target.dataset.touchToggle;
     if (!toggle) return;
@@ -1288,5 +1380,6 @@ export function mountTouchControls(options = {}) {
 
   window.__mwtTouch = controller;
   applyConfig();
+  syncBackgroundPolicy();
   return controller;
 }

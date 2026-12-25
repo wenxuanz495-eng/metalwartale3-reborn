@@ -532,7 +532,7 @@ export function patchSwf2esRuntimeFixes(src) {
 
   code = code.replace(anchorK, (_, ...args) => {
     const g = args[args.length - 1];
-    return `shown=()=>{"visible"===document.visibilityState&&(this.dirty=!0,this.last=null,this.frameTime=null,this.layout(),!this.destroyed&&!this.frame&&this.run())};tick=${g.tickArg}=>{if(this.destroyed)return;this.frame=requestAnimationFrame(this.tick);let ${g.tickFast}=null!==this.frameTime&&${g.tickArg}-this.frameTime<${g.frameThreshold};this.frameTime=${g.tickArg},this.step(${g.tickArg},!0),${g.tickFast}&&(this.framed=performance.now())};idle=()=>{let ${g.idleNow}=performance.now(),${g.idleDue}=${g.idleNow}-this.framed>=${g.frameThreshold};this.pump=setTimeout(this.idle,${g.idleDue}?1e3/(this.player.frameRate||24):${g.frameThreshold}),${g.idleDue}&&this.step(${g.idleNow},!1)};step(${g.stepNow},${g.stepFlag}){let ${g.stepTime}=null===this.last?${g.stepNow}:Math.max(${g.stepNow},this.last),${g.stepDelta}=null===this.last?0:Math.min(100,${g.stepTime}-this.last);this.last=${g.stepTime},`;
+    return `shown=()=>{"visible"===document.visibilityState&&(this.dirty=!0,this.last=null,this.frameTime=null,this.layout(),!this.destroyed&&!this.frame&&this.run())};tick=${g.tickArg}=>{if(this.destroyed)return;this.frame=requestAnimationFrame(this.tick);let ${g.tickFast}=null!==this.frameTime&&${g.tickArg}-this.frameTime<${g.frameThreshold};this.frameTime=${g.tickArg},this.step(${g.tickArg},!0),${g.tickFast}&&(this.framed=performance.now())};idle=()=>{let ${g.idleNow}=performance.now(),${g.idleDue}=${g.idleNow}-this.framed>=${g.frameThreshold};this.pump=setTimeout(this.idle,${g.idleDue}?1e3/(this.player.frameRate||24):${g.frameThreshold}),${g.idleDue}&&this.step(${g.idleNow},!1)};step(${g.stepNow},${g.stepFlag}){if("visible"!==document.visibilityState&&globalThis.__mwtBackgroundRun===!1){this.last=null;return;}let ${g.stepTime}=null===this.last?${g.stepNow}:Math.max(${g.stepNow},this.last),${g.stepDelta}=null===this.last?0:Math.min(100,${g.stepTime}-this.last);this.last=${g.stepTime},`;
   });
 
   code = code.replace(anchorL, (_, ...args) => {
@@ -628,10 +628,12 @@ export function patchSwf2esRuntimeFixes(src) {
 }
 
 /**
- * 对渲染 chunk（含 Positions 场景矩阵插值器）应用 M5 连续插值升级：
+ * 对渲染 chunk（含 Positions 场景矩阵插值器）应用 M5 连续插值升级与背景黑墙兼容护盾：
  * R1: renderPositions 将 { alpha, tick } 对象透传给 positions.begin；
- * R2: class io 连续插值器（280px 位移阈值、镜像翻转拦截、极坐标连续插值）。
- * 按内容特征识别，不写死 chunk 文件名；若内容特征命中但锚点只命中其一则抛错。
+ * R2: class io 连续插值器（280px 位移阈值、镜像翻转拦截、极坐标连续插值）；
+ * R3~R11: 新建纹理完整性参数、RGBA8 上传检错+重建重试+透明兜底、drop 清尺寸缓存、
+ *         兼容模式强制重绑纹理槽位、Multi-Draw/Provoking-Vertex 开关、着色器 highp int。
+ * 按内容特征识别，不写死 chunk 文件名；若内容特征命中但锚点未命中则抛错。
  * @param {string} src
  * @returns {{ matched: boolean, code: string, stats: object|null }}
  */
@@ -657,11 +659,43 @@ export function patchSwf2esRenderChunk(src) {
   const anchorR2 =
     /class\s+(?<ioClass>\w+)\{allowed;samples=new WeakMap;ancestors=\[\];frame=0;halfway=!1;moved=!1;masks=0;constructor\((?<ioArg>\w+)\)\{this\.allowed=\k<ioArg>\}begin\((?<ioBegin>\w+)\)\{[\s\S]*?(?=maskPlace\()/;
 
+  // R3~R11: 背景黑墙多层防线（RGBA8纹理完整性参数、上传前超限拦截、上下文丢失/OOM区分、重建重试、大背景透明兜底、drop清缓存、兼容缓存同步重绑、Multi-Draw/Provoking-Vertex开关、着色器highp int）。
+  const anchorR7Create =
+    /let (?<texVar>\w+)=this\.textures\[(?<idVar>\w+)\];if\(\k<texVar>\|\|\(\k<texVar>=(?<glVar>\w+)\.createTexture\(\),this\.textures\[\k<idVar>\]=\k<texVar>,this\.sizes\[2\*\k<idVar>\]=-1\),this\.state\.bindTexture\(1,\k<texVar>\),this\.state\.activeTexture\(1\),/;
+  const anchorR3Upload =
+    /this\.sizes\[2\*(?<idVar>\w+)\]=(?<hVar>\w+)\.width,this\.sizes\[2\*\k<idVar>\+1\]=\k<hVar>\.height,(?<glVar>\w+)\.texImage2D\(\k<glVar>\.TEXTURE_2D,0,\k<glVar>\.RGBA8,\k<hVar>\.width,\k<hVar>\.height,0,\k<glVar>\.RGBA,\k<glVar>\.UNSIGNED_BYTE,\k<hVar>\.pixels\),\k<hVar>\.pixels=null,\k<hVar>\.rowsFrom=void 0,\k<hVar>\.rowsTo=void 0/;
+  const anchorR7Drop =
+    /drop\((?<dropId>\w+)\)\{(?<dropBody>let \w+=this\.gl,[^}]*)this\.textures\[\k<dropId>\]=null\}/;
+  const anchorR7Bind1 =
+    /for\(let (?<iVar>\w+)=0;\k<iVar><8;\k<iVar>\+\+\)this\.runUnits&1<<\k<iVar>&&\((?<stVar>\w+)\.bindTexture\(8\+\k<iVar>,this\.gpu\.textures\[this\.unitIds\[\k<iVar>\]\]\),\k<stVar>\.bindSampler\(8\+\k<iVar>,this\.gpu\.sampler\(this\.unitSampling\[\k<iVar>\]\)\)\);/g;
+  const anchorR7Bind2 =
+    /for\(let (?<iVar>\w+)=0;\k<iVar><8;\k<iVar>\+\+\)if\((?<uVar>\w+)&1<<\k<iVar>\)\{let (?<tVar>\w+)=this\.prepared\?this\.runs\[(?<gVar>\w+)\+2\*\k<iVar>\]:this\.unitIds\[\k<iVar>\],(?<sVar>\w+)=this\.prepared\?this\.runs\[\k<gVar>\+2\*\k<iVar>\+1\]:this\.unitSampling\[\k<iVar>\];(?<stVar>\w+)\.bindTexture\(8\+\k<iVar>,this\.gpu\.textures\[\k<tVar>\]\),\k<stVar>\.bindSampler\(8\+\k<iVar>,this\.gpu\.sampler\(\k<sVar>\)\)\}/;
+  const anchorR8Multi =
+    /this\.multi=(?<glVar>\w+)\.getExtension\("WEBGL_multi_draw"\);/;
+  const anchorR8MultiFallback =
+    /this\.multi=null,(?<tVar>\w+)=\(0,(?<aVar>\w+)\.R7\)/;
+  const anchorR11Provoking =
+    /let (?<pvVar>\w+)=(?<glVar>\w+)\.getExtension\("WEBGL_provoking_vertex"\);\k<pvVar>\?\.provokingVertexWEBGL\(\k<pvVar>\.FIRST_VERTEX_CONVENTION_WEBGL\)/;
+  const anchorR9ShaderX =
+    /#version 300 es\nprecision highp float;\nin vec4 vColor;\nin vec2 vTexel;/;
+  const anchorR9ShaderK =
+    /#version 300 es\nprecision highp float;\nin vec3 vUVT;/;
+
   const missing = [];
   if (!anchorR1.test(src)) missing.push('R1(renderPositions begin 入参透传)');
   if (!anchorR2.test(src)) missing.push('R2(class io 连续插值器)');
+  if (!anchorR7Create.test(src)) missing.push('R7a(uploadTextures 新建纹理完整性参数)');
+  if (!anchorR3Upload.test(src)) missing.push('R3/R4/R5(RGBA8上传检错、超限拦截与透明兜底)');
+  if (!anchorR7Drop.test(src)) missing.push('R7c(drop 释放同步清尺寸缓存)');
+  if ((src.match(anchorR7Bind1) || []).length < 1) missing.push('R7b1(兼容同步重绑槽位1)');
+  if (!anchorR7Bind2.test(src)) missing.push('R7b2(兼容同步重绑槽位2)');
+  if (!anchorR8Multi.test(src)) missing.push('R8(WEBGL_multi_draw 兼容开关)');
+  if (!anchorR8MultiFallback.test(src)) missing.push('R8f(WEBGL_multi_draw 编译回退状态同步)');
+  if (!anchorR11Provoking.test(src)) missing.push('R11(WEBGL_provoking_vertex 兼容开关与诊断采集)');
+  if (!anchorR9ShaderX.test(src)) missing.push('R9x(主填充片元着色器 highp int)');
+  if (!anchorR9ShaderK.test(src)) missing.push('R9k(网格片元着色器 highp int)');
   if (missing.length) {
-    throw new Error(`渲染 chunk 连续插值锚点未命中：${missing.join('、')}；请检查 swf2es 版本或 chunk 内容是否变化`);
+    throw new Error(`渲染 chunk 锚点未命中：${missing.join('、')}；请检查 swf2es 版本或 chunk 内容是否变化`);
   }
 
   const r2Match = anchorR2.exec(src);
@@ -785,12 +819,93 @@ sample(e,t,s,i,r){
 
   code = code.replace(anchorR2, () => newClass);
 
+  // R7a: 新建纹理并 bindTexture(1, d) + activeTexture(1) 后，立刻给新纹理对象本身写入 6 项完整性参数。
+  code = code.replace(anchorR7Create, (_, ...args) => {
+    const g = args[args.length - 1];
+    const gl = g.glVar;
+    const tx = g.texVar;
+    const id = g.idVar;
+    return `let __mwtNewTex=!this.textures[${id}],${tx}=this.textures[${id}];if(${tx}||(${tx}=${gl}.createTexture(),this.textures[${id}]=${tx},this.sizes[2*${id}]=-1),this.state.bindTexture(1,${tx}),this.state.activeTexture(1),__mwtNewTex&&(${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_MIN_FILTER,${gl}.LINEAR),${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_MAG_FILTER,${gl}.LINEAR),${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_WRAP_S,${gl}.CLAMP_TO_EDGE),${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_WRAP_T,${gl}.CLAMP_TO_EDGE),${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_BASE_LEVEL,0),${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_MAX_LEVEL,0)),`;
+  });
+
+  // R3 + R4 + R5: 仅针对 RGBA8 普通位图全量分配分支（不碰 RGBA32F 浮点纹理、不碰每帧 texSubImage2D 局部更新）：
+  // 1) 上下文丢失直接中止，避免误判 NO_ERROR；2) 显式写入 RGBA8 完整 mipmap/filter 参数；
+  // 3) 上传前拦截超过 MAX_TEXTURE_SIZE 的纹理（计 O，跳过无效重试）；
+  // 4) 排空并记录旧错误，区分 OOM(0x0505)/CONTEXT_LOST(0x9242)/普通错误；
+  // 5) 重试仍失败时上传 1x1 透明兜底并温和预警（不踢出关卡、不阻断操作）。
+  code = code.replace(anchorR3Upload, (_, ...args) => {
+    const g = args[args.length - 1];
+    const gl = g.glVar;
+    const id = g.idVar;
+    const h = g.hVar;
+    return `{const __dg=globalThis.__mwtGfxDiag,__setParams=()=>{${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_MIN_FILTER,${gl}.LINEAR);${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_MAG_FILTER,${gl}.LINEAR);${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_WRAP_S,${gl}.CLAMP_TO_EDGE);${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_WRAP_T,${gl}.CLAMP_TO_EDGE);${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_BASE_LEVEL,0);${gl}.texParameteri(${gl}.TEXTURE_2D,${gl}.TEXTURE_MAX_LEVEL,0);},__logErr=(__c,__op)=>{if(!__dg)return;__dg.uploadErrors=(__dg.uploadErrors||0)+1;__dg.lastErrorCode=__c;__dg.lastFailedSize=${h}.width+"x"+${h}.height;if(Array.isArray(__dg.recentErrors)){__dg.recentErrors.push(__op+":"+${h}.width+"x"+${h}.height+":0x"+(__c>>>0).toString(16).toUpperCase());if(__dg.recentErrors.length>5)__dg.recentErrors.shift();}},__fallback1x1=()=>{try{${gl}.texImage2D(${gl}.TEXTURE_2D,0,${gl}.RGBA8,1,1,0,${gl}.RGBA,${gl}.UNSIGNED_BYTE,new Uint8Array(4));}catch{}if(__dg){__dg.fallbackTransparent=(__dg.fallbackTransparent||0)+1;try{globalThis.__mwtOnTextureWarning?.(__dg);}catch{}}};if(${gl}.isContextLost()){this.sizes[2*${id}]=-1;this.sizes[2*${id}+1]=-1;if(__dg)__dg.contextLostCount=(__dg.contextLostCount||0)+1;}else{__setParams();const __maxT=(__dg&&__dg.simulateMaxTextureSize>0)?__dg.simulateMaxTextureSize:((__dg&&__dg.maxTextureSize>0)?__dg.maxTextureSize:(${gl}.getParameter(${gl}.MAX_TEXTURE_SIZE)||4096)),__maxDim=Math.max(${h}.width,${h}.height),__oversize=${h}.width>__maxT||${h}.height>__maxT,__sim=Boolean(__dg&&__dg.simulateFailMinWidth>0&&__maxDim>=__dg.simulateFailMinWidth),__chk=__sim||this.sizes[2*${id}]<0||__maxDim>=512;if(__oversize){this.sizes[2*${id}]=-1;this.sizes[2*${id}+1]=-1;if(__dg)__dg.oversizeCount=(__dg.oversizeCount||0)+1;__logErr(0x0501,"oversize");__fallback1x1();}else{if(__chk){for(let __k=0;__k<4;__k++){const __st=${gl}.getError();if(__st===0)break;if(__dg)__dg.staleGlErrors=(__dg.staleGlErrors||
+0)+1;}}let __err=0;if(__sim){__err=0x0501;}else{try{${gl}.texImage2D(${gl}.TEXTURE_2D,0,${gl}.RGBA8,${h}.width,${h}.height,0,${gl}.RGBA,${gl}.UNSIGNED_BYTE,${h}.pixels);}catch{__err=0x0505;}if(__chk&&__err===0)__err=${gl}.getError();}if(__err===0&&!${gl}.isContextLost()){this.sizes[2*${id}]=${h}.width;this.sizes[2*${id}+1]=${h}.height;}else if(${gl}.isContextLost()||__err===0x9242){this.sizes[2*${id}]=-1;this.sizes[2*${id}+1]=-1;if(__dg)__dg.contextLostCount=(__dg.contextLostCount||0)+1;}else{this.sizes[2*${id}]=-1;this.sizes[2*${id}+1]=-1;__logErr(__err,"upload");const __old=this.textures[${id}];if(__old){try{this.state.dropTexture(__old);${gl}.deleteTexture(__old);}catch{}}const __rt=${gl}.createTexture();if(!__rt){this.textures[${id}]=null;}else{this.textures[${id}]=__rt;this.state.bindTexture(1,__rt);this.state.activeTexture(1);__setParams();let __err2=__err;if(__dg)__dg.uploadRetries=(__dg.uploadRetries||0)+1;if(!(__dg&&__dg.simulateAlwaysFail)){for(let __k=0;__k<4&&${gl}.getError()!==0;__k++);try{${gl}.texImage2D(${gl}.TEXTURE_2D,0,${gl}.RGBA8,${h}.width,${h}.height,0,${gl}.RGBA,${gl}.UNSIGNED_BYTE,${h}.pixels);__err2=${gl}.getError();}catch{__err2=0x0505;}}else{__err2=0x0501;}if(__err2===0&&!${gl}.isContextLost()){this.sizes[2*${id}]=${h}.width;this.sizes[2*${id}+1]=${h}.height;if(__dg)__dg.uploadRecovered=(__dg.uploadRecovered||0)+1;}else if(!${gl}.isContextLost()){__fallback1x1();}}}}}${h}.pixels=null;${h}.rowsFrom=void 0;${h}.rowsTo=void 0;}`;
+  });
+
+  // R7c: drop 释放纹理时同步清 sizes 缓存。
+  code = code.replace(anchorR7Drop, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `drop(${g.dropId}){${g.dropBody}this.textures[${g.dropId}]=null,this.sizes&&(this.sizes[2*${g.dropId}]=-1,this.sizes[2*${g.dropId}+1]=-1)}`;
+  });
+
+  // R7b: 兼容模式下在原有 state.bindTexture / state.bindSampler 之后再额外执行一次原生 gl 绑定，确保 GPU 实际状态与缓存 100% 一致。
+  let r7b1Count = 0;
+  code = code.replace(anchorR7Bind1, (_, ...args) => {
+    r7b1Count++;
+    const g = args[args.length - 1];
+    const i = g.iVar;
+    const st = g.stVar;
+    return `for(let ${i}=0;${i}<8;${i}++)if(this.runUnits&1<<${i}){const __mt=this.gpu.textures[this.unitIds[${i}]],__ms=this.gpu.sampler(this.unitSampling[${i}]);${st}.bindTexture(8+${i},__mt);${st}.bindSampler(8+${i},__ms);if(globalThis.__mwtGfxCompat?.forceRebind&&__mt){this.gl.activeTexture(this.gl.TEXTURE0+8+${i});this.gl.bindTexture(this.gl.TEXTURE_2D,__mt);this.gl.bindSampler(8+${i},__ms);}};`;
+  });
+
+  code = code.replace(anchorR7Bind2, (_, ...args) => {
+    const g = args[args.length - 1];
+    const i = g.iVar;
+    const u = g.uVar;
+    const t = g.tVar;
+    const s = g.sVar;
+    const gg = g.gVar;
+    const st = g.stVar;
+    return `for(let ${i}=0;${i}<8;${i}++)if(${u}&1<<${i}){let ${t}=this.prepared?this.runs[${gg}+2*${i}]:this.unitIds[${i}],${s}=this.prepared?this.runs[${gg}+2*${i}+1]:this.unitSampling[${i}];const __mt=this.gpu.textures[${t}],__ms=this.gpu.sampler(${s});${st}.bindTexture(8+${i},__mt);${st}.bindSampler(8+${i},__ms);if(globalThis.__mwtGfxCompat?.forceRebind&&__mt){this.gl.activeTexture(this.gl.TEXTURE0+8+${i});this.gl.bindTexture(this.gl.TEXTURE_2D,__mt);this.gl.bindSampler(8+${i},__ms);}}`;
+  });
+
+  // R8: WEBGL_multi_draw 兼容开关 + 诊断写入（含编译失败自动降级同步）。
+  code = code.replace(anchorR8Multi, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `this.multi=globalThis.__mwtGfxCompat?.disableMultiDraw?null:${g.glVar}.getExtension("WEBGL_multi_draw");if(globalThis.__mwtGfxDiag)globalThis.__mwtGfxDiag.multiDraw=Boolean(this.multi);`;
+  });
+  code = code.replace(anchorR8MultiFallback, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `this.multi=null,globalThis.__mwtGfxDiag&&(globalThis.__mwtGfxDiag.multiDraw=!1),${g.tVar}=(0,${g.aVar}.R7)`;
+  });
+
+  // R11: WEBGL_provoking_vertex 兼容开关 + GPU/MAX_TEXTURE_SIZE 诊断采集。
+  code = code.replace(anchorR11Provoking, (_, ...args) => {
+    const g = args[args.length - 1];
+    const pv = g.pvVar;
+    const gl = g.glVar;
+    return `let ${pv}=globalThis.__mwtGfxCompat?.disableProvokingVertex?null:${gl}.getExtension("WEBGL_provoking_vertex");(globalThis.__mwtGfxDiag&&(()=>{const __d=globalThis.__mwtGfxDiag;__d.provokingVertex=Boolean(${pv});__d.maxTextureSize=Number(${gl}.getParameter(${gl}.MAX_TEXTURE_SIZE))||0;try{const __di=${gl}.getExtension("WEBGL_debug_renderer_info"),__r=${gl}.getParameter(__di?__di.UNMASKED_RENDERER_WEBGL:${gl}.RENDERER);__d.renderer=String(__r??"");}catch{try{__d.renderer=String(${gl}.getParameter(${gl}.RENDERER)??"");}catch{}}})(),${pv}?.provokingVertexWEBGL(${pv}.FIRST_VERTEX_CONVENTION_WEBGL))`;
+  });
+
+  // R9: 主填充与网格片元着色器补全 precision highp int;。
+  code = code.replace(anchorR9ShaderX, m => m.replace('precision highp float;\n', 'precision highp float;\nprecision highp int;\n'));
+  code = code.replace(anchorR9ShaderK, m => m.replace('precision highp float;\n', 'precision highp float;\nprecision highp int;\n'));
+
   return {
     matched: true,
     code,
     stats: {
       anchorR1: true,
       anchorR2: true,
+      anchorR7Create: true,
+      anchorR3Upload: true,
+      anchorR7Drop: true,
+      anchorR7Bind1Count: r7b1Count,
+      anchorR7Bind2: true,
+      anchorR8Multi: true,
+      anchorR8MultiFallback: true,
+      anchorR9ShaderHighpInt: true,
+      anchorR11Provoking: true,
       matrixProp,
       orthogonalHelper: orthFn,
       sameLinearHelper: sameLinearCallee || 'inline',
@@ -936,7 +1051,13 @@ if (isMain) {
       if (renderPatched.code === chunkSrc) {
         throw new Error(`渲染 chunk 未被修改：${chunkName}`);
       }
-      if (!renderPatched.stats?.anchorR1 || !renderPatched.stats?.anchorR2) {
+      const st = renderPatched.stats;
+      if (
+        !st?.anchorR1 || !st?.anchorR2 ||
+        !st?.anchorR7Create || !st?.anchorR3Upload || !st?.anchorR7Drop ||
+        !(st?.anchorR7Bind1Count > 0) || !st?.anchorR7Bind2 ||
+        !st?.anchorR8Multi || !st?.anchorR11Provoking || !st?.anchorR9ShaderHighpInt
+      ) {
         throw new Error(`渲染 chunk 补丁统计不完整：${chunkName}`);
       }
     }

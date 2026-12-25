@@ -5,6 +5,7 @@ package UI.vip
    import flash.display.Sprite;
    import flash.events.MouseEvent;
    import flash.text.TextField;
+   import flash.text.TextFormat;
    import gameAll.api.ShopBuyObject;
    import gameAll.data.GoodsItemsData;
    import gameAll.vip.OneVipDefine;
@@ -18,7 +19,7 @@ package UI.vip
       
       public var good_arr0:Array = ["vipCard_11","vipCard_12","vipCard_13","vipCard_14"];
       
-      public var unlockText_arr:Array = ["普通2-7 全军覆没","普通4-9 决战月都","普通5-7 浴血奋战","普通7-10 重归暗影"];
+      public var unlockText_arr:Array = ["任意难度2-7 全军覆没","任意难度4-9 决战月都","任意难度5-7 浴血奋战","任意难度7-10 重归暗影"];
       
       public var vipName_txt:TextField;
       
@@ -79,18 +80,67 @@ package UI.vip
             bar0.index = i;
             d0 = Game.goodsDefineGroup.getItemsDefine_byID(this.good_arr0[i],"props");
             bar0.name_txt.text = d0.name;
-            bar0.price_txt.text = this.unlockText_arr[i];
+            bar0._btn.visible = false;
+            bar0._btn.mouseEnabled = false;
+            this.initPriceField(bar0);
+            this.setBarPriceText(bar0,this.unlockText_arr[i]);
             bar0.define = d0;
             bar0.icon_con.addChild(Game.swfLoaderManager.getResource("",d0.imgLabel));
             bar0._btn.addEventListener(MouseEvent.CLICK,this.goodsClick);
+            bar0.mouse_mc.buttonMode = true;
+            bar0.mouse_mc.addEventListener(MouseEvent.CLICK,this.goodsClick);
             bar0.mouse_mc.addEventListener(MouseEvent.MOUSE_OVER,this.goodsOver);
             bar0.mouse_mc.addEventListener(MouseEvent.MOUSE_OUT,this.goodsOut);
             i++;
          }
       }
       
+      private function initPriceField(bar0:VipGoodBar) : void
+      {
+         var rightEdge:Number = bar0._btn != null ? bar0._btn.x + bar0._btn.width : bar0.price_txt.x + 165;
+         if(bar0.mouse_mc != null && bar0.mouse_mc.width > 0)
+         {
+            rightEdge = Math.min(rightEdge,bar0.mouse_mc.x + bar0.mouse_mc.width - 8);
+         }
+         var targetW:Number = rightEdge - bar0.price_txt.x;
+         if(targetW < 150)
+         {
+            targetW = 150;
+         }
+         bar0.price_txt.width = targetW;
+         bar0.price_txt.multiline = false;
+         bar0.price_txt.wordWrap = false;
+      }
+      
+      private function setBarPriceText(bar0:VipGoodBar, label:String) : void
+      {
+         var tf:TextFormat = bar0.price_txt.getTextFormat();
+         if(tf == null)
+         {
+            tf = bar0.price_txt.defaultTextFormat;
+         }
+         if(tf == null)
+         {
+            tf = new TextFormat();
+         }
+         tf.size = 13;
+         bar0.price_txt.defaultTextFormat = tf;
+         bar0.price_txt.text = label;
+         bar0.price_txt.setTextFormat(tf);
+         while(Number(tf.size) > 10 && bar0.price_txt.textWidth + 6 > bar0.price_txt.width)
+         {
+            tf.size = Number(tf.size) - 1;
+            bar0.price_txt.defaultTextFormat = tf;
+            bar0.price_txt.setTextFormat(tf);
+         }
+      }
+      
       public function fleshData() : *
       {
+         if(Game.uiGroup != null && Game.uiGroup.allback != null)
+         {
+            Game.uiGroup.allback.hidePlayerBox();
+         }
          this.vipData.fleshCDay();
          this.showByName(this.vipData.nowVip);
          this.showNowB = true;
@@ -130,22 +180,27 @@ package UI.vip
          for(n in this.good_arr)
          {
             bar0 = this.good_arr[n];
+            bar0._btn.visible = false;
+            bar0._btn.mouseEnabled = false;
             if(int(n) < rank)
             {
-               bar0._btn.visible = false;
-               bar0.price_txt.text = "已解锁（永久）";
+               this.setBarPriceText(bar0,"已解锁（永久）");
             }
             else
             {
-               bar0._btn.visible = true;
-               bar0.price_txt.text = this.unlockText_arr[int(n)];
+               this.setBarPriceText(bar0,this.unlockText_arr[int(n)]);
             }
          }
       }
       
       private function goodsClick(e:*) : *
       {
-         var index0:int = int(e.target.parent.index);
+         var bar0:VipGoodBar = e.currentTarget != null ? e.currentTarget.parent as VipGoodBar : e.target.parent as VipGoodBar;
+         if(bar0 == null)
+         {
+            return;
+         }
+         var index0:int = int(bar0.index);
          var rank:int = 0;
          var nowVip:String = this.vipData.nowVip;
          if(nowVip != null && nowVip.indexOf("vipCard_1") == 0)
@@ -156,7 +211,7 @@ package UI.vip
          {
             return;
          }
-         Game.uiGroup.checkTip.showCheck2("VIP不能购买。解锁条件：" + this.unlockText_arr[index0],2,null,null,2);
+         Game.uiGroup.checkTip.showCheck2("VIP不能购买。通关" + this.unlockText_arr[index0] + "即可免费解锁。",2,null,null,2);
       }
       
       private function yes_goodsClick() : *

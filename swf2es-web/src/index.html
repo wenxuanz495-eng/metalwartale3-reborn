@@ -460,6 +460,14 @@
       statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
     },
   });
+  window.__mwtStabilityGuard = stabilityGuard;
+  const initTouchDbg = touchControls?.getDebugState?.() || window.__mwtTouch?.getDebugState?.();
+  if (initTouchDbg) {
+    stabilityGuard.setBackgroundPolicy?.({
+      backgroundRun: initTouchDbg.backgroundRun !== false,
+      backgroundMute: initTouchDbg.backgroundMute !== false,
+    });
+  }
 
   const tabLock = window.MwtSave.createTabLock({
     scopeKey: 'mwt3-swf2es-save-lock-v1',

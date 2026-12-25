@@ -297,6 +297,8 @@ function buildSaveRuntimeBundle() {
     '  installAudioContextTracker,',
     '  mountStabilityGuard,',
     '  resumeAllAudioContexts,',
+    '  setMasterAudioMuted,',
+    '  suspendAllAudioContexts,',
     '  mountFpsControl,',
     '  mountTouchControls,',
     '  createCrosshairControl,',
