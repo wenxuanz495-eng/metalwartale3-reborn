@@ -169,6 +169,7 @@ package scene
          this.viewRangeRect2 = new Rectangle();
          this.hitRectArr.length = 0;
          this.moveRectArr.length = 0;
+         this.moveRectArr2.length = 0;
          this.thingsArr.length = 0;
          this.shake.init();
          for(n in this.levels)
@@ -215,6 +216,7 @@ package scene
          this.viewRangeRect.y = hitr[1];
          this.viewRangeRect.width = hitr[2];
          this.viewRangeRect.height = hitr[3];
+         this.moveRectArr2.length = 0;
          if(xml0.moveRectArr.length() > 0)
          {
             for(m in xml0.moveRectArr)
@@ -222,10 +224,6 @@ package scene
                rect3 = StringToDefine.getRect(xml0.moveRectArr[m]);
                this.moveRectArr2.push(rect3);
             }
-         }
-         else
-         {
-            this.moveRectArr2 = [];
          }
          var levelXML:* = xml0.level;
          for(n in levelXML)

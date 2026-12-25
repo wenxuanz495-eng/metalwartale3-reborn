@@ -58,6 +58,12 @@ package UI.shop
       private var inputBackDefaultY:Number = 0;
       
       private var baseMcY:Number = NaN;
+      
+      private var m50DefaultX:Number = 0;
+      
+      private var m50DefaultY:Number = 0;
+      
+      private var skillMaxLabel_txt:TextField = new TextField();
 
       private var pageHint_txt:TextField = new TextField();
 
@@ -109,6 +115,17 @@ package UI.shop
          this.inputDefaultY = this.input_txt.y;
          this.inputBackDefaultY = this.txtBack_mc.y;
          this.baseMcY = this.mc.y;
+         this.m50DefaultX = this.m50_btn.x;
+         this.m50DefaultY = this.m50_btn.y;
+         var maxLabelFmt:TextFormat = new TextFormat("_sans",16,16777215,true);
+         this.skillMaxLabel_txt.defaultTextFormat = maxLabelFmt;
+         this.skillMaxLabel_txt.autoSize = TextFieldAutoSize.CENTER;
+         this.skillMaxLabel_txt.selectable = false;
+         this.skillMaxLabel_txt.mouseEnabled = false;
+         this.skillMaxLabel_txt.multiline = false;
+         this.skillMaxLabel_txt.wordWrap = false;
+         this.skillMaxLabel_txt.visible = false;
+         this.m50_btn.addChild(this.skillMaxLabel_txt);
          this.inputPanelBack.graphics.beginFill(0,0.96);
          this.inputPanelBack.graphics.drawRect(-450,-180,900,360);
          this.inputPanelBack.graphics.endFill();
@@ -328,9 +345,16 @@ package UI.shop
       public function show50M_unlock(fun0:Function) : *
       {
          this.m50_btn.setText("m50");
+         this.m50_btn.x = this.m50DefaultX;
+         this.m50_btn.y = this.m50DefaultY;
          this.yes_btn.y = 28;
          this.no_btn.y = 28;
          this.m50_btn.visible = true;
+         if(this.m50_btn.pic != null)
+         {
+            this.m50_btn.pic.visible = true;
+         }
+         this.skillMaxLabel_txt.visible = false;
          this.m50fun = fun0;
       }
       
@@ -614,6 +638,17 @@ package UI.shop
          this.yes_btn.y = 45;
          this.no_btn.y = 45;
          this.m50_btn.visible = false;
+         if(this.m50_btn != null)
+         {
+            this.m50_btn.x = this.m50DefaultX;
+            this.m50_btn.y = this.m50DefaultY;
+            this.m50_btn.text = "m50";
+            if(this.m50_btn.pic != null)
+            {
+               this.m50_btn.pic.visible = true;
+            }
+         }
+         this.skillMaxLabel_txt.visible = false;
          this.pageHint_txt.visible = false;
       }
 
@@ -667,6 +702,37 @@ package UI.shop
          this.showInputText(str,inputStr,fun1,fun2);
          this.input_txt.restrict = "0-9";
          this.input_txt.maxChars = maxChars0;
+      }
+      
+      public function showSkillNumberInput(str0:String, defaultValue:String, yesFun0:Function, maxFun0:Function, noFun0:Function = null, maxChars0:int = 3) : *
+      {
+         this.showNumberInput(str0,defaultValue,yesFun0,noFun0,maxChars0);
+         this.txt.y = -112;
+         this.txt.x = -this.txt.width / 2;
+         var inputMinY0:Number = this.txt.y + this.txt.height + 8;
+         if(this.input_txt.y < inputMinY0)
+         {
+            this.input_txt.y = inputMinY0;
+            this.txtBack_mc.y = inputMinY0 + (this.inputBackDefaultY - this.inputDefaultY);
+         }
+         this.yes_btn.x = -195;
+         this.m50_btn.x = 0;
+         this.no_btn.x = 195;
+         this.yes_btn.y = 105;
+         this.m50_btn.y = 105;
+         this.no_btn.y = 105;
+         this.m50_btn.visible = true;
+         this.m50_btn.actived = true;
+         this.m50_btn.text = "一键最高";
+         if(this.m50_btn.pic != null)
+         {
+            this.m50_btn.pic.visible = false;
+         }
+         this.skillMaxLabel_txt.text = "一键最高";
+         this.skillMaxLabel_txt.x = -this.skillMaxLabel_txt.width / 2;
+         this.skillMaxLabel_txt.y = -this.skillMaxLabel_txt.height / 2;
+         this.skillMaxLabel_txt.visible = true;
+         this.m50fun = maxFun0;
       }
       
       public function hide() : *

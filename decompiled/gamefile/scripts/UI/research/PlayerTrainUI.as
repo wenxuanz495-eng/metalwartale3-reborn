@@ -240,8 +240,15 @@ package UI.research
             }
             if(this.nowDefine is SkillDefine)
             {
-               Game.uiGroup.checkTip.showNumberInput(this.getSkillInputText(this.nowDefine),"1",this.prepareSkillBatch,null,3);
-               return;
+               var skill0:SkillDefine = this.nowDefine as SkillDefine;
+               if(skill0 != null)
+               {
+                  var curLv0:int = this.GD.playerData.getSkillLevel(skill0.name);
+                  var lvCanUp0:int = this.getSkillLevelCapUpCount(skill0,curLv0);
+                  var coinCanUp0:int = this.getSkillCoinCapUpCount(skill0,curLv0,lvCanUp0);
+                  Game.uiGroup.checkTip.showSkillNumberInput(this.getSkillInputText(skill0,curLv0),coinCanUp0 > 0 ? "1" : "0",this.prepareSkillBatch,this.prepareSkillMaxBatch,null,3);
+                  return;
+               }
             }
             mcoin0 = 0;
             if(this.nowData is TrainAddData)
@@ -266,24 +273,106 @@ package UI.research
       private function getTrainInputText(add0:TrainAddData) : String
       {
          var currency0:String = add0.type == "all" ? "M币" : "G币";
-         var cost0:Number = add0.level < add0.maxLevel ? this.getTrainBatchCost(add0.level,1,add0.type) : 0;
-         return "输入" + add0.cnName + "要提升的等级数：\n当前 " + add0.level + " 级，最高 " + add0.maxLevel + " 级。\n提升 1 级需要 " + cost0 + " " + currency0 + "。";
+         var cost0:Number = add0.level < 150 ? this.getTrainBatchCost(add0.level,1,add0.type) : 0;
+         return "输入" + add0.cnName + "要提升的等级数：\n当前 " + add0.level + " 级，最高 150 级。\n提升 1 级需要 " + cost0 + " " + currency0 + "。";
       }
 
-      private function getSkillInputText(skill0:SkillDefine) : String
+      private function getSkillInputText(skill0:SkillDefine, curLv:int) : String
       {
-         var level0:int = this.GD.playerData.getSkillLevel(skill0.name);
-         var cost0:Object = this.getSkillBatchCost(skill0,level0,1);
+         var playerLv0:int = Game.gameData != null ? Game.gameData.level + 1 : 1;
+         var lvCanUp0:int = this.getSkillLevelCapUpCount(skill0,curLv);
+         var coinCanUp0:int = this.getSkillCoinCapUpCount(skill0,curLv,lvCanUp0);
+         var cost0:Object = this.getSkillBatchCost(skill0,curLv,1);
          var costText0:String = "0 G币";
-         if(Number(cost0.MCoin) > 0)
+         if(cost0 != null)
          {
-            costText0 = cost0.MCoin + " M币";
+            if(Number(cost0.MCoin) > 0)
+            {
+               costText0 = cost0.MCoin + " M币";
+            }
+            else if(Number(cost0.GCoin) > 0)
+            {
+               costText0 = cost0.GCoin + " G币";
+            }
          }
-         else if(Number(cost0.GCoin) > 0)
+         var text0:String = "输入 " + skill0.cnName + " 要提升的等级数：\n";
+         text0 += "当前 " + curLv + " 级，最高 " + skill0.maxLevel + " 级。\n";
+         text0 += "当前等级(" + playerLv0 + "级)最高可升 " + lvCanUp0 + " 级（至 " + (curLv + lvCanUp0) + " 级）。\n";
+         if(coinCanUp0 <= 0)
          {
-            costText0 = cost0.GCoin + " G币";
+            text0 += "当前G币不足以继续升级；升1级需 " + costText0 + "。";
          }
-         return "输入" + skill0.cnName + "要提升的等级数：\n当前 " + level0 + " 级，最高 " + skill0.maxLevel + " 级。\n提升 1 级需要 " + costText0 + "。";
+         else
+         {
+            var maxCost0:Object = this.getSkillBatchCost(skill0,curLv,coinCanUp0);
+            var maxCostText0:String = "";
+            if(maxCost0 != null)
+            {
+               if(Number(maxCost0.GCoin) > 0)
+               {
+                  maxCostText0 = maxCost0.GCoin + " G币";
+               }
+               if(Number(maxCost0.MCoin) > 0)
+               {
+                  maxCostText0 += (maxCostText0 == "" ? "" : "，") + maxCost0.MCoin + " M币";
+               }
+            }
+            if(maxCostText0 == "")
+            {
+               maxCostText0 = "0 G币";
+            }
+            text0 += "当前G币最高可升 " + coinCanUp0 + " 级；升1级需 " + costText0 + "（一键最高共需 " + maxCostText0 + "）。";
+         }
+         return text0;
+      }
+
+      private function getSkillLevelCapUpCount(skill0:SkillDefine, curLv:int) : int
+      {
+         var lvCanUp:int = 0;
+         if(skill0 == null)
+         {
+            return lvCanUp;
+         }
+         var playerLv0:int = Game.gameData != null ? Game.gameData.level + 1 : 1;
+         var k:int = 1;
+         while(k <= skill0.maxLevel - curLv)
+         {
+            var lvDef:OneLevelSkillDefine = skill0.getLevel(curLv + k);
+            if(lvDef != null && playerLv0 >= lvDef.mustLevel)
+            {
+               lvCanUp = k;
+            }
+            else
+            {
+               break;
+            }
+            k++;
+         }
+         return lvCanUp;
+      }
+
+      private function getSkillCoinCapUpCount(skill0:SkillDefine, curLv:int, limitUp:int) : int
+      {
+         var coinCanUp:int = 0;
+         if(skill0 == null || limitUp <= 0)
+         {
+            return coinCanUp;
+         }
+         var k:int = 1;
+         while(k <= limitUp)
+         {
+            var cost0:Object = this.getSkillBatchCost(skill0,curLv,k);
+            if(cost0 != null && Game.gameData != null && Game.gameData.GCoin >= Number(cost0.GCoin) && Game.gameData.MCoin >= Number(cost0.MCoin))
+            {
+               coinCanUp = k;
+            }
+            else
+            {
+               break;
+            }
+            k++;
+         }
+         return coinCanUp;
       }
 
       private function prepareAllTrain() : *
@@ -294,7 +383,12 @@ package UI.research
             return;
          }
          var num0:int = int(Game.uiGroup.checkTip.input_txt.text);
-         var remain0:int = add0.maxLevel - add0.level;
+         var maxLevel0:int = add0.maxLevel < 150 ? add0.maxLevel : 150;
+         var remain0:int = maxLevel0 - add0.level;
+         if(remain0 < 0)
+         {
+            remain0 = 0;
+         }
          if(num0 < 1)
          {
             Game.uiGroup.checkTip.showCheck2("请输入大于 0 的等级数。",2);
@@ -490,6 +584,40 @@ package UI.research
             result0.MCoin = 0;
          }
          return result0;
+      }
+
+      private function prepareSkillMaxBatch() : *
+      {
+         var skill0:SkillDefine = this.nowDefine as SkillDefine;
+         if(skill0 == null || this.GD == null)
+         {
+            return;
+         }
+         var curLv0:int = this.GD.playerData.getSkillLevel(skill0.name);
+         if(curLv0 >= skill0.maxLevel)
+         {
+            Game.uiGroup.checkTip.showCheck2("已达最高级，无法继续升级。",2);
+            return;
+         }
+         var lvCanUp0:int = this.getSkillLevelCapUpCount(skill0,curLv0);
+         if(lvCanUp0 <= 0)
+         {
+            Game.uiGroup.checkTip.showCheck2("当前人物等级不足，无法继续升级。",2);
+            return;
+         }
+         var coinCanUp0:int = this.getSkillCoinCapUpCount(skill0,curLv0,lvCanUp0);
+         if(coinCanUp0 <= 0)
+         {
+            Game.uiGroup.checkTip.showCheck2("当前G币（或M币）不足，无法继续升级。",2);
+            return;
+         }
+         var cost0:Object = this.getSkillBatchCost(skill0,curLv0,coinCanUp0);
+         this.pendingSkillDefine = skill0;
+         this.pendingSkillStartLevel = curLv0;
+         this.pendingSkillNum = coinCanUp0;
+         this.pendingSkillGCost = Number(cost0.GCoin);
+         this.pendingSkillMCost = Number(cost0.MCoin);
+         this.confirmSkillBatch();
       }
 
       private function confirmSkillBatch() : *
