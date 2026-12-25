@@ -367,7 +367,7 @@ function destroyPlayerInstance() {
     playerInstance = null;
   }
   for (const child of Array.from(stageEl.children)) {
-    if (child.hasAttribute?.('data-mwt-touch-root')) continue;
+    if (child.id === 'mwt-crosshair' || child.hasAttribute?.('data-mwt-touch-root')) continue;
     child.remove();
   }
 }
@@ -733,13 +733,16 @@ $('fullscreen').addEventListener('click', () => {
     const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
     const blocked = e.target instanceof Element && e.target.closest(blockSelector);
     if (!inside || hasModal() || blocked) { hide(); return; }
+    if (!crosshair.isConnected) stage.append(crosshair);
     crosshair.style.transform = 'translate3d(' + e.clientX + 'px,' + e.clientY + 'px,0)';
     if (!active) {
       active = true;
       crosshair.classList.add('is-visible');
+    }
+    if (crosshair.isConnected && getComputedStyle(crosshair).display !== 'none') {
       setCursorHidden(true);
-    } else if (getPlayer() !== lastPlayer) {
-      setCursorHidden(true);
+    } else {
+      setCursorHidden(false);
     }
   };
   window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
