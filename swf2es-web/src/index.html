@@ -319,6 +319,7 @@
   let fpsControl = null;
   let touchControls = null;
   let crosshairControl = null;
+  let hudLayoutControl = null;
   let stabilityGuard = null;
   let lockOverlay = null;
   let playerInstance = null;
@@ -441,12 +442,19 @@
     state,
   });
   window.__mwtCrosshairControl = crosshairControl;
+  hudLayoutControl = window.MwtSave.createHudLayoutControl({
+    stageEl,
+    getPlayer: () => playerInstance,
+    statusEl,
+    state,
+  });
+  window.__mwtHudLayoutControl = hudLayoutControl;
 
   stabilityGuard = window.MwtSave.mountStabilityGuard({
     getPlayer: () => playerInstance,
     getState: () => state,
     statusEl,
-    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden) || (crosshairControl?.modalEl && !crosshairControl.modalEl.hidden)),
+    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden) || (crosshairControl?.modalEl && !crosshairControl.modalEl.hidden) || (hudLayoutControl?.modalEl && !hudLayoutControl.modalEl.hidden)),
     onHardRecover: async () => {
       await mountAndLoadPlayer();
       statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
@@ -464,6 +472,7 @@
       fpsControl?.close();
       touchControls?.close();
       crosshairControl?.close();
+      hudLayoutControl?.close();
       lockOverlay?.showLost(reason);
     },
   });
@@ -498,6 +507,10 @@
     if (saveRes) {
       if (saveRes.bytes) return reply(saveRes.bytes, saveRes.status, saveRes.type);
       return textReply(saveRes.text ?? '', saveRes.status, saveRes.type);
+    }
+    const hudRes = hudLayoutControl?.handleApiRequest?.(key, method, body);
+    if (hudRes) {
+      return textReply(hudRes.text ?? '', hudRes.status ?? 200, hudRes.type ?? 'application/json; charset=utf-8');
     }
     if (key === 'api/bgm/status') return textReply('{"ready":false}', 200, 'application/json; charset=utf-8');
     if (key === 'api/bgm/catalog') return textReply('{"tracks":[]}', 200, 'application/json; charset=utf-8');

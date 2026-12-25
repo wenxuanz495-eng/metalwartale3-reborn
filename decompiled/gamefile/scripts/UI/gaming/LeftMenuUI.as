@@ -290,6 +290,11 @@ package UI.gaming
             Game.uiGroup._changeUI.bag.showLabel("materials");
          }
       }
+
+      public function getVipAutoToggle() : Sprite
+      {
+         return this.vipAutoToggle;
+      }
    }
 }
 

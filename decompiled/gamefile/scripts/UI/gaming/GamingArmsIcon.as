@@ -34,6 +34,10 @@ package UI.gaming
       
       public var type_mc:MovieClip;
       
+      public var customAlpha:Number = 1;
+      
+      private var _isSelected:Boolean = false;
+      
       public function GamingArmsIcon()
       {
          super();
@@ -169,17 +173,40 @@ package UI.gaming
          mc0.y = -rect0.y - rect0.height / 2;
       }
       
+      public function setCustomAlpha(a:Number) : void
+      {
+         if(isNaN(a))
+         {
+            a = 1;
+         }
+         if(a < 0.2)
+         {
+            a = 0.2;
+         }
+         if(a > 1)
+         {
+            a = 1;
+         }
+         this.customAlpha = a;
+         if(this.visible)
+         {
+            this.alpha = (this._isSelected ? 1 : 0.7) * this.customAlpha;
+         }
+      }
+      
       public function show() : *
       {
+         this._isSelected = true;
          this.visible = true;
-         this.alpha = 1;
+         this.alpha = 1 * this.customAlpha;
          this.light.gotoAndPlay(2);
       }
       
       public function showAlpha() : *
       {
+         this._isSelected = false;
          this.visible = true;
-         this.alpha = 0.7;
+         this.alpha = 0.7 * this.customAlpha;
          this.light.gotoAndStop(1);
       }
       

@@ -48,9 +48,9 @@ const MWT_CROSSHAIR_DOT_COLORS = [
 ];
 
 const MWT_CROSSHAIR_MODAL_SELECTOR =
-  '.mwt-save-backdrop, .mwt-mod-backdrop, .mwt-fps-backdrop, .mwt-touch-backdrop, .mwt-crosshair-backdrop, .mwt-save-guard-backdrop, .mwt-lock-overlay, #boot';
+  '.mwt-save-backdrop, .mwt-mod-backdrop, .mwt-fps-backdrop, .mwt-touch-backdrop, .mwt-crosshair-backdrop, .mwt-save-guard-backdrop, .mwt-lock-overlay, .mwt-hud-layout-overlay, .mwt-hud-layout-panel, #boot';
 const MWT_CROSSHAIR_BLOCK_SELECTOR =
-  '.mwt-touch-pill, .mwt-touch-btn, .mwt-touch-banner, #controls, footer, button, a, input, select, textarea, label, .mwt-save-backdrop, .mwt-mod-backdrop, .mwt-fps-backdrop, .mwt-touch-backdrop, .mwt-crosshair-backdrop, .mwt-save-guard-backdrop, .mwt-lock-overlay';
+  '.mwt-touch-pill, .mwt-touch-btn, .mwt-touch-banner, #controls, footer, button, a, input, select, textarea, label, .mwt-save-backdrop, .mwt-mod-backdrop, .mwt-fps-backdrop, .mwt-touch-backdrop, .mwt-crosshair-backdrop, .mwt-save-guard-backdrop, .mwt-lock-overlay, .mwt-hud-layout-overlay, .mwt-hud-layout-panel';
 
 function mwtCrosshairFindStyle(style) {
   return MWT_CROSSHAIR_STYLES.find(item => item.style === style) || null;

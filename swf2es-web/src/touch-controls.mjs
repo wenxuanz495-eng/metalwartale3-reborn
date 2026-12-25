@@ -531,6 +531,7 @@ export function mountTouchControls(options = {}) {
     '<div data-mwt-touch-pill="fullscreen">全屏</div>' +
     '<div data-mwt-touch-pill="fps">-- FPS</div>' +
     '<div data-mwt-touch-pill="crosshair">准星</div>' +
+    '<button type="button" class="mwt-touch-pill-btn" data-mwt-touch-pill="hud-layout" title="自定义战斗界面布局">布局</button>' +
     '<div data-mwt-touch-pill="settings">⚙</div>';
   rootEl.append(pillEl);
   const pillToggle = pillEl.querySelector('[data-mwt-touch-pill="toggle"]');
@@ -864,6 +865,12 @@ export function mountTouchControls(options = {}) {
         window.__mwtFps?.open?.();
       } else if (action === 'crosshair') {
         window.__mwtCrosshair?.open?.();
+      } else if (action === 'hud-layout') {
+        if (window.__mwtHudLayoutControl?.toggle) {
+          window.__mwtHudLayoutControl.toggle();
+        } else {
+          window.__mwtHudLayoutControl?.open?.();
+        }
       } else if (action === 'settings') {
         open();
       }
@@ -1095,6 +1102,7 @@ export function mountTouchControls(options = {}) {
   }
 
   function enterEditMode() {
+    if (window.__mwtHudLayoutControl?.isOpen?.()) window.__mwtHudLayoutControl.close?.();
     config.enabled = true;
     config.collapsed = false;
     editMode = true;
@@ -1105,6 +1113,7 @@ export function mountTouchControls(options = {}) {
   }
 
   function exitEditMode() {
+    if (!editMode) return false;
     editMode = false;
     mwtTouchWriteConfig(config);
     applyConfig();
