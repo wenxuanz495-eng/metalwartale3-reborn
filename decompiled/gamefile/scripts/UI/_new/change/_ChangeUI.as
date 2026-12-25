@@ -108,8 +108,49 @@ package UI._new.change
          var icon0:NormalAllIcon = e.goal;
          if(icon0.state == "fill")
          {
+            this.switchBagLabel(e.target as ChangeIconBox);
             this.dragCtrl.startDraging(e.goal,e.target);
          }
+      }
+      
+      private function switchBagLabel(box0:ChangeIconBox) : *
+      {
+         var targetLabel:String = null;
+         if(box0 == null || box0.dataType != "equip" || this.bag == null)
+         {
+            return;
+         }
+         if(box0.type == "car")
+         {
+            targetLabel = "car";
+         }
+         else if(box0.type == "arms")
+         {
+            targetLabel = "arms";
+         }
+         else if(box0.type == "sub")
+         {
+            targetLabel = "sub";
+         }
+         if(targetLabel == null)
+         {
+            return;
+         }
+         if(this.bag.label != null && this.bag.label.nowLabel == targetLabel)
+         {
+            return;
+         }
+         if(this.bag.oneSell_box != null)
+         {
+            this.bag.oneSell_box.visible = false;
+         }
+         if(this.bag.oneSellCar_box != null)
+         {
+            this.bag.oneSellCar_box.visible = false;
+         }
+         this.bag.hideChipSellCenter();
+         this.bag.hideCarSellCenter();
+         this.bag.showLabel(targetLabel);
       }
       
       private function iconUp(e:ClickEvent) : *

@@ -7,6 +7,7 @@ package UI.shop
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.geom.Point;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
    import flash.text.StaticText;
@@ -18,6 +19,10 @@ package UI.shop
    {
       
       private static const MAX_BUY_NUM:int = 9999999;
+      
+      private static const TIP_MC_SCALE:Number = 0.52;
+      
+      private static const TIP_TOP_MARGIN:Number = 56;
       
       public var back:Sprite;
       
@@ -54,6 +59,8 @@ package UI.shop
       private var inputDefaultY:Number = 0;
 
       private var inputBackDefaultY:Number = 0;
+      
+      private var baseMcY:Number = NaN;
 
       private var pageHint_txt:TextField = new TextField();
       
@@ -100,6 +107,7 @@ package UI.shop
          this.txtBack_mc = this.mc.txtBack_mc;
          this.inputDefaultY = this.input_txt.y;
          this.inputBackDefaultY = this.txtBack_mc.y;
+         this.baseMcY = this.mc.y;
          this.inputPanelBack.graphics.beginFill(0,0.96);
          this.inputPanelBack.graphics.drawRect(-450,-180,900,360);
          this.inputPanelBack.graphics.endFill();
@@ -492,16 +500,29 @@ package UI.shop
          this.noFun = fun2;
          this.txt.htmlText = str;
          this.visible = true;
+         TweenLite.killTweensOf(this.mc);
          this.mc.alpha = 1;
          this.mc.visible = true;
          this.visible = true;
          this.alpha = 1;
+         this.mc.y = this.baseMcY;
+         this.mc.scaleX = 1;
+         this.mc.scaleY = 1;
+         this.mouseEnabled = true;
+         this.mouseChildren = true;
+         this.mc.mouseEnabled = true;
+         this.mc.mouseChildren = true;
          this.fleshPosition();
          if(_hideDelay != -1)
          {
             this.hideDelay = _hideDelay;
-            this.mc.scaleX = 1;
-            this.mc.scaleY = 1;
+            this.mouseEnabled = false;
+            this.mouseChildren = false;
+            this.mc.mouseEnabled = false;
+            this.mc.mouseChildren = false;
+            this.mc.scaleX = TIP_MC_SCALE;
+            this.mc.scaleY = TIP_MC_SCALE;
+            this.mc.y = TIP_TOP_MARGIN - this.localToGlobal(new Point(0,0)).y;
             this.back.visible = false;
             this.hide2();
          }
