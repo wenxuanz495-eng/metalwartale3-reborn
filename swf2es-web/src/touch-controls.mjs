@@ -530,12 +530,14 @@ export function mountTouchControls(options = {}) {
     '<div data-mwt-touch-pill="hover">🔍 查看</div>' +
     '<div data-mwt-touch-pill="fullscreen">全屏</div>' +
     '<div data-mwt-touch-pill="fps">-- FPS</div>' +
+    '<div data-mwt-touch-pill="crosshair">准星</div>' +
     '<div data-mwt-touch-pill="settings">⚙</div>';
   rootEl.append(pillEl);
   const pillToggle = pillEl.querySelector('[data-mwt-touch-pill="toggle"]');
   const pillHover = pillEl.querySelector('[data-mwt-touch-pill="hover"]');
   const pillFullscreen = pillEl.querySelector('[data-mwt-touch-pill="fullscreen"]');
   const pillFps = pillEl.querySelector('[data-mwt-touch-pill="fps"]');
+  const pillCrosshair = pillEl.querySelector('[data-mwt-touch-pill="crosshair"]');
 
   const bannerEl = document.createElement('div');
   bannerEl.className = 'mwt-touch-banner';
@@ -605,7 +607,9 @@ export function mountTouchControls(options = {}) {
   }
 
   function applyConfig() {
-    rootEl.style.display = config.enabled ? '' : 'none';
+    // 顶部悬浮药丸栏始终可见（电脑端窗口化/全屏均可一键打开准星设置）；
+    // 触控按键与摇杆仍严格受 config.enabled / collapsed 控制。
+    rootEl.style.display = '';
     rootEl.style.setProperty('--mwt-touch-scale', String(config.scale));
     rootEl.style.setProperty('--mwt-touch-opacity', String(config.opacity));
     const collapsed = Boolean(config.collapsed);
@@ -615,23 +619,27 @@ export function mountTouchControls(options = {}) {
       const pos = config.positions[id] || { x: 50, y: 50 };
       ctrl.el.style.left = `${pos.x}%`;
       ctrl.el.style.top = `${pos.y}%`;
-      let show = !collapsed && !hoverActive;
+      let show = config.enabled && !collapsed && !hoverActive;
       if (id === 'leftStick') show = show && (mode !== 'left-float' || editMode);
       if (id === 'rightStick') show = show && (mode === 'dual-fixed' || mode === 'left-float' || editMode);
       if (id === 'interact') show = show && config.showInteractBtn;
-      if (editMode && (id === 'leftStick' || id === 'rightStick')) show = !collapsed;
+      if (editMode && (id === 'leftStick' || id === 'rightStick')) show = config.enabled && !collapsed;
       ctrl.el.style.display = show ? 'flex' : 'none';
     }
     leftZone.style.display = config.enabled && !collapsed && !editMode && !hoverActive && mode === 'left-float' ? 'block' : 'none';
     rightZone.style.display = config.enabled && !collapsed && !editMode && !hoverActive && mode === 'right-float' ? 'block' : 'none';
-    pillEl.style.display = config.enabled ? 'flex' : 'none';
+    pillEl.style.display = 'flex';
     const pillPos = config.positions.pill || { x: 50, y: 6 };
     pillEl.style.left = `${pillPos.x}%`;
     pillEl.style.top = `${pillPos.y}%`;
-    pillToggle.textContent = collapsed ? '🎮 触控' : '收起';
+    pillToggle.textContent = (!config.enabled || collapsed) ? '🎮 触控' : '收起';
     if (pillHover) {
       pillHover.classList.toggle('is-active', hoverActive);
       pillHover.textContent = hoverActive ? '🔍 查看中' : '🔍 查看';
+    }
+    if (pillCrosshair) {
+      const crosshairCfg = window.__mwtCrosshair?.getConfig?.();
+      pillCrosshair.classList.toggle('is-active', Boolean(crosshairCfg && crosshairCfg.style !== 'off'));
     }
     bannerEl.hidden = !editMode;
     if (button) button.textContent = config.enabled ? '触控 ✓' : '触控';
@@ -819,7 +827,6 @@ export function mountTouchControls(options = {}) {
   }
 
   rootEl.addEventListener('pointerdown', e => {
-    if (!config.enabled) return;
     const target = e.target instanceof Element ? e.target : null;
     if (!target) return;
     const pillBtn = target.closest('[data-mwt-touch-pill]');
@@ -828,11 +835,20 @@ export function mountTouchControls(options = {}) {
       e.stopPropagation();
       const action = pillBtn.dataset.mwtTouchPill;
       if (action === 'toggle') {
-        config.collapsed = !config.collapsed;
+        if (!config.enabled) {
+          config.enabled = true;
+          config.collapsed = false;
+        } else {
+          config.collapsed = !config.collapsed;
+        }
         releaseAll();
         mwtTouchWriteConfig(config);
         applyConfig();
       } else if (action === 'hover') {
+        if (!config.enabled) {
+          config.enabled = true;
+          config.collapsed = false;
+        }
         config.hoverMode = !config.hoverMode;
         releaseAll();
         mwtTouchWriteConfig(config);
@@ -846,11 +862,14 @@ export function mountTouchControls(options = {}) {
         }
       } else if (action === 'fps') {
         window.__mwtFps?.open?.();
+      } else if (action === 'crosshair') {
+        window.__mwtCrosshair?.open?.();
       } else if (action === 'settings') {
         open();
       }
       return;
     }
+    if (!config.enabled) return;
     const bannerBtn = target.closest('[data-mwt-touch-banner-action]');
     if (bannerBtn) {
       e.preventDefault();

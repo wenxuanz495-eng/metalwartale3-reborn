@@ -257,6 +257,7 @@ function buildSaveRuntimeBundle() {
     'stability-guard.mjs',
     'fps-control.mjs',
     'touch-controls.mjs',
+    'crosshair-control.mjs',
   ];
   const parts = [];
   for (const name of files) {
@@ -297,12 +298,19 @@ function buildSaveRuntimeBundle() {
     '  resumeAllAudioContexts,',
     '  mountFpsControl,',
     '  mountTouchControls,',
+    '  createCrosshairControl,',
+    '  mountCrosshairControl,',
     '};',
     'window.MwtModifier = {',
     '  loadEditableSave,',
     '  commitEditableSave,',
     '  getSortedEditableSlots,',
     '  mountModifierUI,',
+    '};',
+    'window.MwtCrosshair = {',
+    '  createCrosshairControl,',
+    '  mountCrosshairControl,',
+    '  controller: null,',
     '};',
     '})();',
     '',

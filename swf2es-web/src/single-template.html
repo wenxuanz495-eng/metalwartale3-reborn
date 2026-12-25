@@ -48,16 +48,16 @@
     position: fixed;
     left: 0;
     top: 0;
-    width: 32px;
-    height: 32px;
-    margin: -16px 0 0 -16px;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
     pointer-events: none;
     z-index: 99999;
     display: none;
     will-change: transform;
   }
   #mwt-crosshair.is-visible { display: block; }
-  #mwt-crosshair svg { display: block; width: 32px; height: 32px; }
+  #mwt-crosshair svg { display: block; width: 100%; height: 100%; }
   #stage.mwt-crosshair-active,
   #stage.mwt-crosshair-active swf2es-player,
   #stage.mwt-crosshair-active canvas {
@@ -351,6 +351,7 @@ const saveManager = window.MwtSave.createSaveManager({
 let modifierUi = null;
 let fpsControl = null;
 let touchControls = null;
+let crosshairControl = null;
 let stabilityGuard = null;
 let lockOverlay = null;
 let playerInstance = null;
@@ -453,11 +454,18 @@ touchControls = window.MwtSave.mountTouchControls({
   state,
 });
 
+crosshairControl = window.MwtSave.createCrosshairControl({
+  stageEl,
+  getPlayer: () => playerInstance,
+  state,
+});
+window.__mwtCrosshairControl = crosshairControl;
+
 stabilityGuard = window.MwtSave.mountStabilityGuard({
   getPlayer: () => playerInstance,
   getState: () => state,
   statusEl,
-  isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden)),
+  isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden) || (crosshairControl?.modalEl && !crosshairControl.modalEl.hidden)),
   onHardRecover: async () => {
     await mountAndLoadPlayer();
     statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
@@ -474,6 +482,7 @@ const tabLock = window.MwtSave.createTabLock({
     saveUi?.close();
     fpsControl?.close();
     touchControls?.close();
+    crosshairControl?.close();
     lockOverlay?.showLost(reason);
   },
 });
@@ -659,115 +668,17 @@ $('fullscreen').addEventListener('click', () => {
   } catch {}
 });
 
-// DOM 准心浮层 + Tab 键防浏览器切焦点。
-(() => {
-  const crosshair = document.getElementById('mwt-crosshair');
-  const stage = document.getElementById('stage');
-  if (!crosshair || !stage) return;
-  const modalSelector = '.mwt-save-backdrop, .mwt-mod-backdrop, .mwt-fps-backdrop, .mwt-touch-backdrop, .mwt-save-guard-backdrop, .mwt-lock-overlay, #boot';
-  const blockSelector = '.mwt-touch-pill, .mwt-touch-btn, .mwt-touch-banner, #controls, footer, button, a, input, select, textarea, label, .mwt-save-backdrop, .mwt-mod-backdrop, .mwt-fps-backdrop, .mwt-touch-backdrop, .mwt-save-guard-backdrop, .mwt-lock-overlay';
-  const isTouchUiActive = () => {
-    try {
-      const dbg = window.__mwtTouch?.getDebugState?.();
-      if (dbg) return Boolean(dbg.enabled && !dbg.collapsed);
-      const touchState = window.MwtTouch?.getState?.();
-      if (touchState) return Boolean(touchState.enabled) && !touchState.collapsed;
-    } catch {}
-    const touchRoot = document.querySelector('[data-mwt-touch-root], .mwt-touch-root');
-    if (!touchRoot || touchRoot.hidden) return false;
-    const rootStyle = getComputedStyle(touchRoot);
-    if (rootStyle.display === 'none' || rootStyle.visibility === 'hidden' || rootStyle.opacity === '0') return false;
-    for (const el of touchRoot.querySelectorAll('.mwt-touch-btn, .mwt-touch-zone')) {
-      if (el.hidden) continue;
-      const cs = getComputedStyle(el);
-      if (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') return true;
-    }
-    return false;
-  };
-  const hasModal = () => {
-    if (isTouchUiActive()) return true;
-    for (const el of document.querySelectorAll(modalSelector)) {
-      if (el.hidden) continue;
-      const cs = getComputedStyle(el);
-      if (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') return true;
-    }
-    return false;
-  };
-  const getPlayer = () => (typeof playerInstance !== 'undefined' && playerInstance) || stage.querySelector('swf2es-player');
-  let active = false;
-  let cursorHidden = false;
-  let lastPlayer = null;
-  const setCursorHidden = hidden => {
-    if (cursorHidden === hidden && !hidden) return;
-    cursorHidden = hidden;
-    stage.classList.toggle('mwt-crosshair-active', hidden);
-    const player = getPlayer();
-    if (lastPlayer && lastPlayer !== player) {
-      try { lastPlayer.classList.remove('mwt-hide-cursor'); } catch {}
-    }
-    if (!player) { lastPlayer = null; return; }
-    const root = player.shadowRoot;
-    if (root) {
-      let style = null;
-      try { style = root.querySelector('#mwt-hide-cursor-style'); } catch {}
-      if (!style) {
-        style = document.createElement('style');
-        style.id = 'mwt-hide-cursor-style';
-        style.textContent = ':host(.mwt-hide-cursor), :host(.mwt-hide-cursor) canvas { cursor: none !important; }';
-        root.append(style);
-      }
-    }
-    player.classList.toggle('mwt-hide-cursor', hidden);
-    lastPlayer = player;
-  };
-  const hide = () => {
-    if (active) {
-      active = false;
-      crosshair.classList.remove('is-visible');
-    }
-    if (cursorHidden) setCursorHidden(false);
-  };
-  const onPointerMove = e => {
-    if (e.pointerType !== 'mouse') { hide(); return; }
-    const rect = stage.getBoundingClientRect();
-    const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
-    const blocked = e.target instanceof Element && e.target.closest(blockSelector);
-    if (!inside || hasModal() || blocked) { hide(); return; }
-    if (!crosshair.isConnected) stage.append(crosshair);
-    crosshair.style.transform = 'translate3d(' + e.clientX + 'px,' + e.clientY + 'px,0)';
-    if (!active) {
-      active = true;
-      crosshair.classList.add('is-visible');
-    }
-    if (crosshair.isConnected && getComputedStyle(crosshair).display !== 'none') {
-      setCursorHidden(true);
-    } else {
-      setCursorHidden(false);
-    }
-  };
-  window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
-  window.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') hide(); }, { passive: true, capture: true });
-  window.addEventListener('pointercancel', hide, { passive: true, capture: true });
-  window.addEventListener('touchstart', hide, { passive: true, capture: true });
-  window.addEventListener('pointerout', e => { if (!e.relatedTarget) hide(); }, true);
-  window.addEventListener('blur', hide);
-  window.addEventListener('pagehide', hide);
-  document.addEventListener('mouseleave', hide);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); });
-  window.addEventListener('keydown', e => {
-    if (e.key !== 'Tab' || e.defaultPrevented || hasModal()) return;
-    const t = e.target;
-    if (t instanceof Element && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-    e.preventDefault();
-    const player = getPlayer();
-    if (player && document.activeElement !== player) {
-      try { player.focus({ preventScroll: true }); } catch {}
-    }
-  }, true);
-  const modalObserver = new MutationObserver(() => { if (hasModal()) hide(); });
-  modalObserver.observe(document.body, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
-  hide();
-})();
+// 准星浮层与防丢鼠标逻辑已统一迁入 crosshair-control.mjs；此处保留 Tab 键防浏览器切焦点。
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.defaultPrevented || crosshairControl?.hasModal?.()) return;
+  const t = e.target;
+  if (t instanceof Element && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  e.preventDefault();
+  const player = crosshairControl?.getPlayer?.() || playerInstance || stageEl.querySelector('swf2es-player');
+  if (player && document.activeElement !== player) {
+    try { player.focus({ preventScroll: true }); } catch {}
+  }
+}, true);
 
 </script>
 </body>
