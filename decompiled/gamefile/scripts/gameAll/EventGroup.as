@@ -1092,7 +1092,7 @@ package gameAll
                else if(b1 is SubBody)
                {
                }
-               if(Game.gameData.modOneHit && (b1 is HeroCarBody || b1 is SubBody))
+               if(Game.gameData.modOneHit && (b1 is HeroCarBody || (b1 is SubBody && b1.father is HeroCarBody)))
                {
                   hurt0 = b0.define.maxLife + 1;
                }
