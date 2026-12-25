@@ -170,7 +170,20 @@ package sound
          }
          this.masterVolume = Math.max(0,Math.min(1,initialVolume));
          this.effectsVolume = this.quantizePercent(this.masterVolume);
-         SoundMixer.soundTransform = new SoundTransform(this.baseOutputGain);
+         this.syncGlobalOutputGain();
+      }
+      
+      private function syncGlobalOutputGain() : void
+      {
+         try
+         {
+            var hasSfx:Boolean = this.effectsVolume > 0 && this.soundVolume > 0;
+            var hasBgm:Boolean = this.musicVolume > 0 && (this.bgmEnabled || this.recommendedBGMEnabled || this.customPlaylistBGMEnabled);
+            SoundMixer.soundTransform = new SoundTransform(hasSfx || hasBgm ? this.baseOutputGain : 0);
+         }
+         catch(error:Error)
+         {
+         }
       }
       
       private function syncDisplayEffectsTransform() : *
@@ -343,6 +356,7 @@ package sound
          var n:* = undefined;
          var s0:OneSound = null;
          this.soundVolume = Math.max(0,Math.min(1,value));
+         this.syncGlobalOutputGain();
          for(n in this.arr)
          {
             s0 = this.arr[n];
@@ -375,8 +389,8 @@ package sound
          var gain:Number = 0;
          this.masterVolume = Math.max(0,Math.min(1,value));
          gain = this.quantizePercent(this.masterVolume);
-         SoundMixer.soundTransform = new SoundTransform(this.baseOutputGain);
          this.effectsVolume = gain;
+         this.syncGlobalOutputGain();
          this.syncDisplayEffectsTransform();
          for(n in this.arr)
          {
@@ -393,6 +407,7 @@ package sound
          var n:* = undefined;
          var s0:OneSound = null;
          this.effectsVolume = this.quantizePercent(value);
+         this.syncGlobalOutputGain();
          this.syncDisplayEffectsTransform();
          for(n in this.arr)
          {
@@ -482,6 +497,7 @@ package sound
          var n:* = undefined;
          var s0:OneMusic = null;
          this.musicVolume = Math.max(0,Math.min(1,value));
+         this.syncGlobalOutputGain();
          this.externalBGMSendVolume();
          for(n in this.arr2)
          {
@@ -503,6 +519,7 @@ package sound
             this.recommendedBGMEnabled = false;
             this.customPlaylistBGMEnabled = false;
          }
+         this.syncGlobalOutputGain();
          if(this.externalBGMReady)
          {
             if(!value)
@@ -538,6 +555,7 @@ package sound
             this.customPlaylistBGMEnabled = false;
          }
          this.restartCurrentExternalBGM();
+         this.syncGlobalOutputGain();
          this.syncFlashMusicGain();
       }
 
@@ -556,6 +574,7 @@ package sound
          {
             this.externalBGMRequest("/api/bgm/stop");
          }
+         this.syncGlobalOutputGain();
          this.syncFlashMusicGain();
       }
 

@@ -127,8 +127,8 @@ package body.image
             {
                return;
             }
-            mc0.gotoAndPlay(1);
             addChildAt(mc0.mc,0);
+            mc0.gotoAndPlay(1);
             this.isPlaying = true;
          }
       }
@@ -234,19 +234,16 @@ package body.image
       protected function clearNowMC() : *
       {
          var mc0:SingleMovieclip = null;
-         var xxxd:* = undefined;
          if(this.nowIndex >= 0)
          {
             mc0 = this.mc_arr[this.nowIndex];
-            mc0.gotoAndStop(1);
-            if(mc0.mc.parent != this)
+            if(mc0 != null)
             {
-               xxxd = 0;
-               xxxd += 0;
-            }
-            else
-            {
-               this.removeChild(mc0.mc);
+               if(mc0.mc != null && mc0.mc.parent == this)
+               {
+                  this.removeChild(mc0.mc);
+               }
+               mc0.gotoAndStop(1);
             }
          }
       }
@@ -254,14 +251,16 @@ package body.image
       public function clearAllMC() : *
       {
          var n:* = undefined;
-         var n2:int = 0;
-         for(n in this.mc_arr)
-         {
-            this.mc_arr[n].gotoAndStop(1);
-         }
-         for(n2 = 0; n2 <= this.numChildren - 1; n2++)
+         while(this.numChildren > 0)
          {
             this.removeChildAt(0);
+         }
+         for(n in this.mc_arr)
+         {
+            if(this.mc_arr[n] != null)
+            {
+               this.mc_arr[n].gotoAndStop(1);
+            }
          }
       }
       

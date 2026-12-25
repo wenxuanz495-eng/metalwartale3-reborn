@@ -153,3 +153,4 @@ gameAll\define\other\HighDefine.as
 effect\GhostingEffectBMC.as
 enemy\gundam\GundamBody.as
 UI\button\SountoScrollBar.as
+body\image\MultipleImage.as

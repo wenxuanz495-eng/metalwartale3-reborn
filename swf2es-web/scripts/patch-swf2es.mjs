@@ -583,6 +583,77 @@ export function patchSwf2esRuntimeFixes(src) {
     `function(${argVar}){let ${tVar}=globalThis.__mwtTakeRenderSlot(${argVar}).instance.exports;`,
   );
 
+  // S1~S3 + S8~S9: 月球诡异爆炸声根治补丁（真实 Stage 判定、离屏时间轴 StartSound 拦截、首次激活首帧音效延迟补偿、异步过期解码保护）。
+  const anchorS1Host =
+    /function (?<igFn>\w+)\((?<rtVar>\w+)\)\{let (?<tVar>\w+)=(?<mapVar>\w+)\.get\(\k<rtVar>\);return \k<tVar>\|\|\(\k<tVar>=\{get audio\(\)\{return \k<rtVar>\.audio\},get now\(\)\{return \k<rtVar>\.timers\.now\},get frames\(\)\{return \k<rtVar>\.frames\},get frameRate\(\)\{return \k<rtVar>\.frameRate\},soundClip:(?<scArg>\w+)=>\k<rtVar>\.symbols\.soundClip\(\k<scArg>\),ownMix:(?<omArg>\w+)=>\k<omArg>\.object\?\.\$soundMix,get mixer\(\)\{return (?<idFn>\w+)\(\k<rtVar>\)\},scriptSounds\(\)\{(?<ssBody>[\s\S]{0,260}?)\}\}/;
+  const anchorS2Frame =
+    /function (?<itFn>\w+)\((?<hostVar>\w+)\)\{return\{frame\((?<clipVar>\w+),(?<frameVar>\w+)\)\{if\(!\k<hostVar>\.audio\)return;let (?<tlVar>\w+)=\k<clipVar>\.timeline,(?<stVar>\w+)=\k<clipVar>\.stream;for\(let (?<itemVar>\w+) of\(\k<stVar>\?\.stream&&\(\k<frameVar>>=\k<stVar>\.stream\.endFrame\?(?<ivFn>\w+)\(\k<hostVar>,\k<stVar>\):\k<stVar>\.stream\.elapsedMs\+=1e3\/\k<hostVar>\.frameRate\),\k<tlVar>\.sounds\.get\(\k<frameVar>\)\?\?\[\]\)\)\{let (?<sndVar>\w+)=(?<lookupFn>function[\s\S]{0,420}?)\}\(\k<clipVar>\.library,\k<itemVar>\);\k<sndVar>&&(?<ikFn>\w+)\(\k<hostVar>,\k<clipVar>,\k<sndVar>,\k<itemVar>\.info\)\}/;
+  const anchorS3Goto =
+    /else for\(let\{display:(?<dVar>\w+),character:(?<cVar>\w+)\}of (?<fVar>\w+)\)\(0,(?<yuExpr>\w+\.\w+)\)\(\k<dVar>,\k<cVar>,this\.library\);(?<eVar>\w+)!==(?<iVar>\w+)&&this\.frameSounds\(\k<eVar>\)\}/;
+  const anchorS3Play =
+    /get isPlaying\(\)\{return this\.\$display\.playing\}play\(\)\{this\.\$display\.playing=!0\}stop\(\)\{this\.\$display\.playing=!1\}/;
+  const anchorS3Advance =
+    /advance\(\)\{if\(this\.fresh\)\{this\.fresh=!1;return\}/;
+  const anchorS9Async =
+    /(?<promVar>\w+)\.then\((?<sndObj>\w+)=>\{(?<recVar>\w+)\.decoding=!1;let (?<elVar>\w+)=Math\.max\(0,(?<hostVar>\w+)\.now-\k<recVar>\.started\);\k<recVar>\.stopped\|\|(?<clipArg>\w+)&&!\(\k<elVar><\k<recVar>\.duration\)\|\|\(\k<recVar>\.playing=\k<sndObj>\.play\((?<inVar>\w+),(?<loopVar>\w+),(?<iyFn>\w+)\(\k<hostVar>,(?<ownVar>\w+)\),\k<clipArg>\?\{\.\.\.(?<optVar>\w+),atMs:\k<elVar>\}:\k<optVar>\)\)\},/;
+
+  const missingAudio = [];
+  if (!anchorS1Host.test(code)) missingAudio.push('S1(iG 音频宿主暴露 isOnStage)');
+  if (!anchorS2Frame.test(code)) missingAudio.push('S2(iT.frame 离屏时间轴音效拦截)');
+  if (!anchorS3Goto.test(code)) missingAudio.push('S3a(gotoFrame 首帧音效延迟补偿)');
+  if (!anchorS3Play.test(code)) missingAudio.push('S3b(MovieClip.play 首帧音效延迟补偿)');
+  if (!anchorS3Advance.test(code)) missingAudio.push('S3c(advance 独立自播特效首帧补偿)');
+  if (!anchorS9Async.test(code)) missingAudio.push('S9(ix 异步解码过期保护)');
+  if (missingAudio.length) {
+    throw new Error(`swf2es.js 音频修复锚点未命中：${missingAudio.join('、')}`);
+  }
+
+  code = code.replace(anchorS1Host, (_, ...args) => {
+    const g = args[args.length - 1];
+    const rt = g.rtVar;
+    const t = g.tVar;
+    return `function ${g.igFn}(${rt}){let ${t}=${g.mapVar}.get(${rt});return ${t}||(${t}={get audio(){return ${rt}.audio},get now(){return ${rt}.timers.now},get frames(){return ${rt}.frames},get frameRate(){return ${rt}.frameRate},soundClip:${g.scArg}=>${rt}.symbols.soundClip(${g.scArg}),ownMix:${g.omArg}=>${g.omArg}.object?.$soundMix,get mixer(){return ${g.idFn}(${rt})},isOnStage(__d){let __st=${rt}.stage;if(!__st)return!1;for(let __n=__d;__n;__n=__n.parent)if(__n===__st)return!0;return!1},scriptSounds(){${g.ssBody}}}`;
+  });
+
+  code = code.replace(anchorS2Frame, (_, ...args) => {
+    const g = args[args.length - 1];
+    const host = g.hostVar;
+    const clip = g.clipVar;
+    const frm = g.frameVar;
+    const tl = g.tlVar;
+    const st = g.stVar;
+    const item = g.itemVar;
+    const snd = g.sndVar;
+    // 注意：循环内部原代码 `let e = function(...)` 会遮蔽外层帧号参数 `e`，必须提前缓存 `__mwtFrm`！
+    return `function ${g.itFn}(${host}){return{isOnStage(__d){return ${host}.isOnStage?${host}.isOnStage(__d):!0},frame(${clip},${frm}){if(!${host}.audio)return;const __mwtFrm=${frm};let ${tl}=${clip}.timeline,${st}=${clip}.stream;const __onStage=${host}.isOnStage?${host}.isOnStage(${clip}):!0,__pf=globalThis.__mwtPendingF1??(globalThis.__mwtPendingF1=new WeakSet),__ad=globalThis.__mwtAudioDiag??(globalThis.__mwtAudioDiag={suppressedOffstage:0,deferredFlushed:0,staleAsyncDropped:0,onStagePlayed:0});for(let ${item} of(${st}?.stream&&(__mwtFrm>=${st}.stream.endFrame?${g.ivFn}(${host},${st}):${st}.stream.elapsedMs+=1e3/${host}.frameRate),${tl}.sounds.get(__mwtFrm)??[])){let ${snd}=${g.lookupFn}}(${clip}.library,${item});if(!${snd})continue;if(!__onStage){if(1===__mwtFrm&&${item}.info&&!${item}.info.stop)__pf.add(${clip});__ad.suppressedOffstage++;continue}if(1===__mwtFrm)__pf.delete(${clip});__ad.onStagePlayed++;${g.ikFn}(${host},${clip},${snd},${item}.info)}`;
+  });
+
+  code = code.replace(anchorS3Goto, (_, ...args) => {
+    const g = args[args.length - 1];
+    const e = g.eVar;
+    const i = g.iVar;
+    return `else for(let{display:${g.dVar},character:${g.cVar}}of ${g.fVar})(0,${g.yuExpr})(${g.dVar},${g.cVar},this.library);if(${e}!==${i}){if(1===${e})globalThis.__mwtPendingF1?.delete(this);this.frameSounds(${e})}else if(1===${e}&&this.playing&&this.library?.sounds?.isOnStage?.(this)){const __pf=globalThis.__mwtPendingF1,__ad=globalThis.__mwtAudioDiag;if(__pf&&__pf.has(this)){__pf.delete(this);if(__ad)__ad.deferredFlushed++;this.frameSounds(1)}if(__pf&&this.children&&this.children.length){const __stk=this.children.slice();while(__stk.length){const __ch=__stk.pop();if(!__ch)continue;if(1===__ch.currentFrame&&__pf.has(__ch)){__pf.delete(__ch);if(__ad)__ad.deferredFlushed++;__ch.frameSounds?.(1)}if(__ch.children&&__ch.children.length)for(let __ci=0;__ci<__ch.children.length;__ci++)__stk.push(__ch.children[__ci])}}}}`;
+  });
+
+  code = code.replace(anchorS3Play, () =>
+    `get isPlaying(){return this.$display.playing}play(){let __d=this.$display;__d.playing=!0;if(1===__d.currentFrame&&__d.library?.sounds?.isOnStage?.(__d)){const __pf=globalThis.__mwtPendingF1;if(__pf&&__pf.has(__d)){__pf.delete(__d);if(globalThis.__mwtAudioDiag)globalThis.__mwtAudioDiag.deferredFlushed++;__d.frameSounds(1)}}}stop(){this.$display.playing=!1}`,
+  );
+
+  code = code.replace(anchorS3Advance, () =>
+    `advance(){if(1===this.currentFrame&&this.playing&&this.library?.sounds?.isOnStage?.(this)){const __pf=globalThis.__mwtPendingF1;if(__pf&&__pf.has(this)){__pf.delete(this);if(globalThis.__mwtAudioDiag)globalThis.__mwtAudioDiag.deferredFlushed++;this.frameSounds(1)}}if(this.fresh){this.fresh=!1;return}`,
+  );
+
+  code = code.replace(anchorS9Async, (_, ...args) => {
+    const g = args[args.length - 1];
+    const rec = g.recVar;
+    const el = g.elVar;
+    const host = g.hostVar;
+    const own = g.ownVar;
+    const clip = g.clipArg;
+    const opt = g.optVar;
+    return `${g.promVar}.then(${g.sndObj}=>{${rec}.decoding=!1;let ${el}=Math.max(0,${host}.now-${rec}.started);if(${rec}.stopped||${clip}&&!(${el}<${rec}.duration))return;if(!${clip}&&${el}>250&&${host}.isOnStage&&!${host}.isOnStage(${own})){if(globalThis.__mwtAudioDiag)globalThis.__mwtAudioDiag.staleAsyncDropped++;return}${rec}.playing=${g.sndObj}.play(${g.inVar},${g.loopVar},${g.iyFn}(${host},${own}),${clip}?{...${opt},atMs:${el}}:${opt})},`;
+  });
+
   if (code.includes('new WebAssembly.Module')) {
     throw new Error('swf2es.js 仍残留同步 new WebAssembly.Module 调用');
   }
@@ -611,6 +682,11 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorP: true,
       anchorW: true,
       anchorN: true,
+      anchorS1Host: true,
+      anchorS2Frame: true,
+      anchorS3Goto: true,
+      anchorS3Play: true,
+      anchorS9Async: true,
       wasmPrecompile: {
         keptInstances: keptEntries.length,
         renderModules: renderEntry ? 1 : 0,
