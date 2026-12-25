@@ -251,6 +251,10 @@ package body.hero
          {
             return false;
          }
+         if(!s0.isUnlocked())
+         {
+            return false;
+         }
          var d0:SkillDefine = s0.define;
          var l_d0:OneLevelSkillDefine = s0.levelDefine;
          var name0:String = d0.name;

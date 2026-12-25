@@ -41,6 +41,17 @@ package body.skill
          this.timeUseB = false;
       }
       
+      // 0 级未学习时 levelDefine 为默认空定义（maxNum/maxTime 均为 0），
+      // 1 级及以上至少 maxNum >= 1（time 类技能 maxTime > 0）。
+      public function isUnlocked() : Boolean
+      {
+         if(this.levelDefine == null)
+         {
+            return false;
+         }
+         return this.levelDefine.maxNum > 0 || this.levelDefine.maxTime > 0;
+      }
+      
        public function useSkill() : Boolean
        {
           if(this.getUseB())
@@ -55,7 +66,7 @@ package body.skill
              }
              else if(this.define.skillType == "number")
              {
-                if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+                if(Game.gameData != null && Game.gameData.modNoSkillCooldown && this.isUnlocked())
                 {
                    this.nowNum = this.levelDefine.maxNum;
                 }
@@ -78,7 +89,7 @@ package body.skill
           if(this.define.skillType == "time")
           {
              this.timeUseB = false;
-             if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+             if(Game.gameData != null && Game.gameData.modNoSkillCooldown && this.isUnlocked())
              {
                 this.cool_t = -1;
              }
@@ -95,7 +106,7 @@ package body.skill
           {
              this.timeUseB = false;
           }
-          if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+          if(Game.gameData != null && Game.gameData.modNoSkillCooldown && this.isUnlocked())
           {
              this.cool_t = -1;
           }
@@ -105,6 +116,10 @@ package body.skill
       {
          if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
          {
+            if(!this.isUnlocked())
+            {
+               return false;
+            }
             return this.enabled;
          }
          if(!this.enabled)
@@ -151,7 +166,7 @@ package body.skill
       
       private function numberTimer() : *
       {
-         if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+         if(Game.gameData != null && Game.gameData.modNoSkillCooldown && this.isUnlocked())
          {
             this.nowNum = this.levelDefine.maxNum;
             this.cool_t = -1;
@@ -181,7 +196,7 @@ package body.skill
       
       private function timeTimer() : *
       {
-         var noCoolB:Boolean = Game.gameData != null && Game.gameData.modNoSkillCooldown;
+         var noCoolB:Boolean = Game.gameData != null && Game.gameData.modNoSkillCooldown && this.isUnlocked();
          if(this.timeUseB)
          {
             if(this.time_t <= 0)

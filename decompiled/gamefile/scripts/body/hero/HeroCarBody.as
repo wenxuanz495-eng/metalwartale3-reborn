@@ -182,7 +182,7 @@ import body.skill.SpeedUpSkill;
 
       public function canUseAirGravity() : Boolean
       {
-         if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+         if(Game.gameData != null && Game.gameData.modNoSkillCooldown && this.airGravityMaxCharges > 0)
          {
             return true;
          }
@@ -224,7 +224,7 @@ import body.skill.SpeedUpSkill;
 
       public function consumeAirGravity() : Boolean
       {
-         if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+         if(Game.gameData != null && Game.gameData.modNoSkillCooldown && this.airGravityMaxCharges > 0)
          {
             return true;
          }
