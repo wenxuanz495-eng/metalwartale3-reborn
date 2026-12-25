@@ -1330,7 +1330,12 @@ package UI
       private function onTabKeyUp(e:KeyboardEvent) : void
       {
          var st:* = Game.gameSprite != null ? Game.gameSprite.stage : null;
-         if(e == null || e.keyCode != Keyboard.TAB || st == null)
+         var bagKey:int = int(Game.keysGroup.getBinding("bag"));
+         if(bagKey <= 0)
+         {
+            bagKey = Keyboard.TAB;
+         }
+         if(e == null || e.keyCode != bagKey || st == null)
          {
             return;
          }

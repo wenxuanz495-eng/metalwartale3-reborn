@@ -3,6 +3,7 @@ package body.key
    import flash.events.KeyboardEvent;
    import flash.text.TextField;
    import flash.text.TextFieldType;
+   import flash.ui.Keyboard;
    
    public class KeysGroup
    {
@@ -16,6 +17,8 @@ package body.key
        public var skillKeys:Object = {"rocket":81,"plasma":69,"change":70,"lighting":32,"jump":87};
 
       public var menuKey:int = 27;
+
+      public var bagKey:int = Keyboard.TAB;
       
       public function KeysGroup()
       {
@@ -35,6 +38,7 @@ package body.key
           if(action == "jump") return int(this.moveKeys[2]);
           if(action == "interact") return int(this.moveKeys[3]);
           if(action == "menu") return this.menuKey;
+          if(action == "bag") return this.bagKey;
           if(action.indexOf("weapon") == 0) return int(this.weaponKeys[int(action.substr(6))]);
           if(action == "jumpSkill") return int(this.skillKeys["jump"]);
           return int(this.skillKeys[action]);
@@ -47,6 +51,7 @@ package body.key
           else if(action == "jump") this.moveKeys[2] = code;
           else if(action == "interact") this.moveKeys[3] = code;
           else if(action == "menu") this.menuKey = code;
+          else if(action == "bag") this.bagKey = code;
           else if(action.indexOf("weapon") == 0) this.weaponKeys[int(action.substr(6))] = code;
           else if(action == "jumpSkill") this.skillKeys["jump"] = code;
           else this.skillKeys[action] = code;
@@ -58,6 +63,7 @@ package body.key
           this.weaponKeys = [49,50,51,52,53,54,55,56];
           this.skillKeys = {"rocket":81,"plasma":69,"change":70,"lighting":32,"jump":87};
           this.menuKey = 27;
+          this.bagKey = Keyboard.TAB;
        }
       
       public function gamingInit() : *

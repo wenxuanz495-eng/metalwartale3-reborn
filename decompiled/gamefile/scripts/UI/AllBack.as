@@ -145,9 +145,9 @@ package UI
 
       private var keyButtons:Array = [];
 
-      private var keyActions:Array = ["moveLeft","moveRight","jump","interact","weapon0","weapon1","weapon2","weapon3","weapon4","weapon5","weapon6","weapon7","rocket","plasma","change","lighting","jumpSkill","menu"];
+      private var keyActions:Array = ["moveLeft","moveRight","jump","interact","weapon0","weapon1","weapon2","weapon3","weapon4","weapon5","weapon6","weapon7","rocket","plasma","change","lighting","jumpSkill","menu","bag"];
 
-      private var keyLabels:Array = ["左移","右移","推进/跳跃","下降/传送","武器 1","武器 2","武器 3","武器 4","武器 5","武器 6","武器 7","武器 8","火箭推进器","等离子护盾","机甲","卫星闪电炮","反重力装置","菜单/设置"];
+      private var keyLabels:Array = ["左移","右移","推进/跳跃","下降/传送","武器 1","武器 2","武器 3","武器 4","武器 5","武器 6","武器 7","武器 8","火箭推进器","等离子护盾","机甲","卫星闪电炮","反重力装置","菜单/设置","背包"];
 
       private var capturingKey:int = -1;
       
@@ -385,16 +385,17 @@ package UI
          var i:int = 0;
          var col:int = 0;
          var row:int = 0;
+         var rowStep:Number = 33;
          var label:TextField = null;
          var button:Sprite = null;
          page.y = 88;
           for(i = 0; i < this.keyActions.length; i++)
           {
-             col = i < 8 || i == 17 ? 0 : 1;
-             row = i >= 16 ? 8 : i % 8;
+             col = i < 8 || i >= 17 ? 0 : 1;
+             row = i == 16 ? 8 : (i >= 17 ? i - 9 : i % 8);
             label = this.makeText(this.keyLabels[i],12,16777215,false);
             label.x = col * 145 + 8;
-            label.y = row * 38;
+            label.y = row * rowStep;
             page.addChild(label);
             button = new Sprite();
             button.graphics.beginFill(1973790,1);
@@ -402,7 +403,7 @@ package UI
             button.graphics.drawRect(0,0,68,25);
             button.graphics.endFill();
             button.x = col * 145 + 73;
-            button.y = row * 38 - 2;
+            button.y = row * rowStep - 2;
             button.name = String(i);
             button.buttonMode = true;
             button.addEventListener(MouseEvent.CLICK,this.beginKeyCapture);
@@ -1709,6 +1710,7 @@ package UI
 
       private function keyName(code:int) : String
       {
+         if(code == Keyboard.TAB) return "TAB";
          if(code == Keyboard.SPACE) return "SPACE";
          if(code == Keyboard.ESCAPE) return "ESC";
          if(code == Keyboard.LEFT) return "LEFT";
@@ -1735,7 +1737,7 @@ package UI
 
       private function isSupportedBinding(code:int) : Boolean
       {
-         if(code == Keyboard.SPACE || code == Keyboard.ESCAPE) return true;
+         if(code == Keyboard.TAB || code == Keyboard.SPACE || code == Keyboard.ESCAPE) return true;
          if(code >= Keyboard.LEFT && code <= Keyboard.DOWN) return true;
          if(code >= 48 && code <= 57) return true;
          if(code >= 65 && code <= 90) return true;

@@ -520,7 +520,7 @@ package UI.shop
          {
             stageW = this.stage.stageWidth;
          }
-         var pt:Point = new Point(stageW / 2,30);
+         var pt:Point = new Point(stageW / 2,32);
          if(this.stage != null)
          {
             pt = this.globalToLocal(pt);
