@@ -326,6 +326,14 @@
   let swf2esConfigured = false;
   let sessionTouchedSave = false;
 
+  const bgmManager = window.MwtSave.createBgmManager({
+    readDefaultTrackBlob: async rel => {
+      const r = await nativeFetch(rel);
+      if (!r.ok) throw new Error('missing ' + rel);
+      return r.blob();
+    },
+  });
+
   const saveManager = window.MwtSave.createSaveManager({
     mode: 'multi',
     getEmptyTemplateBytes: () => readResource('swf/empty-save-template.bin'),
@@ -454,7 +462,7 @@
     getPlayer: () => playerInstance,
     getState: () => state,
     statusEl,
-    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden) || (crosshairControl?.modalEl && !crosshairControl.modalEl.hidden) || (hudLayoutControl?.modalEl && !hudLayoutControl.modalEl.hidden)),
+    isModalOpen: () => Boolean((modifierUi?.modalEl && !modifierUi.modalEl.hidden) || (saveUi?.modalEl && !saveUi.modalEl.hidden) || (fpsControl?.modalEl && !fpsControl.modalEl.hidden) || (touchControls?.modalEl && !touchControls.modalEl.hidden) || (crosshairControl?.modalEl && !crosshairControl.modalEl.hidden) || (hudLayoutControl?.modalEl && !hudLayoutControl.modalEl.hidden) || (bgmManager?.modalEl && !bgmManager.modalEl.hidden)),
     onHardRecover: async () => {
       await mountAndLoadPlayer();
       statusEl.textContent = '已从切屏/截屏异常中恢复至主题界面';
@@ -481,6 +489,7 @@
       touchControls?.close();
       crosshairControl?.close();
       hudLayoutControl?.close();
+      bgmManager?.closeLibraryModal?.();
       lockOverlay?.showLost(reason);
     },
   });
@@ -507,21 +516,22 @@
     },
   });
 
-  async function handleApi(key, method, body) {
-    if (key === 'api/game-save') {
+  async function handleApi(apiPath, requestUrl, init) {
+    const method = String((init && init.method) || 'GET').toUpperCase();
+    const body = init && init.body != null ? init.body : null;
+    if (apiPath === 'api/game-save') {
       sessionTouchedSave = true;
     }
-    const saveRes = await saveManager.handleApiRequest(key, method, body);
+    const saveRes = await saveManager.handleApiRequest(apiPath, method, body);
     if (saveRes) {
       if (saveRes.bytes) return reply(saveRes.bytes, saveRes.status, saveRes.type);
       return textReply(saveRes.text ?? '', saveRes.status, saveRes.type);
     }
-    const hudRes = hudLayoutControl?.handleApiRequest?.(key, method, body);
+    const hudRes = hudLayoutControl?.handleApiRequest?.(apiPath, method, body);
     if (hudRes) {
       return textReply(hudRes.text ?? '', hudRes.status ?? 200, hudRes.type ?? 'application/json; charset=utf-8');
     }
-    if (key === 'api/bgm/status') return textReply('{"ready":false}', 200, 'application/json; charset=utf-8');
-    if (key === 'api/bgm/catalog') return textReply('{"tracks":[]}', 200, 'application/json; charset=utf-8');
+    if (apiPath.startsWith('api/bgm/')) return bgmManager.handleApi(apiPath, requestUrl, init);
     if (method === 'POST') return textReply('ok', 200);
     return textReply('{}', 200, 'application/json; charset=utf-8');
   }
@@ -534,7 +544,15 @@
     const key = normalizePath(url);
     if (key === null) return textReply('', 400);
 
-    if (key.startsWith('api/')) return handleApi(key, method, body);
+    if (key.startsWith('api/')) {
+      const apiRes = await handleApi(key, url, { method, body });
+      if (typeof Response !== 'undefined' && apiRes instanceof Response) {
+        const bytes = new Uint8Array(await apiRes.arrayBuffer());
+        const type = apiRes.headers.get('content-type') || 'application/json; charset=utf-8';
+        return reply(bytes, apiRes.status, type);
+      }
+      return apiRes;
+    }
 
     // 公告文件：真实文本由构建产物提供；旧名回退到游戏更新公告。
     if (key === '公告.txt' || key === '游戏公告.txt') {
