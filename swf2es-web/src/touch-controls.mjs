@@ -531,7 +531,7 @@ export function mountTouchControls(options = {}) {
     '<div data-mwt-touch-pill="fullscreen">全屏</div>' +
     '<div data-mwt-touch-pill="fps">-- FPS</div>' +
     '<div data-mwt-touch-pill="crosshair">准星</div>' +
-    '<button type="button" class="mwt-touch-pill-btn" data-mwt-touch-pill="hud-layout" title="自定义战斗界面布局">布局</button>' +
+    '<div data-mwt-touch-pill="hud-layout" title="自定义战斗界面布局">布局</div>' +
     '<div data-mwt-touch-pill="settings">⚙</div>';
   rootEl.append(pillEl);
   const pillToggle = pillEl.querySelector('[data-mwt-touch-pill="toggle"]');
