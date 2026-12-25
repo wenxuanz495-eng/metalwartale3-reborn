@@ -144,6 +144,14 @@ package body.motion
       public function toAirGravity() : *
       {
          ++this.airJumpNow;
+         if(!(this.JUMP_VY > 0))
+         {
+            this.JUMP_VY = Math.sqrt(2 * this.JUMP_H * this.F_G);
+         }
+         if(!(this.JUMP_VY > 0))
+         {
+            this.JUMP_VY = Math.sqrt(2 * 100 * 2);
+         }
          this.vy0 = -this.JUMP_VY;
       }
 

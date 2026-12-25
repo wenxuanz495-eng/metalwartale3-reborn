@@ -182,6 +182,10 @@ import body.skill.SpeedUpSkill;
 
       public function canUseAirGravity() : Boolean
       {
+         if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+         {
+            return true;
+         }
          // Skill level controls stored charges; one airborne sequence is capped separately.
          return this.airGravityCharges > 0 && this.mot.airJumpNow < 10;
       }
@@ -220,6 +224,10 @@ import body.skill.SpeedUpSkill;
 
       public function consumeAirGravity() : Boolean
       {
+         if(Game.gameData != null && Game.gameData.modNoSkillCooldown)
+         {
+            return true;
+         }
          if(!this.canUseAirGravity())
          {
             return false;
