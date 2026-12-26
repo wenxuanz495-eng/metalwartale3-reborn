@@ -13,7 +13,9 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -24,6 +26,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -52,6 +55,11 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private WebViewAssetLoader assetLoader;
     private ValueCallback<Uri[]> filePathCallback;
+    private FrameLayout rootLayout;
+    private FrameLayout customViewContainer;
+    private WebChromeClient webChromeClient;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
     private long lastBackPressedAt = 0L;
 
     @Override
@@ -70,8 +78,22 @@ public class MainActivity extends AppCompatActivity {
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
+
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.BLACK);
+        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        customViewContainer = new FrameLayout(this);
+        customViewContainer.setBackgroundColor(Color.BLACK);
+        customViewContainer.setVisibility(View.GONE);
+        rootLayout.addView(customViewContainer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
         configureWebView(webView);
-        setContentView(webView);
+        setContentView(rootLayout);
 
         // 禁止系统深色模式 / 强制暗黑反色影响 WebView 与页面（否则 2D canvas 白字会被反成深灰）。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -91,6 +113,13 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (customView != null) {
+                    if (webChromeClient != null) {
+                        webChromeClient.onHideCustomView();
+                    }
+                    lastBackPressedAt = 0L;
+                    return;
+                }
                 long now = System.currentTimeMillis();
                 if (now - lastBackPressedAt <= DOUBLE_BACK_INTERVAL_MS) {
                     lastBackPressedAt = 0L;
@@ -133,7 +162,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        view.setWebChromeClient(new WebChromeClient() {
+        webChromeClient = new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(
                     WebView webView,
@@ -141,7 +170,65 @@ public class MainActivity extends AppCompatActivity {
                     FileChooserParams params) {
                 return openFileChooser(callback);
             }
-        });
+
+            @Override
+            public void onShowCustomView(View customView, CustomViewCallback callback) {
+                if (customView == null) {
+                    if (callback != null) {
+                        callback.onCustomViewHidden();
+                    }
+                    return;
+                }
+                if (MainActivity.this.customView != null) {
+                    onHideCustomView();
+                }
+                MainActivity.this.customView = customView;
+                customViewCallback = callback;
+                if (customView.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) customView.getParent()).removeView(customView);
+                }
+                if (customViewContainer != null) {
+                    customViewContainer.removeAllViews();
+                    customViewContainer.addView(customView, new FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            Gravity.CENTER));
+                    customViewContainer.setVisibility(View.VISIBLE);
+                }
+                if (webView != null) {
+                    webView.setVisibility(View.GONE);
+                }
+                applyImmersiveFullscreen();
+            }
+
+            @Override
+            public void onHideCustomView() {
+                View currentView = MainActivity.this.customView;
+                CustomViewCallback callback = customViewCallback;
+                MainActivity.this.customView = null;
+                customViewCallback = null;
+                if (currentView != null) {
+                    if (currentView.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) currentView.getParent()).removeView(currentView);
+                    }
+                    if (customViewContainer != null) {
+                        customViewContainer.removeView(currentView);
+                    }
+                }
+                if (customViewContainer != null) {
+                    customViewContainer.removeAllViews();
+                    customViewContainer.setVisibility(View.GONE);
+                }
+                if (webView != null) {
+                    webView.setVisibility(View.VISIBLE);
+                }
+                if (callback != null) {
+                    callback.onCustomViewHidden();
+                }
+                applyImmersiveFullscreen();
+            }
+        };
+        view.setWebChromeClient(webChromeClient);
 
         view.addJavascriptInterface(new MwtAndroidBridge(), "MwtAndroid");
     }
@@ -459,6 +546,15 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public boolean isAndroidApp() {
             return true;
+        }
+
+        @JavascriptInterface
+        public void reapplyFullscreen() {
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    applyImmersiveFullscreen();
+                }
+            });
         }
     }
 

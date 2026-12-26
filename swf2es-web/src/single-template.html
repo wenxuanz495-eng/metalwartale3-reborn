@@ -105,6 +105,44 @@
   }
   :fullscreen header, :fullscreen footer { display: none; }
   :fullscreen #stage { width: min(100vw, calc(100dvh * 12 / 7)); }
+  html.mwt-pseudo-fs,
+  html.mwt-pseudo-fs body {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  html.mwt-pseudo-fs body { display: block; }
+  html.mwt-pseudo-fs main {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  html.mwt-pseudo-fs header,
+  html.mwt-pseudo-fs footer,
+  html.mwt-pseudo-fs .bar { display: none !important; }
+  html.mwt-pseudo-fs #stage {
+    width: min(100vw, calc(100vh * 12 / 7));
+    width: min(100vw, calc(100dvh * 12 / 7));
+    height: auto;
+    max-width: none;
+    max-height: 100vh;
+    max-height: 100dvh;
+    aspect-ratio: 12 / 7;
+    margin: 0;
+    padding: 0;
+  }
   #boot {
     position: fixed;
     inset: 0;
@@ -693,19 +731,75 @@ lockOverlay = window.MwtSave.createTabLockOverlay({
   }
 })();
 
-$('fullscreen').addEventListener('click', () => {
-  if (document.fullscreenElement) {
-    document.exitFullscreen?.();
-    return;
-  }
-  try {
-    if (document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    } else {
-      stageEl.requestFullscreen?.();
-    }
-  } catch {}
-});
+// 统一全屏控制器：安卓 APK 走伪全屏并确保系统栏隐藏；PC/移动浏览器优先原生全屏，失败时静默降级。
+(() => {
+  const root = document.documentElement;
+  const PSEUDO_CLASS = 'mwt-pseudo-fs';
+  const nativeFullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  const isAndroidApp = () => {
+    try { return Boolean(window.MwtAndroid?.isAndroidApp?.()); } catch { return false; }
+  };
+  const setPseudoFullscreen = on => {
+    if (on) root.classList.add(PSEUDO_CLASS);
+    else root.classList.remove(PSEUDO_CLASS);
+    try { window.MwtAndroid?.reapplyFullscreen?.(); } catch {}
+    window.dispatchEvent(new Event('mwt-fullscreenchange'));
+    window.dispatchEvent(new Event('resize'));
+  };
+  const controller = {
+    isFullscreen() {
+      return Boolean(nativeFullscreenElement() || root.classList.contains(PSEUDO_CLASS));
+    },
+    enter() {
+      if (controller.isFullscreen()) return;
+      if (isAndroidApp() || typeof root.requestFullscreen !== 'function') {
+        setPseudoFullscreen(true);
+        return;
+      }
+      try {
+        const result = root.requestFullscreen();
+        if (result && typeof result.catch === 'function') {
+          result.catch(() => setPseudoFullscreen(true));
+        }
+      } catch {
+        setPseudoFullscreen(true);
+      }
+    },
+    exit() {
+      if (nativeFullscreenElement()) {
+        try {
+          if (typeof document.exitFullscreen === 'function') {
+            document.exitFullscreen().catch(() => {});
+          } else if (typeof document.webkitExitFullscreen === 'function') {
+            document.webkitExitFullscreen();
+          }
+        } catch {}
+      }
+      if (root.classList.contains(PSEUDO_CLASS)) {
+        setPseudoFullscreen(false);
+      }
+    },
+    toggle() {
+      if (isAndroidApp() || typeof root.requestFullscreen !== 'function') {
+        setPseudoFullscreen(!controller.isFullscreen());
+        return;
+      }
+      if (controller.isFullscreen()) controller.exit();
+      else controller.enter();
+    },
+  };
+  window.__mwtFullscreen = controller;
+
+  const button = $('fullscreen');
+  const syncFullscreenButton = () => {
+    if (button) button.textContent = controller.isFullscreen() ? '退出全屏' : '全屏';
+  };
+  if (button) button.addEventListener('click', () => controller.toggle());
+  document.addEventListener('fullscreenchange', syncFullscreenButton);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+  window.addEventListener('mwt-fullscreenchange', syncFullscreenButton);
+  syncFullscreenButton();
+})();
 
 // 准星浮层与防丢鼠标逻辑已统一迁入 crosshair-control.mjs；此处保留 Tab 键防浏览器切焦点。
 window.addEventListener('keydown', e => {

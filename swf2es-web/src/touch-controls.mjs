@@ -921,11 +921,24 @@ export function mountTouchControls(options = {}) {
         mwtTouchWriteConfig(config);
         applyConfig();
       } else if (action === 'fullscreen') {
-        if (document.fullscreenElement) {
-          document.exitFullscreen?.();
+        if (window.__mwtFullscreen?.toggle) {
+          window.__mwtFullscreen.toggle();
+        } else if (document.fullscreenElement || document.webkitFullscreenElement) {
+          try {
+            if (typeof document.exitFullscreen === 'function') {
+              document.exitFullscreen().catch(() => {});
+            } else if (typeof document.webkitExitFullscreen === 'function') {
+              document.webkitExitFullscreen();
+            }
+          } catch {}
         } else {
-          const request = document.documentElement.requestFullscreen || stageEl.requestFullscreen;
-          request?.call(document.documentElement.requestFullscreen ? document.documentElement : stageEl);
+          try {
+            if (typeof document.documentElement.requestFullscreen === 'function') {
+              document.documentElement.requestFullscreen().catch(() => {});
+            } else if (typeof document.documentElement.webkitRequestFullscreen === 'function') {
+              document.documentElement.webkitRequestFullscreen();
+            }
+          } catch {}
         }
       } else if (action === 'fps') {
         window.__mwtFps?.open?.();
@@ -1338,9 +1351,23 @@ export function mountTouchControls(options = {}) {
     if (event.key === 'Escape' && !modalEl.hidden) close();
   });
   function syncFullscreenPill() {
-    if (pillFullscreen) pillFullscreen.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+    if (!pillFullscreen) return;
+    let fullscreen = false;
+    try {
+      fullscreen = Boolean(
+        window.__mwtFullscreen?.isFullscreen?.() ||
+        document.fullscreenElement ||
+        document.webkitFullscreenElement
+      );
+    } catch {
+      fullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+    pillFullscreen.textContent = fullscreen ? '退出全屏' : '全屏';
+    pillFullscreen.classList.toggle('is-active', fullscreen);
   }
   document.addEventListener('fullscreenchange', syncFullscreenPill);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenPill);
+  window.addEventListener('mwt-fullscreenchange', syncFullscreenPill);
   syncFullscreenPill();
   const updatePillFps = () => {
     if (!config.enabled) return;
