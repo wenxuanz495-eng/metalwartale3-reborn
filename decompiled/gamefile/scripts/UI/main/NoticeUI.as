@@ -205,7 +205,7 @@ package UI.main
          {
             return;
          }
-         this.wheelTargetY = this.context_mc.y - event.delta * 36;
+         this.wheelTargetY = this.context_mc.y + event.delta * 36;
          if(this.wheelTargetY < this.cover_mc.y - maxScroll)
          {
             this.wheelTargetY = this.cover_mc.y - maxScroll;
