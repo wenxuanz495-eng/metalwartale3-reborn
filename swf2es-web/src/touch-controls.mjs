@@ -73,8 +73,10 @@ function mwtTouchDefaultConfig() {
   return {
     enabled: mwtTouchDetectEnabled(),
     mode: 'dual-fixed',
-    downTriggerS: true,
+    downTriggerS: false,
+    showJumpBtn: true,
     showInteractBtn: true,
+    upTriggerW: false,
     mouseSimulateTouch: false,
     hoverMode: false,
     backgroundRun: true,
@@ -95,9 +97,12 @@ function mwtTouchReadConfig() {
     if (!saved || typeof saved !== 'object') return base;
     if (typeof saved.enabled === 'boolean') base.enabled = saved.enabled;
     if (MWT_TOUCH_MODES.some(item => item.mode === saved.mode)) base.mode = saved.mode;
-    for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'collapsed', 'backgroundRun', 'backgroundMute']) {
+    for (const key of ['showJumpBtn', 'showInteractBtn', 'mouseSimulateTouch', 'collapsed', 'backgroundRun', 'backgroundMute']) {
       if (typeof saved[key] === 'boolean') base[key] = saved[key];
     }
+    // 摇杆方向触发为派生字段：仅在不显示对应独立按键时启用，兼容旧存档并避免状态矛盾。
+    base.upTriggerW = !base.showJumpBtn;
+    base.downTriggerS = !base.showInteractBtn;
     if (Number.isFinite(Number(saved.scale))) base.scale = mwtTouchClamp(saved.scale, 0.7, 1.4);
     if (Number.isFinite(Number(saved.opacity))) base.opacity = mwtTouchClamp(saved.opacity, 0.25, 0.95);
     if (saved.positions && typeof saved.positions === 'object') {
@@ -118,7 +123,14 @@ function mwtTouchReadConfig() {
 function mwtTouchWriteConfig(config) {
   try {
     // hoverMode 不持久化为开启状态，避免重载后卡在查看模式无法点击。
-    const safe = { ...config, hoverMode: false };
+    const safe = {
+      ...config,
+      showJumpBtn: Boolean(config.showJumpBtn),
+      showInteractBtn: Boolean(config.showInteractBtn),
+      upTriggerW: Boolean(config.upTriggerW),
+      downTriggerS: Boolean(config.downTriggerS),
+      hoverMode: false,
+    };
     window.localStorage.setItem(MWT_TOUCH_STORAGE_KEY, JSON.stringify(safe));
   } catch {}
 }
@@ -589,8 +601,8 @@ export function mountTouchControls(options = {}) {
           `).join('')}
         </div>
         <div class="mwt-touch-section-title">功能开关</div>
-        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="downTriggerS"><span>左摇杆下拉自动触发 S 键（进传送门/补给站）</span></label>
-        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="showInteractBtn"><span>显示独立「互动 S」按键</span></label>
+        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="showJumpBtn"><span>独立「跳跃/反重力 W」按键（不勾选则左摇杆向上推触发）</span></label>
+        <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="showInteractBtn"><span>独立「互动 S」按键（不勾选则左摇杆向下拉触发）</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="mouseSimulateTouch"><span>允许电脑鼠标在画面空白处模拟全屏直触射击</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="hoverMode"><span>悬停查看模式（单击正常交互，长按或滑动看物品介绍）</span></label>
         <label class="mwt-touch-row"><input type="checkbox" data-touch-toggle="backgroundRun"><span>后台运行（切后台保持 30 帧省电托管；取消则自动暂停）</span></label>
@@ -654,7 +666,7 @@ export function mountTouchControls(options = {}) {
   }
 
   function syncModal() {
-    for (const key of ['enabled', 'downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode', 'backgroundRun', 'backgroundMute']) {
+    for (const key of ['enabled', 'showJumpBtn', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode', 'backgroundRun', 'backgroundMute']) {
       const input = modalEl.querySelector(`[data-touch-toggle="${key}"]`);
       if (input) input.checked = Boolean(config[key]);
     }
@@ -688,6 +700,7 @@ export function mountTouchControls(options = {}) {
       let show = config.enabled && !collapsed && !hoverActive;
       if (id === 'leftStick') show = show && (mode !== 'left-float' || editMode);
       if (id === 'rightStick') show = show && (mode === 'dual-fixed' || mode === 'left-float' || editMode);
+      if (id === 'jump') show = show && config.showJumpBtn;
       if (id === 'interact') show = show && config.showInteractBtn;
       if (editMode && (id === 'leftStick' || id === 'rightStick')) show = config.enabled && !collapsed;
       ctrl.el.style.display = show ? 'flex' : 'none';
@@ -724,9 +737,17 @@ export function mountTouchControls(options = {}) {
       releaseKey('left', 'stick-left');
       releaseKey('right', 'stick-left');
     }
+    if (config.upTriggerW) {
+      if (ny <= -0.52) pressKey('jump', 'stick-left');
+      else if (ny > -0.42) releaseKey('jump', 'stick-left');
+    } else {
+      releaseKey('jump', 'stick-left');
+    }
     if (config.downTriggerS) {
       if (ny >= 0.52) startSPulse();
       else if (ny < 0.45) stopSPulse();
+    } else {
+      stopSPulse();
     }
   }
 
@@ -780,6 +801,7 @@ export function mountTouchControls(options = {}) {
     if (side === 'left') {
       releaseKey('left', 'stick-left');
       releaseKey('right', 'stick-left');
+      releaseKey('jump', 'stick-left');
       stopSPulse();
     } else {
       releaseAim();
@@ -1223,9 +1245,19 @@ export function mountTouchControls(options = {}) {
     if (partial && typeof partial === 'object') {
       if (typeof partial.enabled === 'boolean') config.enabled = partial.enabled;
       if (MWT_TOUCH_MODES.some(item => item.mode === partial.mode)) config.mode = partial.mode;
-      for (const key of ['downTriggerS', 'showInteractBtn', 'mouseSimulateTouch', 'hoverMode', 'collapsed', 'backgroundRun', 'backgroundMute']) {
+      for (const key of ['mouseSimulateTouch', 'hoverMode', 'collapsed', 'backgroundRun', 'backgroundMute']) {
         if (typeof partial[key] === 'boolean') config[key] = partial[key];
       }
+      if (typeof partial.showJumpBtn === 'boolean') {
+        config.showJumpBtn = partial.showJumpBtn;
+        if (typeof partial.upTriggerW !== 'boolean') config.upTriggerW = !partial.showJumpBtn;
+      }
+      if (typeof partial.upTriggerW === 'boolean') config.upTriggerW = partial.upTriggerW;
+      if (typeof partial.showInteractBtn === 'boolean') {
+        config.showInteractBtn = partial.showInteractBtn;
+        if (typeof partial.downTriggerS !== 'boolean') config.downTriggerS = !partial.showInteractBtn;
+      }
+      if (typeof partial.downTriggerS === 'boolean') config.downTriggerS = partial.downTriggerS;
       if (Number.isFinite(Number(partial.scale))) config.scale = mwtTouchClamp(partial.scale, 0.7, 1.4);
       if (Number.isFinite(Number(partial.opacity))) config.opacity = mwtTouchClamp(partial.opacity, 0.25, 0.95);
       if (partial.positions && typeof partial.positions === 'object') {
@@ -1257,8 +1289,10 @@ export function mountTouchControls(options = {}) {
       aiming: Boolean(aiming),
       scale: config.scale,
       opacity: config.opacity,
-      downTriggerS: Boolean(config.downTriggerS),
+      showJumpBtn: Boolean(config.showJumpBtn),
+      upTriggerW: Boolean(config.upTriggerW),
       showInteractBtn: Boolean(config.showInteractBtn),
+      downTriggerS: Boolean(config.downTriggerS),
       hoverMode: Boolean(config.hoverMode),
       backgroundRun: Boolean(config.backgroundRun),
       backgroundMute: Boolean(config.backgroundMute),
@@ -1320,6 +1354,20 @@ export function mountTouchControls(options = {}) {
     if (!toggle) return;
     if (toggle === 'enabled') {
       setEnabled(target.checked);
+      return;
+    }
+    if (toggle === 'showJumpBtn' || toggle === 'showInteractBtn') {
+      config[toggle] = target.checked;
+      if (toggle === 'showJumpBtn') {
+        config.upTriggerW = !config.showJumpBtn;
+        releaseKey('jump', 'stick-left');
+      } else {
+        config.downTriggerS = !config.showInteractBtn;
+        stopSPulse();
+      }
+      mwtTouchWriteConfig(config);
+      applyConfig();
+      syncModal();
       return;
     }
     config[toggle] = target.checked;
