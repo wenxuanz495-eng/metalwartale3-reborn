@@ -85,6 +85,8 @@ UI\arena\ArenaUI.as
 UI\arena\NewArenaUI.as
 gameAll\level\ArenaLevel.as
 UI\shop\TopDialogBox.as
+UI\dialog\Dialogbox.as
+UI\dialog\Dialogbox2.as
 UI\server\ServerUI.as
 gameAll\define\drop\oneDropDefine.as
 gameAll\define\drop\DropDefine.as

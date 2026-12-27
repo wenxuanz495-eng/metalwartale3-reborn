@@ -131,6 +131,30 @@ package UI.dialog
             w0 = _width;
          }
          var h0:int = lenx * 12 + 30;
+         if(this.text != null)
+         {
+            this.text.wordWrap = true;
+            this.text.multiline = true;
+            var innerW:int = Math.max(w0 - 24, 140);
+            if(innerW > 320)
+            {
+               innerW = 320;
+            }
+            this.text.width = innerW;
+            this.text.height = 400;
+            this.text.text = this.str;
+            var measuredW:int = Math.ceil(this.text.textWidth) + 12;
+            var measuredH:int = Math.ceil(this.text.textHeight) + 14;
+            this.text.text = "";
+            if(measuredW + 28 > w0)
+            {
+               w0 = Math.min(measuredW + 28, 360);
+            }
+            if(measuredH + 28 > h0)
+            {
+               h0 = Math.min(measuredH + 28, 300);
+            }
+         }
          this.show2(w0,h0);
          this.linePoint = _linePoint;
          this.init();
@@ -283,8 +307,10 @@ package UI.dialog
          this.type_t = 0;
          this.text.x = this.sp.x + 13;
          this.text.y = this.sp.y + 13;
-         this.text.width = this.sp.width - 20;
-         this.text.height = this.sp.height - 20;
+         this.text.wordWrap = true;
+         this.text.multiline = true;
+         this.text.width = Math.max(40,this.sp.width - 24);
+         this.text.height = Math.max(30,this.sp.height - 20);
          this.text.visible = true;
          this.loopSp.gotoAndPlay(2);
       }
@@ -305,6 +331,8 @@ package UI.dialog
          var n:* = undefined;
          var bmp00:Bitmap = null;
          this.text = sp0.txt;
+         this.text.wordWrap = true;
+         this.text.multiline = true;
          sp0.removeChild(sp0.txt);
          this.text.text = "";
          addChild(this.text);

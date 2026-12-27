@@ -3,6 +3,7 @@ package UI.dialog
    import fl.motion.Color;
    import flash.display.Bitmap;
    import flash.display.BitmapData;
+   import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
    import flash.display.Graphics;
    import flash.display.MovieClip;
@@ -11,6 +12,7 @@ package UI.dialog
    import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.text.TextField;
+   import flash.utils.Dictionary;
    import gs.TweenLite;
    import gs.easing.Bounce;
    import gs.easing.Strong;
@@ -49,6 +51,8 @@ package UI.dialog
       private var ct:Color = new Color();
       
       private var textSp:MovieClip;
+      
+      private var origTextBounds:Dictionary = new Dictionary(true);
       
       private var text:TextField = new TextField();
       
@@ -125,20 +129,49 @@ package UI.dialog
          this.str = text0;
          var w0:int = 0;
          var h0:int = 0;
+         var innerW:int = 0;
+         var b:Rectangle = null;
+         var contentW:Number = 0;
+         var contentH:Number = 0;
          if(textOrMc)
          {
             this.textSp.gotoAndStop("no");
             this.text.text = text0;
+            this.text.wordWrap = true;
+            this.text.multiline = true;
             lenx = Math.sqrt(this.str.length);
             w0 = lenx * 18 + 60;
             h0 = lenx * 12 + 40;
+            innerW = Math.max(w0 - 36, 160);
+            if(innerW > 420)
+            {
+               innerW = 420;
+            }
+            this.text.width = innerW;
+            this.text.height = 400;
+            this.text.text = text0;
+            w0 = Math.max(w0, Math.min(Math.ceil(this.text.textWidth) + 52, 470));
+            h0 = Math.max(h0, Math.min(Math.ceil(this.text.textHeight) + 50, 320));
          }
          else
          {
             this.text.text = "";
             this.textSp.gotoAndStop(text0);
+            this.fitTextSpFields(this.textSp);
             w0 = this.textSp.width + 40;
             h0 = this.textSp.height + 40;
+            b = this.textSp.getBounds(this.textSp);
+            if(b != null && b.width > 0 && b.height > 0)
+            {
+               contentW = Math.max(this.textSp.width, b.right);
+               contentH = Math.max(this.textSp.height, b.bottom);
+               w0 = Math.ceil(contentW) + 44;
+               h0 = Math.ceil(contentH) + 44;
+               if(w0 > 540)
+               {
+                  w0 = 540;
+               }
+            }
          }
          this.show2(w0,h0);
          this.linePoint = _linePoint;
@@ -300,8 +333,10 @@ package UI.dialog
          this.text.y = this.sp.y + 20;
          if(this.text.text != "")
          {
-            this.text.width = this.sp.width - 35;
-            this.text.height = this.sp.height - 35;
+            this.text.wordWrap = true;
+            this.text.multiline = true;
+            this.text.width = Math.max(40,this.sp.width - 36);
+            this.text.height = Math.max(30,this.sp.height - 32);
          }
          else
          {
@@ -309,6 +344,74 @@ package UI.dialog
             this.text.height = 10;
          }
          this.text.visible = true;
+      }
+      
+      private function fitTextSpFields(container:DisplayObjectContainer) : void
+      {
+         var i:int = 0;
+         var child:DisplayObject = null;
+         var tf:TextField = null;
+         var orig:Object = null;
+         var origW:Number = 0;
+         var origH:Number = 0;
+         var tw:Number = 0;
+         var th:Number = 0;
+         var targetW:Number = 0;
+         if(container == null)
+         {
+            return;
+         }
+         i = 0;
+         while(i < container.numChildren)
+         {
+            child = container.getChildAt(i);
+            tf = child as TextField;
+            if(tf != null)
+            {
+               orig = this.origTextBounds[tf] as Object;
+               if(orig == null)
+               {
+                  orig = {
+                     "w":tf.width,
+                     "h":tf.height,
+                     "ww":tf.wordWrap
+                  };
+                  this.origTextBounds[tf] = orig;
+               }
+               origW = Number(orig.w);
+               origH = Number(orig.h);
+               if(tf.text != null && tf.text != "")
+               {
+                  tf.multiline = true;
+                  if(!Boolean(orig.ww))
+                  {
+                     tf.wordWrap = false;
+                     tf.width = Math.max(origW,20);
+                  }
+                  else
+                  {
+                     tf.wordWrap = true;
+                     tf.width = Math.max(origW,20);
+                  }
+                  tw = Math.ceil(tf.textWidth) + 12;
+                  if(tw < 20)
+                  {
+                     tw = 20;
+                  }
+                  targetW = Math.max(origW,Math.min(tw,460));
+                  tf.wordWrap = true;
+                  tf.width = targetW;
+                  tf.height = Math.max(origH,300);
+                  th = Math.ceil(tf.textHeight) + 14;
+                  tf.height = Math.max(origH,th);
+               }
+            }
+            else if(child is DisplayObjectContainer)
+            {
+               this.fitTextSpFields(child as DisplayObjectContainer);
+            }
+            i++;
+         }
       }
       
       private function hideText() : *
@@ -328,6 +431,8 @@ package UI.dialog
          var bmp00:Bitmap = null;
          addChild(this.line0);
          this.text = sp0.txt;
+         this.text.wordWrap = true;
+         this.text.multiline = true;
          sp0.removeChild(sp0.txt);
          this.text.text = "";
          addChild(this.text);
