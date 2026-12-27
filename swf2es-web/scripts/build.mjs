@@ -14,6 +14,11 @@ import {
   patchSwf2esRenderChunk,
   stripWasmDebugSections,
 } from './patch-swf2es.mjs';
+import {
+  normalizeUiTextFilterMode,
+  shouldProcessUiTextFilterAsset,
+  stripUiTextFiltersFromSwf,
+} from './strip-ui-text-filters.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,14 +83,23 @@ function printHelp() {
   console.log(`用法：node swf2es-web/scripts/build.mjs [选项]
 
 选项：
-  --rebuild-swf        强制先执行 scripts/build_swf.bat 与 scripts/prepare_build_runtime.ps1
-  --only=multi         只生成多文件目录版 dist/web/
-  --only=single        只生成单文件 HTML 版 dist/MWT3-swf2es-single.html
+  --rebuild-swf                强制先执行 scripts/build_swf.bat 与 scripts/prepare_build_runtime.ps1
+  --only=multi                 只生成多文件目录版 dist/web/
+  --only=single                只生成单文件 HTML 版 dist/MWT3-swf2es-single.html
+  --ui-text-filter=<mode>      旧 UI 纯文字滤镜构建期处理模式（默认读 MWT_UI_TEXT_FILTER，缺省 keep）：
+                                 keep             原样保留
+                                 no-bevel         方案 A：仅移除 Bevel 浮雕，保留 Glow 发光
+                                 strip-bevel-glow 方案 B：同时移除 Bevel 与 Glow（推荐兼容）
+                                 strip-all        移除全部旧 UI 文字滤镜
   （默认同时生成两种模式；build/game.swf 或 build/swf/ 缺失时会自动重建）`);
 }
 
 function parseArgs(argv) {
-  const opts = { rebuildSwf: false, only: 'both' };
+  const opts = {
+    rebuildSwf: false,
+    only: 'both',
+    uiTextFilter: normalizeUiTextFilterMode(process.env.MWT_UI_TEXT_FILTER),
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--rebuild-swf') {
@@ -98,6 +112,10 @@ function parseArgs(argv) {
       opts.only = 'multi';
     } else if (arg === '--single-only') {
       opts.only = 'single';
+    } else if (arg.startsWith('--ui-text-filter=')) {
+      opts.uiTextFilter = normalizeUiTextFilterMode(arg.slice('--ui-text-filter='.length));
+    } else if (arg === '--ui-text-filter') {
+      opts.uiTextFilter = normalizeUiTextFilterMode(argv[++i]);
     } else if (arg === '--help' || arg === '-h') {
       printHelp();
       process.exit(0);
@@ -478,8 +496,27 @@ function build(opts) {
 
   // 游戏资源：多文件版直接落盘，单文件版 gzip + base64 内嵌。
   const resourceManifest = {};
+  const uiTextFilterSummary = {
+    mode: opts.uiTextFilter,
+    filesPatched: 0,
+    po3Touched: 0,
+    btnTouched: 0,
+    removedFilters: 0,
+    details: {},
+  };
   for (const [rel, src] of resources) {
-    const raw = fs.readFileSync(src);
+    let raw = fs.readFileSync(src);
+    if (opts.uiTextFilter !== 'keep' && shouldProcessUiTextFilterAsset(rel)) {
+      const stripped = stripUiTextFiltersFromSwf(raw, opts.uiTextFilter);
+      raw = stripped.buffer;
+      if (stripped.stats.modified) {
+        uiTextFilterSummary.filesPatched++;
+        uiTextFilterSummary.po3Touched += stripped.stats.po3Touched;
+        uiTextFilterSummary.btnTouched += stripped.stats.btnTouched;
+        uiTextFilterSummary.removedFilters += stripped.stats.removedFilters;
+        uiTextFilterSummary.details[rel] = stripped.stats;
+      }
+    }
     resourceManifest[rel] = { size: raw.length, sha256: sha256(raw) };
 
     if (buildMultiMode) {
@@ -543,6 +580,7 @@ function build(opts) {
       rel: renderChunkPatch?.rel || null,
       stats: renderChunkPatch?.stats || null,
     },
+    uiTextFilter: uiTextFilterSummary,
     outputs,
     timings: {
       swfBuildMs: swfBuild.ms,
@@ -572,6 +610,14 @@ function printSummary(result) {
   console.log(`构建模式    : ${modes.join(' + ')}`);
   console.log(`资源文件    : ${resourceCount} 个（引擎文件 ${engineCount} 个）`);
   console.log(`SWF 构建    : ${swfBuild.rebuilt ? `已重新构建（${swfBuild.ms} ms）` : '复用已有 build/ 产物'}`);
+  if (manifest.uiTextFilter?.mode && manifest.uiTextFilter.mode !== 'keep') {
+    const uf = manifest.uiTextFilter;
+    console.log(
+      `UI 文字滤镜 : ${uf.mode}（处理 ${uf.filesPatched} 个 UI，PlaceObject3 ${uf.po3Touched} 处 / Button2 ${uf.btnTouched} 处，移除 ${uf.removedFilters} 个滤镜）`,
+    );
+  } else {
+    console.log('UI 文字滤镜 : keep（原样保留）');
+  }
 
   if (outputs.multi) {
     console.log(`多文件目录  : ${path.relative(repoRoot, multiOutDir)}（${outputs.multi.fileCount} 个文件，${formatBytes(outputs.multi.bytes)}）`);
