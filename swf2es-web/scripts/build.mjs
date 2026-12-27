@@ -26,9 +26,53 @@ const singleOutFile = path.join(distDir, 'MWT3-swf2es-single.html');
 const singleShaFile = `${singleOutFile}.sha256.txt`;
 const manifestFile = path.join(distDir, 'build-manifest.json');
 
-const toolsDir = process.env.MWT_WEB_TOOLS || 'D:\\superalloy\\web-tools';
-const swf2esPkgDir = path.join(toolsDir, 'swf2es-packages', 'node_modules', 'swf2es');
-const swf2esDistDir = path.join(swf2esPkgDir, 'dist');
+function isDirectory(dir) {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function resolveDependencyDir(pkgName) {
+  const roots = [];
+  const envDir = process.env.MWT_WEB_TOOLS?.trim();
+  if (envDir) {
+    const resolved = path.resolve(envDir);
+    if (isDirectory(resolved)) roots.push(resolved);
+  }
+  for (const nodeModulesDir of [path.join(webRoot, 'node_modules'), path.join(repoRoot, 'node_modules')]) {
+    if (isDirectory(nodeModulesDir)) roots.push(nodeModulesDir);
+  }
+  for (let depth = 1; depth <= 4; depth++) {
+    const baseDir = path.resolve(repoRoot, ...Array(depth).fill('..'));
+    const webToolsDir = path.join(baseDir, 'web-tools');
+    if (isDirectory(webToolsDir)) roots.push(webToolsDir);
+  }
+
+  const checked = [];
+  for (const root of roots) {
+    for (const candidate of [
+      path.join(root, 'swf2es-packages', 'node_modules', pkgName),
+      path.join(root, 'node_modules', pkgName),
+      path.join(root, pkgName),
+    ]) {
+      checked.push(candidate);
+      if (isDirectory(candidate)) return candidate;
+    }
+  }
+
+  const inspected = checked.length > 0 ? checked.join('、') : '未发现可用的工具目录或 node_modules';
+  throw new Error(
+    `未找到 ${pkgName} 依赖（已检查：${inspected}）。` +
+    '请设置环境变量 `MWT_WEB_TOOLS` 指向依赖目录，或在 `swf2es-web/` 下安装 `swf2es` 与 `playwright-core`。',
+  );
+}
+
+function resolveSwf2esDirs() {
+  const swf2esPkgDir = resolveDependencyDir('swf2es');
+  return { swf2esPkgDir, swf2esDistDir: path.join(swf2esPkgDir, 'dist') };
+}
 
 function printHelp() {
   console.log(`用法：node swf2es-web/scripts/build.mjs [选项]
@@ -173,6 +217,7 @@ function ensureSwfBuild(rebuild) {
 }
 
 function readSwf2esInfo() {
+  const { swf2esPkgDir, swf2esDistDir } = resolveSwf2esDirs();
   const pkgFile = path.join(swf2esPkgDir, 'package.json');
   if (!fs.existsSync(pkgFile)) throw new Error(`缺少 swf2es package.json：${pkgFile}`);
   const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
@@ -195,6 +240,7 @@ function readSwf2esInfo() {
 }
 
 function collectEngineFiles(chunkFiles) {
+  const { swf2esDistDir } = resolveSwf2esDirs();
   const files = new Map();
   for (const name of ['swf2es.js', 'worker.js', 'codegen.wasm', 'capture-worklet.js']) {
     files.set(`es/${name}`, path.join(swf2esDistDir, name));

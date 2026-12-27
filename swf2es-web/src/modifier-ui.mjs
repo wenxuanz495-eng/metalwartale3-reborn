@@ -1,4 +1,4 @@
-// M3 官方网页版修改器内嵌弹窗 UI（6 标签页简洁深色设计，无 iframe、无 alert/confirm）
+// M3 官方浏览器版修改器内嵌弹窗 UI（6 标签页简洁深色设计，无 iframe、无 alert/confirm）
 // 包含：游玩中强制弹窗退回标题界面护栏 + 每次写入前自动备份保护。
 
 import {
@@ -500,7 +500,7 @@ export function mountModifierUI({ button, saveManager, isInGameSession, resetToT
 
   if (button) {
     button.disabled = false;
-    button.title = '打开网页版官方存档修改器（修改前自动备份）';
+    button.title = '打开浏览器版官方存档修改器（修改前自动备份）';
   }
 
   // 1. 进入过存档后再点修改器时的重置画面提醒弹窗

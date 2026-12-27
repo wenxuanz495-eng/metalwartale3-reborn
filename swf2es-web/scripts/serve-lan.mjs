@@ -48,7 +48,7 @@ function parsePreferredPort(argv) {
 function ensureDistWebExists() {
   const indexHtml = path.join(distWebDir, 'index.html');
   if (fs.existsSync(indexHtml)) return;
-  console.log('[M7 局域网服务] 尚未检测到 swf2es-web/dist/web/，正在自动为您生成多文件网页版...');
+  console.log('[M7 局域网服务] 尚未检测到 swf2es-web/dist/web/，正在自动为您生成多文件浏览器版...');
   const res = spawnSync(process.execPath, [path.join(__dirname, 'build.mjs'), '--only=multi'], {
     cwd: repoRoot,
     stdio: 'inherit',

@@ -21,8 +21,50 @@ const tabLockShot = path.join(distDir, 'smoke-tab-lock.png');
 const singleHtml = path.join(distDir, 'MWT3-swf2es-single.html');
 const reportFile = path.join(distDir, 'smoke-report.json');
 
-const toolsDir = process.env.MWT_WEB_TOOLS || 'D:\\superalloy\\web-tools';
-const playwrightDir = path.join(toolsDir, 'swf2es-packages', 'node_modules', 'playwright-core');
+const repoRoot = path.resolve(webRoot, '..');
+
+function isDirectory(dir) {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function resolveDependencyDir(pkgName) {
+  const roots = [];
+  const envDir = process.env.MWT_WEB_TOOLS?.trim();
+  if (envDir) {
+    const resolved = path.resolve(envDir);
+    if (isDirectory(resolved)) roots.push(resolved);
+  }
+  for (const nodeModulesDir of [path.join(webRoot, 'node_modules'), path.join(repoRoot, 'node_modules')]) {
+    if (isDirectory(nodeModulesDir)) roots.push(nodeModulesDir);
+  }
+  for (let depth = 1; depth <= 4; depth++) {
+    const baseDir = path.resolve(repoRoot, ...Array(depth).fill('..'));
+    const webToolsDir = path.join(baseDir, 'web-tools');
+    if (isDirectory(webToolsDir)) roots.push(webToolsDir);
+  }
+
+  const checked = [];
+  for (const root of roots) {
+    for (const candidate of [
+      path.join(root, 'swf2es-packages', 'node_modules', pkgName),
+      path.join(root, 'node_modules', pkgName),
+      path.join(root, pkgName),
+    ]) {
+      checked.push(candidate);
+      if (isDirectory(candidate)) return candidate;
+    }
+  }
+
+  const inspected = checked.length > 0 ? checked.join('、') : '未发现可用的工具目录或 node_modules';
+  throw new Error(
+    `未找到 ${pkgName} 依赖（已检查：${inspected}）。` +
+    '请设置环境变量 `MWT_WEB_TOOLS` 指向依赖目录，或在 `swf2es-web/` 下安装 `swf2es` 与 `playwright-core`。',
+  );
+}
 
 function findBrowser() {
   const candidates = [
@@ -31,6 +73,15 @@ function findBrowser() {
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/microsoft-edge',
+    '/usr/bin/microsoft-edge-stable',
   ].filter(Boolean);
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
@@ -39,6 +90,7 @@ function findBrowser() {
 }
 
 async function loadPlaywright() {
+  const playwrightDir = resolveDependencyDir('playwright-core');
   const mjs = path.join(playwrightDir, 'index.mjs');
   if (fs.existsSync(mjs)) return import(pathToFileURL(mjs).href);
 

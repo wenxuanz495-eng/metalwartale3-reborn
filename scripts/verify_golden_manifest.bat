@@ -60,7 +60,7 @@ exit /b 0
 
 :missing_golden_arg
 echo [ERROR] GOLDEN_ROOT (arg 1) is required. The machine-local golden baseline is cold-stored at:
-echo   F:\超合金冷数据备份\1.0版本归档\1.26.2.1-BAT
+echo   ^<基线资源归档目录^>
 echo Restore or copy it locally, then pass its 1.26.2.1 subfolder path as the first argument.
 exit /b 4
 

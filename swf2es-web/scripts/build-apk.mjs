@@ -18,14 +18,29 @@ const assetsWebDir = path.join(androidRoot, 'app', 'src', 'main', 'assets', 'web
 const defaultApkOut = path.join(webRoot, 'dist', 'MWT3-swf2es-android.apk');
 const buildScript = path.join(__dirname, 'build.mjs');
 
-const toolsRoot = process.env.MWT_ANDROID_TOOLS || 'D:\\superalloy\\web-tools\\android-tools';
-const jdkDir = path.join(toolsRoot, 'jdk17');
-const gradleDir = path.join(toolsRoot, 'gradle');
-const sdkDir = path.join(toolsRoot, 'sdk');
-const keystoreFile = path.join(toolsRoot, 'mwt3-release.jks');
-const KEYSTORE_PASSWORD = 'mwt3release';
-const KEY_ALIAS = 'mwt3';
-const KEY_PASSWORD = 'mwt3release';
+function isDirectory(dir) {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function resolveAndroidToolsRoot() {
+  const envDir = process.env.MWT_ANDROID_TOOLS?.trim();
+  if (envDir) {
+    const resolved = path.resolve(envDir);
+    if (isDirectory(resolved)) return resolved;
+  }
+  for (let depth = 1; depth <= 4; depth++) {
+    const baseDir = path.resolve(repoRoot, ...Array(depth).fill('..'));
+    const candidate = path.join(baseDir, 'web-tools', 'android-tools');
+    if (isDirectory(candidate)) return candidate;
+  }
+  return null;
+}
+
+const toolsRoot = resolveAndroidToolsRoot();
 
 function printHelp() {
   console.log(`用法：node swf2es-web/scripts/build-apk.mjs [选项]
@@ -35,7 +50,14 @@ function printHelp() {
   --help, -h     显示本帮助
 
 环境变量：
-  MWT_ANDROID_TOOLS  便携 Android 工具链目录（默认 D:\\superalloy\\web-tools\\android-tools）`);
+  MWT_ANDROID_TOOLS      便携 Android 工具链目录（未设置时自动探测上级 web-tools/android-tools 与系统 JDK/SDK/Gradle）
+  MWT_KEYSTORE_FILE      发布签名密钥库路径
+  MWT_KEYSTORE_PASSWORD  发布签名密钥库密码
+  MWT_KEY_ALIAS          发布签名密钥别名
+  MWT_KEY_PASSWORD       发布签名密钥密码
+
+签名配置优先级：MWT_KEYSTORE_* 环境变量 > 便携工具目录内 mwt3-signing.json；
+均未配置时自动回退为调试签名构建。`);
 }
 
 function parseArgs(argv) {
@@ -120,25 +142,70 @@ function runWindowsBatch(batchFile, args, options = {}) {
   });
 }
 
+function hasJava(dir) {
+  const java = path.join(dir, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+  return fs.existsSync(java);
+}
+
 function hasKeytool(dir) {
   const keytool = path.join(dir, 'bin', process.platform === 'win32' ? 'keytool.exe' : 'keytool');
   return fs.existsSync(keytool);
 }
 
-function resolveJdkDir() {
-  if (hasKeytool(jdkDir)) return jdkDir;
-  for (const root of [jdkDir, toolsRoot]) {
-    if (!fs.existsSync(root)) continue;
-    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const candidate = path.join(root, entry.name);
-      if (hasKeytool(candidate)) return candidate;
+function findExecutableInPath(name) {
+  const pathValue = process.env.PATH || process.env.Path || '';
+  const names = process.platform === 'win32'
+    ? [name, `${name}.exe`, `${name}.bat`, `${name}.cmd`]
+    : [name];
+  for (const dir of pathValue.split(path.delimiter)) {
+    if (!dir) continue;
+    for (const fileName of names) {
+      const candidate = path.join(dir, fileName);
+      if (fs.existsSync(candidate) && !isDirectory(candidate)) return candidate;
     }
   }
   return null;
 }
 
-function findGradleExecutable(dir) {
+function resolveJdkDir() {
+  if (toolsRoot) {
+    const jdkDir = path.join(toolsRoot, 'jdk17');
+    if (hasKeytool(jdkDir) || hasJava(jdkDir)) return jdkDir;
+    for (const root of [jdkDir, toolsRoot]) {
+      if (!isDirectory(root)) continue;
+      for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const candidate = path.join(root, entry.name);
+        if (hasKeytool(candidate) || hasJava(candidate)) return candidate;
+      }
+    }
+  }
+  if (process.env.JAVA_HOME) {
+    const javaHome = path.resolve(process.env.JAVA_HOME);
+    if (isDirectory(javaHome) && (hasKeytool(javaHome) || hasJava(javaHome))) return javaHome;
+  }
+  return null;
+}
+
+function findJavaExecutable(jdk) {
+  const name = process.platform === 'win32' ? 'java.exe' : 'java';
+  if (jdk) {
+    const candidate = path.join(jdk, 'bin', name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return findExecutableInPath('java');
+}
+
+function findKeytoolExecutable(jdk) {
+  const name = process.platform === 'win32' ? 'keytool.exe' : 'keytool';
+  if (jdk) {
+    const candidate = path.join(jdk, 'bin', name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return findExecutableInPath('keytool');
+}
+
+function findGradleExecutable() {
   const names = process.platform === 'win32'
     ? ['gradle.bat', 'gradle.cmd', 'gradle']
     : ['gradle'];
@@ -148,19 +215,41 @@ function findGradleExecutable(dir) {
       candidates.push(path.join(base, 'bin', name));
     }
   };
-
-  add(dir);
-  if (fs.existsSync(dir)) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        add(path.join(dir, entry.name));
-      }
+  const addSearchRoot = root => {
+    if (!root) return;
+    add(root);
+    if (!isDirectory(root)) return;
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory()) add(path.join(root, entry.name));
     }
+  };
+
+  if (toolsRoot) {
+    addSearchRoot(path.join(toolsRoot, 'gradle'));
+    addSearchRoot(toolsRoot);
   }
+  if (process.env.GRADLE_HOME) addSearchRoot(path.resolve(process.env.GRADLE_HOME));
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
+    if (fs.existsSync(candidate) && !isDirectory(candidate)) return candidate;
   }
-  return null;
+  return findExecutableInPath('gradle');
+}
+
+function resolveSdkDir() {
+  const candidates = [];
+  if (toolsRoot) candidates.push({ dir: path.join(toolsRoot, 'sdk'), label: 'MWT_ANDROID_TOOLS/sdk' });
+  if (process.env.ANDROID_HOME) candidates.push({ dir: path.resolve(process.env.ANDROID_HOME), label: 'ANDROID_HOME' });
+  if (process.env.ANDROID_SDK_ROOT) candidates.push({ dir: path.resolve(process.env.ANDROID_SDK_ROOT), label: 'ANDROID_SDK_ROOT' });
+  let existing = null;
+  for (const candidate of candidates) {
+    if (!isDirectory(candidate.dir)) continue;
+    if (!existing) existing = candidate;
+    if (isDirectory(path.join(candidate.dir, 'platforms', 'android-34'))) return candidate.dir;
+  }
+  if (existing) {
+    throw new Error(`Android SDK 缺少 platforms/android-34：${existing.dir}（来源：${existing.label}）`);
+  }
+  throw new Error('未找到 Android SDK：请设置 MWT_ANDROID_TOOLS 指向便携工具链目录，或设置 ANDROID_HOME / ANDROID_SDK_ROOT。');
 }
 
 function requireToolchain() {
@@ -172,28 +261,22 @@ function requireToolchain() {
   }
 
   const jdk = resolveJdkDir();
-  if (!jdk) {
-    throw new Error(`未找到便携 JDK 17：${jdkDir}`);
+  const java = findJavaExecutable(jdk);
+  if (!java) {
+    throw new Error('未找到 Java：请设置 MWT_ANDROID_TOOLS 指向便携工具链目录、设置 JAVA_HOME，或将 java 加入系统 PATH。');
   }
-  const keytool = path.join(jdk, 'bin', process.platform === 'win32' ? 'keytool.exe' : 'keytool');
-  if (!fs.existsSync(keytool)) {
-    throw new Error(`未找到 keytool：${keytool}`);
+  const keytool = findKeytoolExecutable(jdk);
+  if (!keytool) {
+    throw new Error('未找到 keytool：请设置 MWT_ANDROID_TOOLS 指向便携工具链目录、设置 JAVA_HOME，或将 keytool 加入系统 PATH。');
   }
 
-  const gradle = findGradleExecutable(gradleDir);
+  const gradle = findGradleExecutable();
   if (!gradle) {
-    throw new Error(`未找到便携 Gradle：${gradleDir}`);
+    throw new Error('未找到 Gradle：请设置 MWT_ANDROID_TOOLS 指向便携工具链目录、设置 GRADLE_HOME，或将 gradle 加入系统 PATH。');
   }
 
-  if (!fs.existsSync(sdkDir)) {
-    throw new Error(`未找到便携 Android SDK：${sdkDir}`);
-  }
-  const platformDir = path.join(sdkDir, 'platforms', 'android-34');
-  if (!fs.existsSync(platformDir)) {
-    throw new Error(`Android SDK 缺少 platforms/android-34：${platformDir}`);
-  }
-
-  return { jdk, keytool, gradle, sdk: sdkDir };
+  const sdk = resolveSdkDir();
+  return { jdk, java, keytool, gradle, sdk, toolsRoot };
 }
 
 function ensureWebDist() {
@@ -218,44 +301,102 @@ function syncWebAssets() {
   console.log(`      已同步 ${stats.files} 个文件，共 ${formatBytes(stats.bytes)}`);
 }
 
-function ensureKeystore(toolchain) {
-  if (fs.existsSync(keystoreFile)) {
-    console.log(`[3/5] 复用签名密钥库：${keystoreFile}`);
-    return;
+function resolveEnvSigningConfig() {
+  const fields = {
+    keystoreFile: process.env.MWT_KEYSTORE_FILE,
+    keystorePassword: process.env.MWT_KEYSTORE_PASSWORD,
+    keyAlias: process.env.MWT_KEY_ALIAS,
+    keyPassword: process.env.MWT_KEY_PASSWORD,
+  };
+  const envNames = {
+    keystoreFile: 'MWT_KEYSTORE_FILE',
+    keystorePassword: 'MWT_KEYSTORE_PASSWORD',
+    keyAlias: 'MWT_KEY_ALIAS',
+    keyPassword: 'MWT_KEY_PASSWORD',
+  };
+  const provided = Object.entries(fields)
+    .filter(([, value]) => typeof value === 'string' && value.trim() !== '')
+    .map(([key]) => key);
+  if (provided.length === 0) return null;
+  const missing = Object.keys(fields).filter(key => !provided.includes(key));
+  if (missing.length > 0) {
+    throw new Error(
+      `发布签名环境变量不完整，缺少：${missing.map(key => envNames[key]).join('、')}；` +
+      '请同时配置 MWT_KEYSTORE_FILE、MWT_KEYSTORE_PASSWORD、MWT_KEY_ALIAS、MWT_KEY_PASSWORD。',
+    );
   }
-  console.log(`[3/5] 生成签名密钥库：${keystoreFile}`);
-  ensureDir(path.dirname(keystoreFile));
-  run(toolchain.keytool, [
-    '-genkeypair',
-    '-v',
-    '-keystore', keystoreFile,
-    '-alias', KEY_ALIAS,
-    '-keyalg', 'RSA',
-    '-keysize', '2048',
-    '-validity', '10000',
-    '-storepass', KEYSTORE_PASSWORD,
-    '-keypass', KEY_PASSWORD,
-    '-dname', 'CN=MWT3, OU=swf2es, O=MWT3, L=Local, ST=Local, C=CN',
-  ], { cwd: toolsRoot });
+  return {
+    keystoreFile: path.resolve(fields.keystoreFile.trim()),
+    keystorePassword: fields.keystorePassword,
+    keyAlias: fields.keyAlias.trim(),
+    keyPassword: fields.keyPassword,
+  };
 }
 
-function runGradleBuild(toolchain) {
-  console.log('[4/5] 执行 gradle assembleRelease ...');
-  const env = {
-    ...process.env,
-    JAVA_HOME: toolchain.jdk,
-    ANDROID_HOME: toolchain.sdk,
-    ANDROID_SDK_ROOT: toolchain.sdk,
-    PATH: `${path.join(toolchain.jdk, 'bin')}${path.delimiter}${process.env.PATH || ''}`,
+function resolveFileSigningConfig(root) {
+  if (!root) return null;
+  const configFile = path.join(root, 'mwt3-signing.json');
+  if (!fs.existsSync(configFile)) return null;
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  } catch (error) {
+    throw new Error(`无法解析签名配置文件 ${configFile}：${error.message}`);
+  }
+  const required = ['keystoreFile', 'keystorePassword', 'keyAlias', 'keyPassword'];
+  const missing = required.filter(key => typeof data?.[key] !== 'string' || data[key].trim() === '');
+  if (missing.length > 0) {
+    throw new Error(`签名配置文件 ${configFile} 缺少字段：${missing.join('、')}`);
+  }
+  const rawKeystore = data.keystoreFile.trim();
+  return {
+    keystoreFile: path.isAbsolute(rawKeystore) ? path.normalize(rawKeystore) : path.resolve(root, rawKeystore),
+    keystorePassword: data.keystorePassword,
+    keyAlias: data.keyAlias.trim(),
+    keyPassword: data.keyPassword,
   };
+}
+
+function prepareSigningConfig(root) {
+  const envSigning = resolveEnvSigningConfig();
+  const fileSigning = envSigning ? null : resolveFileSigningConfig(root);
+  const signing = envSigning || fileSigning;
+  if (!signing) {
+    console.log('[3/5] 未检测到发布签名配置，将使用调试签名构建；如需正式签名请配置 MWT_KEYSTORE_* 环境变量');
+    return null;
+  }
+  if (!fs.existsSync(signing.keystoreFile)) {
+    throw new Error(`签名密钥库不存在：${signing.keystoreFile}`);
+  }
+  const source = envSigning
+    ? '环境变量 MWT_KEYSTORE_*'
+    : `本地配置文件 ${path.join(root || '', 'mwt3-signing.json')}`;
+  console.log(`[3/5] 使用发布签名配置（来源：${source}）：${signing.keystoreFile}`);
+  return signing;
+}
+
+function runGradleBuild(toolchain, signing) {
+  console.log('[4/5] 执行 gradle assembleRelease ...');
+  const env = { ...process.env };
+  if (toolchain.jdk) {
+    env.JAVA_HOME = toolchain.jdk;
+    env.PATH = `${path.join(toolchain.jdk, 'bin')}${path.delimiter}${env.PATH || ''}`;
+  }
+  env.ANDROID_HOME = toolchain.sdk;
+  env.ANDROID_SDK_ROOT = toolchain.sdk;
+
   const args = [
     'assembleRelease',
     '--console=plain',
-    `-PMWT_KEYSTORE_FILE=${keystoreFile}`,
-    `-PMWT_KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}`,
-    `-PMWT_KEY_ALIAS=${KEY_ALIAS}`,
-    `-PMWT_KEY_PASSWORD=${KEY_PASSWORD}`,
   ];
+  if (signing) {
+    args.push(
+      `-PMWT_KEYSTORE_FILE=${signing.keystoreFile}`,
+      `-PMWT_KEYSTORE_PASSWORD=${signing.keystorePassword}`,
+      `-PMWT_KEY_ALIAS=${signing.keyAlias}`,
+      `-PMWT_KEY_PASSWORD=${signing.keyPassword}`,
+    );
+  }
   if (process.platform === 'win32') {
     runWindowsBatch(toolchain.gradle, args, { cwd: androidRoot, env });
   } else {
@@ -299,8 +440,8 @@ async function main() {
   ensureWebDist();
   const toolchain = requireToolchain();
   syncWebAssets();
-  ensureKeystore(toolchain);
-  runGradleBuild(toolchain);
+  const signing = prepareSigningConfig(toolchain.toolsRoot);
+  runGradleBuild(toolchain, signing);
 
   const builtApk = findBuiltApk();
   if (/unsigned/i.test(path.basename(builtApk))) {

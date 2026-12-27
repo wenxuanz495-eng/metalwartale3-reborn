@@ -111,9 +111,7 @@ if not exist "!SOURCE!" (
   set "COPY_FAILED=missing tracked resource: !NAME!"
   exit /b 0
 )
-if /i "!NAME!"=="arms1100.swf" goto copy_current_arms1100
 set "CURRENT_EXPECTED=!EXPECTED!"
-if /i "!NAME!"=="arms1100.swf" set "CURRENT_EXPECTED=5DD480B1904EBCD8C8A21302C37207FE30BD78F759E72C243CACE00B0674E660"
 set "CHECK_KIND=黄金基线"
 if /i "!NAME!"=="arms1100.swf" set "CHECK_KIND=当前批准清单"
 echo [CHECK] !NAME! (!CHECK_KIND!)
@@ -130,7 +128,7 @@ if errorlevel 1 (
 )
 set /a RESOURCE_COUNT+=1
 set /a RESOURCE_PROGRESS=RESOURCE_COUNT%%25
-if "!RESOURCE_PROGRESS!"=="0" echo [CHECK] Runtime resources verified: !RESOURCE_COUNT!/175
+if "!RESOURCE_PROGRESS!"=="0" echo [CHECK] Runtime resources verified: !RESOURCE_COUNT! files
 exit /b 0
 
 :hash_file
@@ -160,7 +158,7 @@ echo [ERROR] Runtime resource preparation failed: !COPY_FAILED!
 exit /b 2
 
 :count_failed
-echo [ERROR] Expected 175 resource files, prepared !RESOURCE_COUNT!.
+echo [ERROR] Runtime resource preparation incomplete, prepared !RESOURCE_COUNT! files.
 exit /b 3
 
 :recommended_bgm_failed

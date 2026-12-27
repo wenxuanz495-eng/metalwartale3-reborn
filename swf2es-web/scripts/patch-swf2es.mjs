@@ -2,9 +2,57 @@
 // 补丁 swf2es dist/swf2es.js，使其可在单文件 HTML 的 blob: + file:// 环境离线运行。
 // 仅依赖 Node 24 内置模块。
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const webRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(webRoot, '..');
+
+function isDirectory(dir) {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function resolveDependencyDir(pkgName) {
+  const roots = [];
+  const envDir = process.env.MWT_WEB_TOOLS?.trim();
+  if (envDir) {
+    const resolved = path.resolve(envDir);
+    if (isDirectory(resolved)) roots.push(resolved);
+  }
+  for (const nodeModulesDir of [path.join(webRoot, 'node_modules'), path.join(repoRoot, 'node_modules')]) {
+    if (isDirectory(nodeModulesDir)) roots.push(nodeModulesDir);
+  }
+  for (let depth = 1; depth <= 4; depth++) {
+    const baseDir = path.resolve(repoRoot, ...Array(depth).fill('..'));
+    const webToolsDir = path.join(baseDir, 'web-tools');
+    if (isDirectory(webToolsDir)) roots.push(webToolsDir);
+  }
+
+  const checked = [];
+  for (const root of roots) {
+    for (const candidate of [
+      path.join(root, 'swf2es-packages', 'node_modules', pkgName),
+      path.join(root, 'node_modules', pkgName),
+      path.join(root, pkgName),
+    ]) {
+      checked.push(candidate);
+      if (isDirectory(candidate)) return candidate;
+    }
+  }
+
+  const inspected = checked.length > 0 ? checked.join('、') : '未发现可用的工具目录或 node_modules';
+  throw new Error(
+    `未找到 ${pkgName} 依赖（已检查：${inspected}）。` +
+    '请设置环境变量 `MWT_WEB_TOOLS` 指向依赖目录，或在 `swf2es-web/` 下安装 `swf2es` 与 `playwright-core`。',
+  );
+}
 
 const MWT_ORIGIN = 'https://mwt3.local/dist/';
 const MWT_SWF2ES_URL = `${MWT_ORIGIN}swf2es.js`;
@@ -1074,8 +1122,8 @@ export function patchSwf2esSource(src) {
 const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 if (isMain) {
   try {
-    const toolsDir = process.env.MWT_WEB_TOOLS || 'D:\\superalloy\\web-tools';
-    const distDir = path.join(toolsDir, 'swf2es-packages', 'node_modules', 'swf2es', 'dist');
+    const swf2esPkgDir = resolveDependencyDir('swf2es');
+    const distDir = path.join(swf2esPkgDir, 'dist');
     const src = readFileSync(path.join(distDir, 'swf2es.js'), 'utf8');
     const { code, stats } = patchSwf2esSource(src);
     if (code.includes('import.meta.url')) throw new Error('补丁后仍残留 import.meta.url');
