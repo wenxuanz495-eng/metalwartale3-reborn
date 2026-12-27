@@ -52,7 +52,7 @@ function mwtStabilityFormatGfxDiagCode() {
   const d = window.__mwtGfxDiag || {};
   const mode = mwtStabilityNormalizeGfxMode(window.__mwtGfxCompat?.mode || d.mode);
   const mTag = mode === 'high-compat' ? 'HCM' : mode === 'compat' ? 'CMP' : 'STD';
-  return `GL2-${mTag}-M${d.multiDraw ? 1 : 0}-P${d.provokingVertex ? 1 : 0}-T${d.maxTextureSize || 0}-E${d.uploadErrors || 0}-R${d.uploadRecovered || 0}-F${d.fallbackTransparent || 0}`;
+  return `GL2-${mTag}-M${d.multiDraw ? 1 : 0}-P${d.provokingVertex ? 1 : 0}-T${d.maxTextureSize || 0}-E${d.uploadErrors || 0}-R${d.uploadRecovered || 0}-F${d.fallbackTransparent || 0}-O${Number(d.oversizeCount || 0)}`;
 }
 
 function mwtStabilityFormatGfxDiagText() {
@@ -60,12 +60,18 @@ function mwtStabilityFormatGfxDiagText() {
   let ua = '';
   try { ua = navigator.userAgent || ''; } catch {}
   const errCode = `0x${(Number(d.lastErrorCode) || 0).toString(16).toUpperCase()}`;
+  const staleCode = `0x${(Number(d.lastStaleGlError) || 0).toString(16).toUpperCase()}`;
+  const staleSize = d.lastStaleGlSize ? ` @ ${d.lastStaleGlSize}` : '';
+  const errLine = d.staleGlErrors > 0 && d.lastStaleGlError
+    ? `最近错误码：${errCode}（前置旧错误：${d.staleGlErrors || 0}，最近旧错误：${staleCode}${staleSize}）`
+    : `最近错误码：${errCode}（前置旧错误：${d.staleGlErrors || 0}）`;
   const recent = Array.isArray(d.recentErrors) && d.recentErrors.length ? d.recentErrors.join(', ') : '无';
   return [
     `诊断码：${mwtStabilityFormatGfxDiagCode()}`,
     `GPU 型号：${d.renderer || '未知'}`,
     `最近失败尺寸：${d.lastFailedSize || '无'}`,
-    `最近错误码：${errCode}（前置旧错误：${d.staleGlErrors || 0}）`,
+    `尺寸超限次数：${Number(d.oversizeCount || 0)}`,
+    errLine,
     `最近记录：${recent}`,
     `UA：${ua}`,
   ].join('\n');
@@ -216,6 +222,8 @@ function mwtStabilityInitGfxCompat() {
     contextLostCount: 0,
     staleGlErrors: 0,
     lastErrorCode: 0,
+    lastStaleGlError: 0,
+    lastStaleGlSize: '',
     lastFailedSize: '',
     recentErrors: [],
     simulateFailMinWidth: 0,
@@ -235,6 +243,25 @@ function mwtStabilityInitGfxCompat() {
     const activeMode = mwtStabilityNormalizeGfxMode(window.__mwtGfxCompat?.mode || mwtStabilityReadGfxMode());
     return { mode: saved, activeMode, needsReload: saved !== activeMode };
   };
+  const resetDiag = () => {
+    const d = window.__mwtGfxDiag;
+    if (d) {
+      d.uploadErrors = 0;
+      d.uploadRetries = 0;
+      d.uploadRecovered = 0;
+      d.fallbackTransparent = 0;
+      d.oversizeCount = 0;
+      d.contextLostCount = 0;
+      d.staleGlErrors = 0;
+      d.lastErrorCode = 0;
+      d.lastStaleGlError = 0;
+      d.lastFailedSize = '';
+      d.lastStaleGlSize = '';
+      if (Array.isArray(d.recentErrors)) d.recentErrors.length = 0;
+    }
+    mwtStabilityTexWarnShown = false;
+    return getDiagCode();
+  };
 
   window.__mwtOnTextureWarning = () => mwtStabilityShowTextureWarning();
   window.__mwtGfx = {
@@ -245,6 +272,7 @@ function mwtStabilityInitGfxCompat() {
     getDiagCode,
     getDiagText,
     copyDiag,
+    resetDiag,
     triggerWarningToast: mwtStabilityShowTextureWarning,
     showTextureWarning: mwtStabilityShowTextureWarning,
   };

@@ -620,6 +620,7 @@ export function mountTouchControls(options = {}) {
         <div class="mwt-touch-gfx-diag">
           <code data-touch-gfx-code></code>
           <button type="button" class="mwt-touch-btn2" data-touch-action="gfx-copy">复制诊断码</button>
+          <button type="button" class="mwt-touch-btn2" data-touch-action="gfx-reset">清零统计</button>
         </div>
         <div class="mwt-touch-section-title">外观</div>
         <label class="mwt-touch-slider"><span>按键缩放大小 <b data-touch-value="scale">1.00</b></span><input type="range" min="0.70" max="1.40" step="0.05" data-touch-slider="scale"></label>
@@ -1337,6 +1338,15 @@ export function mountTouchControls(options = {}) {
         if (res && typeof res.then === 'function') res.then(markCopied).catch(() => {});
         else markCopied(res);
       } catch {}
+    } else if (action === 'gfx-reset') {
+      let latest = '';
+      try { latest = window.__mwtGfx?.resetDiag?.() || ''; } catch {}
+      const codeEl = modalEl.querySelector('[data-touch-gfx-code]');
+      if (codeEl) codeEl.textContent = latest || 'GL2-未初始化';
+      actionBtn.textContent = '已清零';
+      window.setTimeout(() => {
+        try { actionBtn.textContent = '清零统计'; } catch {}
+      }, 1200);
     }
   });
 
