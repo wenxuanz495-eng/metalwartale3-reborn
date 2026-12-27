@@ -11,6 +11,7 @@ export const UI_TEXT_FILTER_TARGET_SWFS = new Set([
   'swf/ui/dailysignui460.swf',
   'swf/ui/gameoverui490.swf',
   'swf/ui/helperui.swf',
+  'swf/ui/items1060.swf',
   'swf/ui/payactivityui440.swf',
   'swf/ui/playertrainui450.swf',
   'swf/ui/vipui470.swf',
@@ -229,7 +230,7 @@ function processTimelineTags(tags, editTexts, removeIds, stats, isTopLevel) {
       }
       const depth = d.readUInt16LE(p);
       p += 2;
-      if (tag.code === 70 && ((f2 & 0x08) || ((f2 & 0x10) && (f1 & 0x02)))) {
+      if (tag.code === 70 && ((f2 & 0x08) || ((f2 & 0x10) && !(f1 & 0x02)))) {
         p = skipCString(d, p);
       }
       let cid = depthChar.get(depth);
@@ -417,7 +418,9 @@ function scanVerify(swfBuffer, removeIds) {
   const { tags } = parseTags(raw, headerEnd, raw.length);
   const editTexts = new Set();
   for (const t of tags) {
-    if (t.code === 37) editTexts.add(t.data.readUInt16LE(0));
+    if (t.code === 37 || t.code === 11 || t.code === 33) {
+      editTexts.add(t.data.readUInt16LE(0));
+    }
   }
   const verifyStats = {
     po3Touched: 0,
@@ -458,7 +461,7 @@ export function stripUiTextFiltersFromSwf(swfBuffer, rawMode = 'keep') {
 
   const editTexts = new Set();
   for (const tag of tags) {
-    if (tag.code === 37) {
+    if (tag.code === 37 || tag.code === 11 || tag.code === 33) {
       editTexts.add(tag.data.readUInt16LE(0));
     }
   }

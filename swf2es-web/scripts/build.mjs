@@ -86,11 +86,11 @@ function printHelp() {
   --rebuild-swf                强制先执行 scripts/build_swf.bat 与 scripts/prepare_build_runtime.ps1
   --only=multi                 只生成多文件目录版 dist/web/
   --only=single                只生成单文件 HTML 版 dist/MWT3-swf2es-single.html
-  --ui-text-filter=<mode>      旧 UI 纯文字滤镜构建期处理模式（默认读 MWT_UI_TEXT_FILTER，缺省 keep）：
-                                 keep             原样保留
-                                 no-bevel         方案 A：仅移除 Bevel 浮雕，保留 Glow 发光
-                                 strip-bevel-glow 方案 B：同时移除 Bevel 与 Glow（推荐兼容）
+  --ui-text-filter=<mode>      旧 UI 纯文字滤镜构建期处理模式（默认读 MWT_UI_TEXT_FILTER，缺省 no-bevel）：
+                                 no-bevel         方案 A（默认）：仅移除 Bevel 浮雕，保留 Glow 发光描边
+                                 strip-bevel-glow 方案 B：同时移除 Bevel 与 Glow
                                  strip-all        移除全部旧 UI 文字滤镜
+                                 keep             原样保留（用于回滚对照）
   （默认同时生成两种模式；build/game.swf 或 build/swf/ 缺失时会自动重建）`);
 }
 
@@ -98,7 +98,7 @@ function parseArgs(argv) {
   const opts = {
     rebuildSwf: false,
     only: 'both',
-    uiTextFilter: normalizeUiTextFilterMode(process.env.MWT_UI_TEXT_FILTER),
+    uiTextFilter: normalizeUiTextFilterMode(process.env.MWT_UI_TEXT_FILTER || 'no-bevel'),
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
