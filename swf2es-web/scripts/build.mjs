@@ -12,6 +12,7 @@ import {
   patchSwf2esRuntimeFixes,
   patchSwf2esSource,
   patchSwf2esRenderChunk,
+  patchSwf2esWorkerCompat,
   stripWasmDebugSections,
 } from './patch-swf2es.mjs';
 import {
@@ -436,7 +437,9 @@ function build(opts) {
     const raw = fs.readFileSync(src);
     let sharedBytes = raw;
 
-    if (rel.startsWith('es/chunks/') && rel.endsWith('.js')) {
+    if (rel === 'es/worker.js') {
+      sharedBytes = Buffer.from(patchSwf2esWorkerCompat(raw.toString('utf8')), 'utf8');
+    } else if (rel.startsWith('es/chunks/') && rel.endsWith('.js')) {
       const patchedChunk = patchSwf2esRenderChunk(raw.toString('utf8'));
       if (patchedChunk.matched) {
         sharedBytes = Buffer.from(patchedChunk.code, 'utf8');
@@ -457,6 +460,9 @@ function build(opts) {
         }
         if (patched.stats?.anchorP !== true) {
           throw new Error('多文件版 swf2es.js 未应用手机端渲染倍率封顶补丁（anchorP）');
+        }
+        if (patched.stats?.anchorQ !== true) {
+          throw new Error('多文件版 swf2es.js 未应用老内核 WebView 兼容补丁（anchorQ）');
         }
         bytes = Buffer.from(patched.code, 'utf8');
       }
@@ -479,6 +485,9 @@ function build(opts) {
         }
         if (patchStats?.anchorP !== true) {
           throw new Error('单文件版 swf2es.js 未应用手机端渲染倍率封顶补丁（anchorP）');
+        }
+        if (patchStats?.anchorQ !== true) {
+          throw new Error('单文件版 swf2es.js 未应用老内核 WebView 兼容补丁（anchorQ）');
         }
         bytes = Buffer.from(patched.code, 'utf8');
       } else if (rel === 'es/codegen.wasm') {

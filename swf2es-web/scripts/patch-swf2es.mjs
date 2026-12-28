@@ -713,7 +713,22 @@ export function patchSwf2esRuntimeFixes(src) {
     throw new Error(`swf2es.js 仍残留 ${leftoverInstances.length} 处未异步化的主线程同步 new WebAssembly.Instance 调用`);
   }
 
-  code = `${MWT_WASM_PRELUDE}\n${wasmTableCode}${code}`;
+  // Q: 改写 swf2es.js 中唯一一处 ES2022 class static{} 块（需 Chrome 94+），等价替换为 ES2015 计算属性 getter，
+  // 彻底解决老版本安卓系统 WebView（Chrome 85~93）启动报错 SyntaxError: Unexpected token '{'。
+  const anchorQ =
+    /static\{Object\.defineProperty\((?<clsVar>\w+)\.prototype,Symbol\.for\("swf2es\.frameHook"\),\{get\(\)\{return!!this\.(?<privVar>#\w+)\?\.playback\?\.onFrame\}\}\)\}/;
+  if (!anchorQ.test(code)) {
+    throw new Error('swf2es.js 兼容补丁锚点 Q（class static{} 块）未命中');
+  }
+  code = code.replace(anchorQ, (_, ...args) => {
+    const g = args[args.length - 1];
+    return `get [Symbol.for("swf2es.frameHook")](){return!!this.${g.privVar}?.playback?.onFrame}`;
+  });
+  if (/\bstatic\s*\{/.test(code)) {
+    throw new Error('swf2es.js 补丁后仍残留 ES2022 static{} 代码块');
+  }
+
+  code = `${MWT_ES_COMPAT_PRELUDE}${MWT_WASM_PRELUDE}\n${wasmTableCode}${code}`;
 
   return {
     code,
@@ -728,6 +743,7 @@ export function patchSwf2esRuntimeFixes(src) {
       anchorM: true,
       anchorO: true,
       anchorP: true,
+      anchorQ: true,
       anchorW: true,
       anchorN: true,
       anchorS1Host: true,
@@ -761,6 +777,33 @@ export function patchSwf2esRuntimeFixes(src) {
  * @param {string} src
  * @returns {{ matched: boolean, code: string, stats: object|null }}
  */
+// 音频宿主与时间轴音效修复（S1~S3 + S9）及老内核安卓 WebView 兼容补丁（Q：消除 ES2022 static{} 块 + 补齐 Object.hasOwn / .at / replaceAll）。
+export const MWT_ES_COMPAT_PRELUDE =
+  '/* mwt-es-compat */\n' +
+  '(function(){' +
+  'if(!Object.hasOwn){Object.hasOwn=function(o,k){return Object.prototype.hasOwnProperty.call(o,k);};}' +
+  'var ps=[Array.prototype,String.prototype,' +
+  'typeof Int8Array==="function"&&Int8Array.prototype,' +
+  'typeof Uint8Array==="function"&&Uint8Array.prototype,' +
+  'typeof Uint8ClampedArray==="function"&&Uint8ClampedArray.prototype,' +
+  'typeof Int16Array==="function"&&Int16Array.prototype,' +
+  'typeof Uint16Array==="function"&&Uint16Array.prototype,' +
+  'typeof Int32Array==="function"&&Int32Array.prototype,' +
+  'typeof Uint32Array==="function"&&Uint32Array.prototype,' +
+  'typeof Float32Array==="function"&&Float32Array.prototype,' +
+  'typeof Float64Array==="function"&&Float64Array.prototype];' +
+  'for(var i=0;i<ps.length;i++){var p=ps[i];if(p&&!p.at){Object.defineProperty(p,"at",{value:function(n){n=Math.trunc(n)||0;if(n<0)n+=this.length;return(n<0||n>=this.length)?void 0:this[n];},writable:true,configurable:true});}}' +
+  'if(!String.prototype.replaceAll){Object.defineProperty(String.prototype,"replaceAll",{value:function(s,r){if(s instanceof RegExp){if(!s.global)throw new TypeError("replaceAll requires global RegExp");return this.replace(s,r);}if(typeof r==="function")return this.replace(new RegExp(String(s).replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&"),"g"),r);return this.split(String(s)).join(String(r));},writable:true,configurable:true});}' +
+  '})();\n';
+
+export function patchSwf2esWorkerCompat(src) {
+  if (typeof src !== 'string' || src.length === 0) {
+    throw new Error('patchSwf2esWorkerCompat: 源码必须是非空字符串');
+  }
+  if (src.startsWith('/* mwt-es-compat */')) return src;
+  return `${MWT_ES_COMPAT_PRELUDE}${src}`;
+}
+
 export function patchSwf2esRenderChunk(src) {
   if (typeof src !== 'string' || src.length === 0) {
     throw new Error('patchSwf2esRenderChunk: 源码必须是非空字符串');
@@ -1107,6 +1150,7 @@ export function patchSwf2esSource(src) {
     anchorM: runtimePatched.stats.anchorM,
     anchorO: runtimePatched.stats.anchorO,
     anchorP: runtimePatched.stats.anchorP,
+    anchorQ: runtimePatched.stats.anchorQ,
     anchorW: runtimePatched.stats.anchorW,
     anchorN: runtimePatched.stats.anchorN,
     wasmPrecompile: runtimePatched.stats.wasmPrecompile,
@@ -1128,18 +1172,21 @@ if (isMain) {
     const { code, stats } = patchSwf2esSource(src);
     if (code.includes('import.meta.url')) throw new Error('补丁后仍残留 import.meta.url');
     if (code.includes('new WebAssembly.Module')) throw new Error('补丁后仍残留同步 new WebAssembly.Module');
-    const patchedBody = code.startsWith(MWT_WASM_PRELUDE) ? code.slice(MWT_WASM_PRELUDE.length) : code;
+    const patchedPrefix = `${MWT_ES_COMPAT_PRELUDE}${MWT_WASM_PRELUDE}`;
+    const patchedBody = code.startsWith(patchedPrefix) ? code.slice(patchedPrefix.length) : code;
     const leftoverMainInstances = patchedBody
       .replace(/function\s+\w+\(\w+\)\{let\s+\w+=\w+\(\);return\s+\w+\(new WebAssembly\.Instance\(\w+,\w+\.imports\),/g, '')
       .match(/new WebAssembly\.Instance/g);
     if (leftoverMainInstances && leftoverMainInstances.length > 0) {
       throw new Error(`补丁后主体仍残留 ${leftoverMainInstances.length} 处同步 new WebAssembly.Instance`);
     }
+    if (/\bstatic\s*\{/.test(code)) throw new Error('补丁后仍残留 ES2022 static{} 代码块');
     if (!code.includes('__mwtPrewarmWasm')) throw new Error('补丁后缺少 WASM 异步预热入口');
     if (!stats.anchorW) throw new Error('WASM 预热补丁统计缺失（anchorW）');
     if (stats.anchorN !== true) throw new Error('WASM 预热补丁统计缺失（anchorN）');
     if (stats.anchorO !== true) throw new Error('设备字体字形纯白化补丁统计缺失（anchorO）');
     if (stats.anchorP !== true) throw new Error('手机端渲染倍率封顶补丁统计缺失（anchorP）');
+    if (stats.anchorQ !== true) throw new Error('老内核 WebView static{} 兼容补丁统计缺失（anchorQ）');
     if (!stats.wasmPrecompile || stats.wasmPrecompile.embeddedWasms !== 5) {
       throw new Error('内嵌静态 WASM 数量应恰好为 5');
     }

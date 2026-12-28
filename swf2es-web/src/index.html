@@ -188,6 +188,56 @@
   </footer>
 </main>
 
+<script>
+  // 老版本安卓 WebView（Chrome 85~93）基础兼容垫片：必须在加载主脚本与引擎前执行。
+  (function () {
+    if (!Object.hasOwn) {
+      Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+    }
+    var ps = [
+      Array.prototype, String.prototype,
+      typeof Int8Array === 'function' && Int8Array.prototype,
+      typeof Uint8Array === 'function' && Uint8Array.prototype,
+      typeof Uint8ClampedArray === 'function' && Uint8ClampedArray.prototype,
+      typeof Int16Array === 'function' && Int16Array.prototype,
+      typeof Uint16Array === 'function' && Uint16Array.prototype,
+      typeof Int32Array === 'function' && Int32Array.prototype,
+      typeof Uint32Array === 'function' && Uint32Array.prototype,
+      typeof Float32Array === 'function' && Float32Array.prototype,
+      typeof Float64Array === 'function' && Float64Array.prototype
+    ];
+    for (var i = 0; i < ps.length; i++) {
+      var p = ps[i];
+      if (p && !p.at) {
+        Object.defineProperty(p, 'at', {
+          value: function (n) {
+            n = Math.trunc(n) || 0;
+            if (n < 0) n += this.length;
+            return (n < 0 || n >= this.length) ? void 0 : this[n];
+          },
+          writable: true,
+          configurable: true
+        });
+      }
+    }
+    if (!String.prototype.replaceAll) {
+      Object.defineProperty(String.prototype, 'replaceAll', {
+        value: function (s, r) {
+          if (s instanceof RegExp) {
+            if (!s.global) throw new TypeError('replaceAll requires global RegExp');
+            return this.replace(s, r);
+          }
+          if (typeof r === 'function') {
+            return this.replace(new RegExp(String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), r);
+          }
+          return this.split(String(s)).join(String(r));
+        },
+        writable: true,
+        configurable: true
+      });
+    }
+  })();
+</script>
 <script src="./mwt-save.js"></script>
 <script>
   window.MwtSave.installAudioContextTracker();
@@ -651,8 +701,14 @@
       }
       await bootGame();
     } catch (err) {
-      pushError(String(err?.message || err));
-      statusEl.textContent = `启动失败：${err?.message || err}`;
+      const msg = String(err?.message || err);
+      pushError(msg);
+      const chromeM = navigator.userAgent.match(/Chrome\/(\d+)/i);
+      const chromeVer = chromeM ? Number(chromeM[1]) : 0;
+      const isOldKernel = /Unexpected token|SyntaxError/i.test(msg) || (chromeVer > 0 && chromeVer < 85);
+      statusEl.textContent = isOldKernel
+        ? `启动失败：${msg}（当前系统浏览器内核为 Chrome ${chromeVer || '过旧版本'}，请到应用商店更新「Android System WebView」或改用最新版 Edge / Chrome / 火狐浏览器）`
+        : `启动失败：${msg}`;
       console.error('[MWT] 启动失败', err);
     }
   })();
