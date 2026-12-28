@@ -236,6 +236,46 @@
         configurable: true
       });
     }
+    // 古董浏览器 / 极老安卓 WebView（Chrome < 85 或无 WebGL2）前置弹窗：纯 ES5 语法，在主脚本解析失败前即可弹出。
+    try {
+      var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? String(navigator.userAgent) : '';
+      var isWd = Boolean(typeof navigator !== 'undefined' && navigator.webdriver);
+      var edgeM = ua.match(/(?:Edg|EdgA|Edge)\/(\d+)/i);
+      var ffM = ua.match(/Firefox\/(\d+)/i);
+      var chM = ua.match(/Chrome\/(\d+)/i);
+      var sfM = ua.match(/Version\/(\d+).*Safari\//i);
+      var kName = '', kVer = 0, tooOld = false;
+      if (edgeM) { kName = 'Edge'; kVer = parseInt(edgeM[1], 10) || 0; tooOld = kVer > 0 && kVer < 85; }
+      else if (ffM) { kName = 'Firefox'; kVer = parseInt(ffM[1], 10) || 0; tooOld = kVer > 0 && kVer < 78; }
+      else if (chM) { kName = 'Chrome'; kVer = parseInt(chM[1], 10) || 0; tooOld = kVer > 0 && kVer < 85; }
+      else if (sfM) { kName = 'Safari'; kVer = parseInt(sfM[1], 10) || 0; tooOld = kVer > 0 && kVer < 14; }
+      var hasGl2 = true;
+      try {
+        var tc = document.createElement('canvas');
+        var tg = tc && tc.getContext && tc.getContext('webgl2');
+        hasGl2 = Boolean(tg);
+        if (tg && tg.getExtension) { var le = tg.getExtension('WEBGL_lose_context'); if (le && le.loseContext) le.loseContext(); }
+      } catch (eGl) { hasGl2 = false; }
+      if (!isWd && (tooOld || !hasGl2)) {
+        var isAnd = /Android|HarmonyOS|\bwv\b/i.test(ua);
+        var box = document.createElement('div');
+        box.id = 'mwt-early-kernel-modal';
+        box.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:rgba(5,11,19,.86);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Microsoft YaHei",sans-serif;color:#d6e3f0;';
+        var card = document.createElement('div');
+        card.style.cssText = 'width:100%;max-width:520px;background:#0f1824;border:1px solid #ff9d50;border-radius:12px;padding:18px 20px;box-shadow:0 16px 40px rgba(0,0,0,.6);line-height:1.65;font-size:13px;';
+        var titleText = !hasGl2 ? '⚠️ 当前浏览器不支持 WebGL 2 图形渲染' : ('⚠️ 当前浏览器内核版本过旧（' + (kName ? kName + ' ' + kVer : '过旧内核') + '）');
+        var tipText = isAnd
+          ? '当前手机系统自带的浏览器内核版本过旧，游戏可能无法正常启动或黑屏。请前往手机应用商店或系统更新中搜索并升级「Android System WebView」，升级后重启游戏即可。'
+          : '当前浏览器内核版本过旧（或为老旧双核/套壳浏览器），游戏可能无法正常启动。请改用最新版 Microsoft Edge、Google Chrome 或 Firefox（火狐）浏览器打开！';
+        card.innerHTML = '<div style="font-size:16px;font-weight:700;color:#ff9d50;margin-bottom:10px;">' + titleText + '</div>'
+          + '<div style="margin-bottom:14px;color:#c9d8e8;">' + tipText + '</div>'
+          + '<div style="text-align:right;"><button type="button" id="mwt-early-kernel-ok" style="background:#ff9d50;color:#14202e;border:none;border-radius:7px;padding:7px 16px;font-size:13px;font-weight:700;cursor:pointer;">我知道了，尝试继续</button></div>';
+        box.appendChild(card);
+        (document.body || document.documentElement).appendChild(box);
+        var ok = document.getElementById('mwt-early-kernel-ok');
+        if (ok) ok.onclick = function () { if (box.parentNode) box.parentNode.removeChild(box); };
+      }
+    } catch (ePre) {}
   })();
 </script>
 <script src="./mwt-save.js"></script>
@@ -700,6 +740,7 @@
         return;
       }
       await bootGame();
+      try { window.MwtSave?.mountEnvTips?.(); } catch {}
     } catch (err) {
       const msg = String(err?.message || err);
       pushError(msg);

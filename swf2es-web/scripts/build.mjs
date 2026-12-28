@@ -325,6 +325,7 @@ function buildSaveRuntimeBundle() {
     'touch-controls.mjs',
     'crosshair-control.mjs',
     'hud-layout-control.mjs',
+    'env-tips.mjs',
   ];
   const parts = [];
   for (const name of files) {
@@ -371,6 +372,9 @@ function buildSaveRuntimeBundle() {
     '  createCrosshairControl,',
     '  mountCrosshairControl,',
     '  createHudLayoutControl,',
+    '  detectGpuInfo,',
+    '  detectBrowserKernel,',
+    '  mountEnvTips,',
     '};',
     'window.MwtModifier = {',
     '  loadEditableSave,',

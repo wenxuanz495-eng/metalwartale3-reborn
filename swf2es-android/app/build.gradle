@@ -10,8 +10,8 @@ android {
         applicationId 'com.mwt3.swf2es'
         minSdk 24
         targetSdk 34
-        versionCode 42003
-        versionName '4.2.0.3'
+        versionCode 42100
+        versionName '4.2.1.0'
     }
 
     signingConfigs {
