@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="color-scheme" content="only light" />
 <title>超合金战记 III · swf2es 多文件目录</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1824'/%3E%3Cpath d='M18 18h8v28h-8zM30 18h8v28h-8zM42 18h6v28h-6z' fill='%23ff9d50'/%3E%3Cpath d='M14 50h36' stroke='%2338f2ff' stroke-width='3'/%3E%3C/svg%3E">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; overscroll-behavior: none; color-scheme: only light; }
@@ -532,7 +533,18 @@
 
     await player.load('game.swf');
     state.started = true;
-    statusEl.textContent = '多文件目录模式 · 本地 HTTP 调试';
+    const isPublicWeb =
+      location.protocol === 'https:' &&
+      !/^(localhost|127\.0\.0\.1)$/i.test(location.hostname) &&
+      !(window.MwtAndroid && typeof window.MwtAndroid.isAndroidApp === 'function' && window.MwtAndroid.isAndroidApp());
+    statusEl.textContent = isPublicWeb
+      ? '在线游玩版 · 建议定期点「存档」导出备份（与离线版/手机版互通）'
+      : '多文件目录模式 · 本地 HTTP 调试';
+    if (isPublicWeb) {
+      document.title = '超合金战记II：南欧战争 · 在线游玩';
+      const hdrStrong = document.querySelector('header strong');
+      if (hdrStrong) hdrStrong.innerHTML = '超合金战记II：南欧战争　/　<b>在线游玩版</b>';
+    }
   }
 
   saveUi = window.MwtSave.mountSaveUI({
