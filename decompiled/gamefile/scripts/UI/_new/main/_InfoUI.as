@@ -72,6 +72,8 @@ package UI._new.main
       
       public var info_mc:InfoUI;
       
+      private var lastTipText:String = "";
+      
       public function _InfoUI()
       {
          var n:* = undefined;
@@ -99,6 +101,7 @@ package UI._new.main
             txt_arr0[n].addEventListener(MouseEvent.MOUSE_OUT,this.mouseOut);
             txt_arr0[n].addEventListener(MouseEvent.MOUSE_MOVE,this.mouseMove);
          }
+         this.numInfo_txt.addEventListener(MouseEvent.CLICK,this.numInfoClick);
          addChild(this.head_btn);
          this.head_btn.x = 17;
          this.head_btn.y = 43;
@@ -151,11 +154,6 @@ package UI._new.main
             this.arena_txt.text = "天梯 No." + this.GD.arenaData.nowRank;
          }
          var str3:String = "";
-         var cheat:Boolean = false;
-         if(this.GD.playerData.attackAdd.getPer() + this.GD.playerData.allAdd.getPer() + (this.GD.itemsAdd.attackAdd + this.GD.itemsAdd.allAdd) >= 1100 || this.GD.playerData.subAdd.getPer() + this.GD.playerData.allAdd.getPer() + (this.GD.itemsAdd.subAdd + this.GD.itemsAdd.allAdd) >= 1100 || this.GD.playerData.lifeAdd.getPer() + this.GD.playerData.allAdd.getPer() + (this.GD.itemsAdd.lifeAdd + this.GD.itemsAdd.allAdd) >= 1100 || this.GD.playerData.defenceAdd.getPer() + this.GD.playerData.allAdd.getPer() + (this.GD.itemsAdd.defenceAdd + this.GD.itemsAdd.allAdd) >= 1100)
-         {
-            cheat = true;
-         }
          str3 += "射击 " + (this.GD.playerData.attackAdd.getPer() + this.GD.playerData.allAdd.getPer()) + "%";
          if(this.GD.itemsAdd.attackAdd > 0 || this.GD.itemsAdd.allAdd > 0 || this.GD.rankAdd.attackAdd > 0 || Game.uiGroup.unionUI.GetBuildAddByType(0) > 0)
          {
@@ -195,11 +193,6 @@ package UI._new.main
          this.trainInfo_txt.htmlText = str3;
          this.Gcoin_txt.text = this.GD.GCoin + "";
          this.Mcoin_txt.text = this.GD.MCoin + "";
-         if(cheat)
-         {
-            Game.uiGroup.zuobile("训练等级几率修改了！");
-            Game.uiGroup.saveDataNoUI();
-         }
       }
       
       private function getColor(str:String, _color1:String = "#999999") : String
@@ -279,7 +272,8 @@ package UI._new.main
          else if(str0 == "achieve")
          {
             str1 += this.getColor("功勋获取加成：" + int(GD.itemsAdd.achieve * 100) + "%","#FFFF00") + "\n";
-            str1 += "击杀精英怪或使用M币兑换可获得\n功勋值，进而提升军衔。";
+            str1 += "击杀精英怪或使用M币兑换可获得\n功勋值，进而提升军衔。\n";
+            str1 += this.getColor("点击可打开功勋与军衔界面","#00FFFF");
          }
          else if(str0 == "lifeAdd")
          {
@@ -300,7 +294,98 @@ package UI._new.main
          }
          if(str1 != "")
          {
+            this.showTipTextStable(str1);
+         }
+         else
+         {
+            this.hideTipStable();
+         }
+      }
+      
+      private function showTipTextStable(str1:String) : void
+      {
+         if(this.infoTip == null)
+         {
+            return;
+         }
+         this.infoTip.mouseEnabled = false;
+         this.infoTip.mouseChildren = false;
+         if(!this.infoTip.visible || this.lastTipText != str1)
+         {
+            this.lastTipText = str1;
             this.infoTip.showText(str1);
+         }
+         this.positionInfoTip();
+      }
+      
+      private function hideTipStable() : void
+      {
+         this.lastTipText = "";
+         if(this.infoTip != null)
+         {
+            this.infoTip.hide();
+         }
+      }
+      
+      private function positionInfoTip() : void
+      {
+         if(this.infoTip == null)
+         {
+            return;
+         }
+         var tx:Number = this.mouseX + 16;
+         var ty:Number = this.mouseY + 16;
+         var tipW:Number = this.infoTip.width;
+         var tipH:Number = this.infoTip.height;
+         if(tx + tipW > 950)
+         {
+            tx = this.mouseX - 14 - tipW;
+         }
+         if(tx < 4)
+         {
+            tx = 4;
+         }
+         if(ty + tipH > 550)
+         {
+            ty = this.mouseY - 14 - tipH;
+         }
+         if(ty < 4)
+         {
+            ty = 4;
+         }
+         this.infoTip.x = tx;
+         this.infoTip.y = ty;
+      }
+      
+      private function getTextFieldLineIndex(tf:TextField) : int
+      {
+         if(tf == null)
+         {
+            return -1;
+         }
+         var line0:int = -1;
+         try
+         {
+            line0 = tf.getLineIndexAtPoint(tf.mouseX,tf.mouseY);
+         }
+         catch(err:Error)
+         {
+            line0 = -1;
+         }
+         if(line0 < 0)
+         {
+            line0 = int(tf.mouseY / 20);
+         }
+         return line0;
+      }
+      
+      private function numInfoClick(e:MouseEvent) : *
+      {
+         var index0:int = this.getTextFieldLineIndex(this.numInfo_txt);
+         if(index0 == 1)
+         {
+            this.hideTipStable();
+            Game.uiGroup.show("rank");
          }
       }
       
@@ -309,16 +394,15 @@ package UI._new.main
          var str00:String = null;
          var str1:* = undefined;
          var bag00:int = 0;
-         this.mouseMove(event);
          var GD:GameData = Game.gameData;
          if(event.target == this.name_btn)
          {
             str00 = "点击免费修改名称";
-            this.infoTip.showText(str00);
+            this.showTipTextStable(str00);
          }
          else if(event.target == this.head_btn)
          {
-            this.infoTip.showText("点击修改头像\n未解锁头像需要50000 G币");
+            this.showTipTextStable("点击修改头像\n未解锁头像需要50000 G币");
          }
          else if(event.target == this.rank_btn)
          {
@@ -333,26 +417,26 @@ package UI._new.main
             str1 += "金币获取提升：" + int(GD.rankAdd.coin * 100) + "%" + "\n";
             str1 += "体能训练加成：" + int(GD.rankAdd.lifeAdd * 100) + "%";
             str1 += "射击训练加成：" + int(GD.rankAdd.attackAdd * 100) + "%";
-            this.infoTip.showText(str1);
+            this.showTipTextStable(str1);
          }
          else if(event.target == this.honor_btn)
          {
-            this.infoTip.showText("点击进入称号界面");
+            this.showTipTextStable("点击进入称号界面");
          }
          else if(event.target == this.arena_btn)
          {
-            this.infoTip.showText("点击进入竞技场");
+            this.showTipTextStable("点击进入竞技场");
          }
       }
       
       public function btnOut2(event:MouseEvent) : *
       {
-         this.infoTip.hide();
+         this.hideTipStable();
       }
       
       public function btnMove2(event:MouseEvent) : *
       {
-         this.mouseMove(event);
+         this.positionInfoTip();
       }
       
       private function trainBtnClick(e:*) : *
@@ -367,7 +451,7 @@ package UI._new.main
       
       private function mouseOut(e:MouseEvent) : *
       {
-         this.infoTip.hide();
+         this.hideTipStable();
       }
       
       private function mouseMove(e:MouseEvent) : *
@@ -376,26 +460,32 @@ package UI._new.main
          var arr0:Array = null;
          var index0:int = 0;
          var name0:String = null;
-         this.infoTip.x = mouseX;
-         this.infoTip.y = mouseY;
          if(e.target is TextField)
          {
             arr_name0 = e.target.name + "_info";
             if(this.hasOwnProperty(arr_name0))
             {
                arr0 = this[arr_name0];
-               index0 = e.target.mouseY / 20;
-               name0 = arr0[index0];
-               if(!name0)
+               index0 = this.getTextFieldLineIndex(e.target as TextField);
+               if(index0 < 0)
                {
-                  name0 = arr0[arr0.length - 1];
+                  index0 = 0;
                }
+               if(index0 >= arr0.length)
+               {
+                  index0 = arr0.length - 1;
+               }
+               name0 = arr0[index0];
                this.showTip(name0);
             }
             else
             {
-               this.infoTip.hide();
+               this.hideTipStable();
             }
+         }
+         else
+         {
+            this.positionInfoTip();
          }
       }
    }

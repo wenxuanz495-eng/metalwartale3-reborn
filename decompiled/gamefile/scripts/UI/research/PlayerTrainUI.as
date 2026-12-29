@@ -239,7 +239,8 @@ package UI.research
                var curLvT:int = add0.level;
                var lvCanUpT:int = this.getTrainLevelCapUpCount(add0,curLvT);
                var coinCanUpT:int = this.getTrainCoinCapUpCount(add0,curLvT,lvCanUpT);
-               Game.uiGroup.checkTip.showSkillNumberInput(this.getTrainInputText(add0),coinCanUpT > 0 ? "1" : "0",this.prepareAllTrain,this.prepareTrainMaxBatch,null,3);
+               var maxCharsT:int = add0.type == "all" ? 8 : 3;
+               Game.uiGroup.checkTip.showSkillNumberInput(this.getTrainInputText(add0),coinCanUpT > 0 ? "1" : "0",this.prepareAllTrain,this.prepareTrainMaxBatch,null,maxCharsT);
                return;
             }
             if(this.nowDefine is SkillDefine)
@@ -274,6 +275,19 @@ package UI.research
          }
       }
 
+      private function getTrainMaxLevel(add0:*) : int
+      {
+         if(add0 == null)
+         {
+            return 150;
+         }
+         if(add0.type == "all")
+         {
+            return add0.maxLevel > 0 ? int(add0.maxLevel) : 10000000;
+         }
+         return add0.maxLevel < 150 ? int(add0.maxLevel) : 150;
+      }
+
       private function getTrainLevelCapUpCount(add0:*, curLv:int) : int
       {
          var lvCanUp:int = 0;
@@ -281,8 +295,33 @@ package UI.research
          {
             return lvCanUp;
          }
-         var maxLv0:int = add0.maxLevel < 150 ? add0.maxLevel : 150;
+         var maxLv0:int = this.getTrainMaxLevel(add0);
+         if(curLv >= maxLv0)
+         {
+            return 0;
+         }
          var playerLv0:int = Game.gameData.level + 1;
+         if(add0.type == "all")
+         {
+            var capLv0:int = 200;
+            if(playerLv0 >= 100)
+            {
+               capLv0 = maxLv0;
+            }
+            else if(playerLv0 >= 80)
+            {
+               capLv0 = 400;
+            }
+            else if(playerLv0 >= 61)
+            {
+               capLv0 = 300;
+            }
+            if(capLv0 > maxLv0)
+            {
+               capLv0 = maxLv0;
+            }
+            return capLv0 > curLv ? capLv0 - curLv : 0;
+         }
          var k:int = 1;
          while(k <= maxLv0 - curLv)
          {
@@ -307,14 +346,57 @@ package UI.research
          {
             return coinCanUp;
          }
+         if(this.GD != null && this.GD.modSkillTrainFree)
+         {
+            return limitUp;
+         }
          var isMCoin:Boolean = add0.type == "all";
          var haveCoin:Number = isMCoin ? Game.gameData.MCoin : Game.gameData.GCoin;
+         var spent:Number = 0;
+         if(isMCoin)
+         {
+            var preEnd:int = curLv + limitUp;
+            if(preEnd > 500)
+            {
+               preEnd = 500;
+            }
+            var lv0:int = curLv;
+            while(lv0 < preEnd)
+            {
+               var stepCost0:Number = Game.gameDefine.getTrainCoinNum_M(lv0,"all");
+               if(spent + stepCost0 <= haveCoin)
+               {
+                  spent += stepCost0;
+                  coinCanUp++;
+                  lv0++;
+               }
+               else
+               {
+                  return coinCanUp;
+               }
+            }
+            var remLimit:int = limitUp - coinCanUp;
+            if(remLimit > 0 && haveCoin > spent)
+            {
+               var extraUp:Number = Math.floor((haveCoin - spent) / 1000);
+               if(extraUp > remLimit)
+               {
+                  extraUp = remLimit;
+               }
+               if(extraUp > 0)
+               {
+                  coinCanUp += int(extraUp);
+               }
+            }
+            return coinCanUp;
+         }
          var k:int = 1;
          while(k <= limitUp)
          {
-            var cost0:Number = this.getTrainBatchCost(curLv,k,add0.type);
-            if(haveCoin >= cost0)
+            var stepG:Number = Game.gameDefine.getTrainCoinNum(curLv + k - 1);
+            if(spent + stepG <= haveCoin)
             {
+               spent += stepG;
                coinCanUp = k;
             }
             else
@@ -333,13 +415,14 @@ package UI.research
             return "";
          }
          var curLv0:int = int(add0.level);
+         var maxLv0:int = this.getTrainMaxLevel(add0);
          var currency0:String = add0.type == "all" ? "M币" : "G币";
          var playerLv0:int = Game.gameData != null ? Game.gameData.level + 1 : 1;
          var lvCanUp0:int = this.getTrainLevelCapUpCount(add0,curLv0);
          var coinCanUp0:int = this.getTrainCoinCapUpCount(add0,curLv0,lvCanUp0);
-         var cost0:Number = curLv0 < 150 ? this.getTrainBatchCost(curLv0,1,add0.type) : 0;
+         var cost0:Number = curLv0 < maxLv0 ? this.getTrainBatchCost(curLv0,1,add0.type) : 0;
          var text0:String = "输入 " + add0.cnName + " 要提升的等级数：\n";
-         text0 += "当前 " + curLv0 + " 级，最高 150 级。\n";
+         text0 += "当前 " + curLv0 + " 级，最高 " + maxLv0 + " 级。\n";
          text0 += "当前等级(" + playerLv0 + "级)最高可升 " + lvCanUp0 + " 级（至 " + (curLv0 + lvCanUp0) + " 级）。\n";
          if(coinCanUp0 > 0)
          {
@@ -458,7 +541,7 @@ package UI.research
          {
             return;
          }
-         var maxLv0:int = add0.maxLevel < 150 ? add0.maxLevel : 150;
+         var maxLv0:int = this.getTrainMaxLevel(add0);
          if(add0.level >= maxLv0)
          {
             Game.uiGroup.checkTip.showCheck2("已达最高级，无法继续训练。",2);
@@ -493,7 +576,7 @@ package UI.research
             return;
          }
          var num0:int = int(Game.uiGroup.checkTip.input_txt.text);
-         var maxLevel0:int = add0.maxLevel < 150 ? add0.maxLevel : 150;
+         var maxLevel0:int = this.getTrainMaxLevel(add0);
          var remain0:int = maxLevel0 - add0.level;
          if(remain0 < 0)
          {
