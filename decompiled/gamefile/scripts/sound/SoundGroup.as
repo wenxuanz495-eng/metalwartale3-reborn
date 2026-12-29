@@ -24,7 +24,7 @@ package sound
 
       public var bgmEnabled:Boolean = true;
 
-      public var recommendedBGMEnabled:Boolean = true;
+      public var recommendedBGMEnabled:Boolean = false;
 
       public var customPlaylistBGMEnabled:Boolean = false;
 
@@ -136,8 +136,11 @@ package sound
             }
             else
             {
-               this.recommendedBGMEnabled = true;
-               this.bgmEnabled = false;
+               this.recommendedBGMEnabled = false;
+               if(settings.data.bgmEnabled === undefined)
+               {
+                  this.bgmEnabled = true;
+               }
             }
             if(settings.data.customPlaylistBGMEnabled !== undefined)
             {
