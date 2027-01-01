@@ -9,7 +9,7 @@
         android:maxSdkVersion="28" />
 
     <application
-        android:label="超合金战记III"
+        android:label="@string/app_name"
         android:icon="@drawable/ic_mwt3_launcher"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
