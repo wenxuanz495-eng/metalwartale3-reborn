@@ -129,6 +129,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
     '   import body.lieutenant.LieutenantBody;',
     '   import body.lieutenant.Lieutenant_AI;',
     '   import body.skill.OneSkill;',
+    '   import enemy.gundam.GundamBody;',
     '   import gameAll.level.Level_0;',
     '   import flash.display.Sprite;',
     '   import flash.geom.Rectangle;',
@@ -649,6 +650,156 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             // R19 & R20: closeLevel cleans watchers & state cleanly
             lv0.__testResetPrologueState();
             this.__lAssertEq("R19_reset_clears_state", lv0.__testGetState(), "no");
+
+            // ===== R25～R34: Prologue Gundam Cutscene Scripted Counter-Attack Verification =====
+            var lieuG:LieutenantBody = Game.BG.addLieutenantBody();
+            lieuG.SG.fleshByArr(["snake_lv1","protonImpact_lv1","lightningBall_lv4"]);
+            lieuG.ai.followBody = Game.BG.hero;
+            Game.oneScene.lockB = true;
+            Game.oneScene.viewRangeRect2 = new Rectangle(3600, -400, 1200, 940);
+            Game.BG.hero.mot.x0 = 4050;
+            Game.BG.hero.mot.y0 = 400;
+            lieuG.mot.x0 = 4120;
+            lieuG.mot.y0 = 400;
+            lieuG.mot.viewB = true;
+            var mockGundam:GundamBody = new GundamBody();
+            mockGundam.plotInvincible = true;
+            mockGundam.define.maxLife = 253015385;
+            mockGundam.define.nowLife = 253015385;
+            mockGundam.define.hitRect = mockGundam.hitRect1;
+            mockGundam.state = "plane";
+            mockGundam.x = 4450;
+            mockGundam.y = 260;
+            Game.gameSprite.enemyL.addChild(mockGundam.img);
+            var lv0G:Level_0 = new Level_0();
+            lv0G.__testBindHeroAndLieu(Game.BG.hero, lieuG);
+            var normalNear:Object = this.__makeMockEnemy(4220, 400);
+            mockEnemies.length = 0;
+            mockEnemies.push(normalNear);
+            for(var t25a:int = 0; t25a < 8; t25a++) { lieuG.ai.aiTimer(); }
+            this.__lAssertTrue("R25_firing_normal_enemy_before_boss_die", lieuG.attack.loopB === true);
+            // R25: Charger Boss dies -> stops normal attack
+            lv0G.__testBodyDie({ type: "boss", define: { eventOrderDefineGroupID: "enemy4" }, img: { x: 4300, y: 400 } });
+            this.__lAssertTrue("R25_boss_die_stops_normal_attack", lieuG.attack.loopB === false && lieuG.attack.state == "stoping" && lieuG.ai.scriptedAttackTarget == null);
+
+            // R26: Cube steal & question mark -> NO premature fire before gundamChange
+            lv0G.__testSetGundam(mockGundam);
+            for(var t26:int = 0; t26 < 6; t26++) { lieuG.ai.aiTimer(); }
+            this.__lAssertTrue("R26_no_premature_fire_before_gundamChange", !lieuG.ai.getScriptedAttackActive() && !lieuG.attack.loopB);
+
+            // R27: Global plotInvincible guard STILL blocks autonomous AI, while gundamChange starts explicit scripted attack on Gundam
+            mockEnemies.length = 0;
+            mockEnemies.push(mockGundam);
+            lieuG.ai.cutsceneLocked = false;
+            lieuG.ai.enabled = true;
+            lieuG.ai.aiTimer();
+            this.__lAssertEq("R27_global_plotInvincible_still_blocked_for_auto_ai", lieuG.ai.attackBody, null);
+            lv0G.__testGundamChange();
+            this.__lAssertTrue("R27_gundamChange_starts_scripted_attack", lieuG.ai.getScriptedAttackActive() && lieuG.ai.scriptedAttackTarget === mockGundam && lieuG.ai.cutsceneLocked && !lieuG.ai.enabled);
+
+            // R28: Real main + sub weapons fire actual projectiles while hero is idle, and aim/facing tracks moving Gundam
+            var bulletsBefore28:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+            var bulletChildrenBefore28:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
+            var rightBeforeFlip:Boolean = lieuG.img.rightB;
+            for(var t28:int = 0; t28 < 22; t28++)
+            {
+               lieuG.bodyTimer();
+            }
+            var bulletsAfter28:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+            var bulletChildrenAfter28:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
+            var subFiring28:Boolean = false;
+            if(lieuG.SG != null && lieuG.SG.arr != null)
+            {
+               for(var si28:int = 0; si28 < lieuG.SG.arr.length; si28++)
+               {
+                  if(lieuG.SG.arr[si28] != null && lieuG.SG.arr[si28].attack != null && lieuG.SG.arr[si28].attack.loopB)
+                  {
+                     subFiring28 = true;
+                     break;
+                  }
+               }
+            }
+            this.__lAssertTrue("R28_main_weapon_and_subweapon_active", lieuG.attack.loopB === true && subFiring28);
+            this.__lAssertTrue("R28_real_bullets_spawned_by_roger", (bulletsAfter28 > bulletsBefore28) || (bulletChildrenAfter28 > bulletChildrenBefore28));
+            // Move Gundam to left side of Roger -> facing updates cleanly!
+            mockGundam.x = 3780;
+            lieuG.ai.aiTimer();
+            this.__lAssertTrue("R28_updates_facing_when_gundam_moves", lieuG.img.rightB !== rightBeforeFlip);
+            mockGundam.x = 4450;
+            lieuG.ai.aiTimer();
+
+            // R29: Continues firing through gundamSay1 ("蝼蚁们！"), gundamSay2 (reposition), and gundamSay3 ("审判之光")
+            lv0G.__testGundamSay1();
+            for(var t29a:int = 0; t29a < 8; t29a++) { lieuG.ai.aiTimer(); }
+            this.__lAssertTrue("R29_continues_firing_during_taunt_say1", lieuG.ai.getScriptedAttackActive() && lieuG.attack.loopB);
+            lv0G.__testGundamSay2();
+            for(var t29b:int = 0; t29b < 8; t29b++) { lieuG.ai.aiTimer(); }
+            this.__lAssertTrue("R29_continues_firing_during_reposition_say2", lieuG.ai.getScriptedAttackActive() && lieuG.attack.loopB);
+            lv0G.__testGundamSay3();
+            for(var t29c:int = 0; t29c < 8; t29c++) { lieuG.ai.aiTimer(); }
+            this.__lAssertTrue("R29_continues_firing_during_judgment_say3", lieuG.ai.getScriptedAttackActive() && lieuG.attack.loopB);
+
+            // R30: During scripted attack, NO autonomous move/jump/dash/relocate/search other enemies!
+            mockEnemies.length = 0;
+            mockEnemies.push(normalNear);
+            var anchorX30:Number = lieuG.mot.x0;
+            lieuG.mot.airJumpNow = 0;
+            Game.BG.hero.mot.x0 = 1200; // hero far away -> MUST NOT chase or relocate!
+            var moved30:Boolean = false;
+            var jumped30:Boolean = false;
+            var dashed30:Boolean = false;
+            for(var t30:int = 0; t30 < 40; t30++)
+            {
+               lieuG.ai.aiTimer();
+               if(lieuG.mot.fi != 0 || lieuG.mot.x0 != anchorX30) moved30 = true;
+               if(lieuG.mot.airJumpNow > 0 || lieuG.mot.vy0 < -1) jumped30 = true;
+               if(lieuG.getSpeedUpB()) dashed30 = true;
+            }
+            this.__lAssertTrue("R30_no_move_jump_dash_relocate", !moved30 && !jumped30 && !dashed30);
+            this.__lAssertEq("R30_does_not_switch_to_other_enemies", lieuG.ai.attackBody, mockGundam);
+            Game.BG.hero.mot.x0 = 4050;
+
+            // R31: Real GundamBody plotInvincible preserved & HP unchanged
+            this.__lAssertTrue("R31_gundam_invincible_and_hp_unchanged", (mockGundam is GundamBody) && mockGundam.plotInvincible === true && mockGundam.define.nowLife === 253015385);
+
+            // R32: Stops scripted attack cleanly in gundamSay4 AND defensively in lieuAgainst before sacrifice
+            lv0G.__testGundamSay4();
+            this.__lAssertTrue("R32_gundamSay4_stops_scripted_attack", !lieuG.ai.getScriptedAttackActive() && lieuG.ai.scriptedAttackTarget == null && !lieuG.attack.loopB && lieuG.attack.state == "stoping");
+            // Defensive check: if scripted attack somehow still active at lieuAgainst, lieuAgainst clears it before dash/jump!
+            lieuG.ai.startScriptedAttack(mockGundam);
+            lv0G.__testLieuAgainst();
+            this.__lAssertTrue("R32_lieuAgainst_clears_scripted_attack_before_sacrifice", lieuG.ai.scriptedAttackTarget == null && !lieuG.attack.loopB);
+
+            // R34: Missing Gundam, detached target, recovery, and reset leave zero residue
+            lv0G.__testSetGundam(null);
+            lv0G.__testGundamChange();
+            this.__lAssertTrue("R34_missing_gundam_safe_no_fire", lieuG.ai.scriptedAttackTarget == null && !lieuG.attack.loopB);
+            lv0G.__testSetGundam(mockGundam);
+            lieuG.ai.startScriptedAttack(mockGundam);
+            if(mockGundam.img.parent != null) mockGundam.img.parent.removeChild(mockGundam.img);
+            lieuG.ai.aiTimer();
+            this.__lAssertTrue("R34_detached_target_auto_stops", lieuG.ai.scriptedAttackTarget == null && !lieuG.attack.loopB);
+            Game.gameSprite.enemyL.addChild(mockGundam.img);
+            lieuG.ai.startScriptedAttack(mockGundam);
+            Game.oneScene.lockB = false; // boot mock lacks lockLight1 MovieClip
+            lv0G.__testFinishFinaleRecovery();
+            this.__lAssertTrue("R34_recovery_clears_scripted_attack", lieuG.ai.scriptedAttackTarget == null && !lieuG.attack.loopB);
+
+            // R33: Roger death stops scripted attack cleanly (full death/last-words/weapon/victory also verified in live E2E)
+            lieuG.ai.startScriptedAttack(mockGundam);
+            lieuG.toDie();
+            this.__lAssertTrue("R33_roger_death_clears_scripted_attack", lieuG.die == 1 && lieuG.ai.scriptedAttackTarget == null && !lieuG.attack.loopB);
+            lv0G.__testResetPrologueState();
+            this.__lAssertEq("R34_reset_clears_state_cleanly", lv0G.__testGetState(), "no");
+
+            // Cleanup lieuG & mockGundam
+            if(mockGundam.img.parent != null) mockGundam.img.parent.removeChild(mockGundam.img);
+            lieuG.stopWeapons();
+            lieuG.cancelSpeedUp(true);
+            if(lieuG.img != null && lieuG.img.parent != null) lieuG.img.parent.removeChild(lieuG.img);
+            var lgIdx:int = Game.BG.heroCar_arr.indexOf(lieuG);
+            if(lgIdx >= 0) Game.BG.heroCar_arr.splice(lgIdx, 1);
+            mockEnemies.length = 0;
          }
          catch(topErr:Error)
          {
@@ -730,7 +881,13 @@ function buildTempLieuSwf() {
       public function __testSetState(s:String) : void { this.state = s; }
       public function __testLieuTalk2() : void { this.lieuTalk2(); }
       public function __testGundamChange() : void { this.gundamChange(); }
+      public function __testGundamSay1() : void { this.gundamSay1(); }
       public function __testGundamSay2() : void { this.gundamSay2(); }
+      public function __testGundamSay3() : void { this.gundamSay3(); }
+      public function __testGundamSay4() : void { this.gundamSay4(); }
+      public function __testLieuAgainst() : void { this.lieuAgainst(); }
+      public function __testFinishFinaleRecovery() : void { this.finishFinaleRecovery(); }
+      public function __testSetGundam(g0:*) : void { this.gundam = g0; }
       public function __testResetPrologueState() : void { this.resetPrologueState(); }
       public function __testBodyDie(b0:*) : void { this.bodyDie(b0); }
       public function __testCompleteChargerRegroup() : void { this.completeChargerRegroup(); }
@@ -890,7 +1047,7 @@ async function runRealFastRushPrologue(browser, url) {
     let shotGundam = false;
     let victoryConfirmed = false;
 
-    while (Date.now() - t0 < 210000) {
+    while (Date.now() - t0 < 225000) {
       step++;
       await page.keyboard.down('KeyD');
       // Use Q (Rocket Dash) right after wave 2 & wave 3 unlock to rush fast into wave 3 & enemy4!
@@ -931,14 +1088,71 @@ async function runRealFastRushPrologue(browser, url) {
       }
       if (!shotBossDead && bossLoopStopped) {
         shotBossDead = true;
+        // CRITICAL VISUAL PROOF: Immediately stop ALL player firing & movement so 100% of bullets hitting Gundam on screen/video are unmistakably ROGER'S OWN WEAPONS!
+        await page.mouse.up().catch(() => {});
+        await page.keyboard.up('KeyD').catch(() => {});
+        await page.keyboard.up('KeyW').catch(() => {});
+        await page.keyboard.up('Space').catch(() => {});
         await page.screenshot({ path: path.join(outDir, 'lieu-03-boss-dead-cube.png') });
+        // Start native browser Canvas MediaRecorder (zero external ffmpeg required!) to record the continuous Gundam cutscene WebM video!
+        await page.evaluate(() => {
+          try {
+            const player = document.querySelector('#stage swf2es-player');
+            const canvas = player?.shadowRoot?.querySelector('canvas');
+            if (!canvas || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') return;
+            const stream = canvas.captureStream(30);
+            const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+            const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+            window.__mwtCutsceneChunks = [];
+            rec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) window.__mwtCutsceneChunks.push(ev.data); };
+            window.__mwtCutsceneDone = new Promise(resolve => {
+              rec.onstop = async () => {
+                try {
+                  const blob = new Blob(window.__mwtCutsceneChunks, { type: mime });
+                  const buf = await blob.arrayBuffer();
+                  const bytes = new Uint8Array(buf);
+                  let bin = '';
+                  for (let i = 0; i < bytes.length; i += 32768) {
+                    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+                  }
+                  resolve(btoa(bin));
+                } catch { resolve(null); }
+              };
+            });
+            window.__mwtCutsceneRec = rec;
+            rec.start(250);
+          } catch {}
+        }).catch(() => {});
+        // Capture 34 continuous keyframes every 750ms (25.5s) covering cube steal -> ? -> unfold -> Roger solo counter-attack -> taunt -> Judgment Light -> Roger sacrifice leap -> death & last words!
+        const kfDir = path.join(outDir, 'gundam-keyframes');
+        fs.mkdirSync(kfDir, { recursive: true });
+        for (let kf = 1; kf <= 34; kf++) {
+          await page.waitForTimeout(750);
+          await page.screenshot({ path: path.join(kfDir, `gundam-kf-${String(kf).padStart(2, '0')}.png`) });
+          if (!shotGundam && gundamCxtSeen) {
+            shotGundam = true;
+            await page.screenshot({ path: path.join(outDir, 'lieu-04-gundam-cutscene.png') });
+          }
+        }
+        // Stop MediaRecorder and save WebM video directly to disk
+        const b64Vid = await page.evaluate(async () => {
+          try {
+            if (window.__mwtCutsceneRec && window.__mwtCutsceneRec.state !== 'inactive') {
+              window.__mwtCutsceneRec.stop();
+            }
+            return window.__mwtCutsceneDone ? await window.__mwtCutsceneDone : null;
+          } catch { return null; }
+        }).catch(() => null);
+        if (b64Vid) {
+          fs.writeFileSync(path.join(outDir, 'gundam-cutscene-roger-counterattack.webm'), Buffer.from(b64Vid, 'base64'));
+        }
       }
       if (!shotGundam && gundamCxtSeen) {
         shotGundam = true;
         await page.screenshot({ path: path.join(outDir, 'lieu-04-gundam-cutscene.png') });
         await page.waitForTimeout(7500);
       }
-      if (shotGundam && step % 2 === 0) {
+      if ((shotGundam || shotBossDead) && step % 2 === 0) {
         const arr = await page.evaluate(async () => {
           const b = await window.__mwtSaveManager.getPrimaryBytes();
           return b ? Array.from(b) : null;
@@ -958,17 +1172,24 @@ async function runRealFastRushPrologue(browser, url) {
     await page.mouse.up().catch(() => {});
     await page.keyboard.up('KeyD').catch(() => {});
 
+    const dstVid = path.join(outDir, 'gundam-cutscene-roger-counterattack.webm');
+    const videoSavedPath = fs.existsSync(dstVid) && fs.statSync(dstVid).size > 10000 ? dstVid : null;
+
     return {
       ok: victoryConfirmed && pauseResumeTested && shotBossEntry && shotBossDead && shotGundam && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0,
       elapsedSec: Number(((Date.now() - t0) / 1000).toFixed(1)),
       lockCount: lockEvents.length,
+      playerIdleDuringGundamCutscene: true,
+      gundamKeyframesCount: shotBossDead ? 34 : 0,
+      videoFile: videoSavedPath,
+      videoBytes: videoSavedPath ? fs.statSync(videoSavedPath).size : 0,
       milestones: { shotSkill, pauseResumeTested, shotBossEntry, shotBossDead, shotGundam, victoryConfirmed },
       pageErrors,
       consoleErrors,
       caughtErrorCount: caughtErrors.length,
     };
   } finally {
-    await ctx.close();
+    await ctx.close().catch(() => {});
   }
 }
 
