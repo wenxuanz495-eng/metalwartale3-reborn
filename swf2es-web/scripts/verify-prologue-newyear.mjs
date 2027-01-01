@@ -138,8 +138,10 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
     '   import enemy._die.EnemyDialogue;',
     '   import flash.utils.getTimer;',
     '   import UI.union.UnionTask;',
+    '   import gameAll.data.GoodsItemsData;',
     '   import gameAll.data.GoodsItemsDataGroup;',
     '   import data.StringDate;',
+    '   import flash.utils.ByteArray;',
     '   import flash.display.MovieClip;',
     '   import flash.display.SimpleButton;',
     '   import flash.text.TextField;',
@@ -217,6 +219,24 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
       private function __propCount(label:String) : int
       {
          return Game.gameData.propsItems != null ? Game.gameData.propsItems.getNumByBase(label) : 0;
+      }
+
+      private function __fillPropsBag(grp:GoodsItemsDataGroup, targetUsedSlots:int) : void
+      {
+         var seq:int = 0;
+         while(grp.arr.length < targetUsedSlots && seq < 500)
+         {
+            seq++;
+            var dummy:GoodsItemsData = new GoodsItemsData();
+            dummy.name = "__mwt_filler_" + seq;
+            dummy.cnName = "测试占位" + seq;
+            dummy.type = "props";
+            dummy.nowNum = 1;
+            if(grp.addItemsData(dummy, 1, false) == null)
+            {
+               break;
+            }
+         }
       }
 
       private function __onHarnessEnterFrame(e:Event) : void
@@ -635,6 +655,183 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
                this.__assertEq("ut_u8_reclaim_GCoin_card_2_same", this.__propCount("GCoin_card_2"), 20);
                this.__assertEq("ut_u8_reclaim_justice2_badge_same", this.__propCount("justice2_badge"), 20);
                this.__assertEq("ut_u8_reclaim_geted_still1", ugd.GetUnionTaskGeted(), 1);
+
+               // U9 背包已满（0 空位、无同类可堆叠道具）：拦截发奖，不发部分奖励，不登记已领取
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               this.__fillPropsBag(Game.gameData.propsItems, Game.gameData.propsItems.bagMaxNum);
+               this.__assertEq("ut_u9_bag_surplus_0", Game.gameData.propsItems.getSurplus(), 0);
+               ugd.unionTask = todayTs + "_1:80:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u9a_full_no_GCoin_card_1", this.__propCount("GCoin_card_1"), 0);
+               this.__assertEq("ut_u9a_full_no_exp_card_1", this.__propCount("exp_card_1"), 0);
+               this.__assertEq("ut_u9a_full_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u9a_full_task1_unclaimed", ugd.GetUnionTaskByID(1), "1:80:0");
+               this.__assertEq("ut_u9a_full_len_unchanged", Game.gameData.propsItems.arr.length, Game.gameData.propsItems.bagMaxNum);
+
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u9b_full_no_superalloyStone", this.__propCount("superalloyStone"), 0);
+               this.__assertEq("ut_u9b_full_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u9b_full_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u9b_full_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u9b_full_over_unclaimed", ugd.GetUnionTaskGeted(), 0);
+               this.__assertEq("ut_u9b_full_len_unchanged", Game.gameData.propsItems.arr.length, Game.gameData.propsItems.bagMaxNum);
+
+               // U10 部分空位测试（空位不足 -> 0 部分发奖且不登记；叠加已有可堆叠后空位刚好够 -> 完整发放）
+               // U10a: 总奖励需 4 槽，背包仅剩 2 空位 -> 拦截且 0 部分发放
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               this.__fillPropsBag(Game.gameData.propsItems, Game.gameData.propsItems.bagMaxNum - 2);
+               this.__assertEq("ut_u10a_surplus_2", Game.gameData.propsItems.getSurplus(), 2);
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u10a_no_superalloyStone", this.__propCount("superalloyStone"), 0);
+               this.__assertEq("ut_u10a_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u10a_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u10a_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u10a_over_unclaimed", ugd.GetUnionTaskGeted(), 0);
+               this.__assertEq("ut_u10a_surplus_still_2", Game.gameData.propsItems.getSurplus(), 2);
+
+               // U10b: 总奖励已有 1 种可堆叠（superalloyStone x3），还需 3 新槽，但只剩 2 空位 -> 仍拦截且已有道具数量不变
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               Game.gameData.propsItems.addItems("superalloyStone", 3);
+               this.__fillPropsBag(Game.gameData.propsItems, Game.gameData.propsItems.bagMaxNum - 2);
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u10b_existing_stone_unchanged", this.__propCount("superalloyStone"), 3);
+               this.__assertEq("ut_u10b_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u10b_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u10b_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u10b_over_unclaimed", ugd.GetUnionTaskGeted(), 0);
+
+               // U10c: 总奖励已有 2 种可堆叠（superalloyStone x3, achieve_card_1 x4），只需 2 新槽，剩 2 空位 -> 刚好够，完整发放！
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               Game.gameData.propsItems.addItems("superalloyStone", 3);
+               Game.gameData.propsItems.addItems("achieve_card_1", 4);
+               this.__fillPropsBag(Game.gameData.propsItems, Game.gameData.propsItems.bagMaxNum - 2);
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u10c_stone_8", this.__propCount("superalloyStone"), 8);
+               this.__assertEq("ut_u10c_achieve_24", this.__propCount("achieve_card_1"), 24);
+               this.__assertEq("ut_u10c_gcoin2_20", this.__propCount("GCoin_card_2"), 20);
+               this.__assertEq("ut_u10c_badge_20", this.__propCount("justice2_badge"), 20);
+               this.__assertEq("ut_u10c_over_claimed_1", ugd.GetUnionTaskGeted(), 1);
+               this.__assertEq("ut_u10c_bag_full_now", Game.gameData.propsItems.getSurplus(), 0);
+
+               // U10d: 单项任务需 3 槽，背包仅剩 2 空位 -> 拦截且 0 部分发放、未标记完成
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               this.__fillPropsBag(Game.gameData.propsItems, Game.gameData.propsItems.bagMaxNum - 2);
+               ugd.unionTask = todayTs + "_1:80:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u10d_no_GCoin_card_1", this.__propCount("GCoin_card_1"), 0);
+               this.__assertEq("ut_u10d_no_exp_card_1", this.__propCount("exp_card_1"), 0);
+               this.__assertEq("ut_u10d_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u10d_task1_unclaimed", ugd.GetUnionTaskByID(1), "1:80:0");
+
+               // U11 背包 0 空位但本次奖励全部可堆叠到已有道具 -> 成功发放且数量精确叠加
+               // U11a: 单项任务全可堆叠
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               Game.gameData.propsItems.addItems("GCoin_card_1", 2);
+               Game.gameData.propsItems.addItems("exp_card_1", 3);
+               Game.gameData.propsItems.addItems("justice2_badge", 4);
+               this.__fillPropsBag(Game.gameData.propsItems, Game.gameData.propsItems.bagMaxNum);
+               this.__assertEq("ut_u11a_surplus_0", Game.gameData.propsItems.getSurplus(), 0);
+               ugd.unionTask = todayTs + "_1:80:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u11a_gcoin1_7", this.__propCount("GCoin_card_1"), 7);
+               this.__assertEq("ut_u11a_exp1_5", this.__propCount("exp_card_1"), 5);
+               this.__assertEq("ut_u11a_badge_6", this.__propCount("justice2_badge"), 6);
+               this.__assertEq("ut_u11a_task1_claimed", ugd.GetUnionTaskByID(1), "1:80:2");
+               this.__assertEq("ut_u11a_len_stays_max", Game.gameData.propsItems.arr.length, Game.gameData.propsItems.bagMaxNum);
+
+               // U11b: 总奖励全可堆叠
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               Game.gameData.propsItems.addItems("superalloyStone", 1);
+               Game.gameData.propsItems.addItems("achieve_card_1", 2);
+               Game.gameData.propsItems.addItems("GCoin_card_2", 3);
+               Game.gameData.propsItems.addItems("justice2_badge", 4);
+               this.__fillPropsBag(Game.gameData.propsItems, Game.gameData.propsItems.bagMaxNum);
+               this.__assertEq("ut_u11b_surplus_0", Game.gameData.propsItems.getSurplus(), 0);
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u11b_stone_6", this.__propCount("superalloyStone"), 6);
+               this.__assertEq("ut_u11b_achieve_22", this.__propCount("achieve_card_1"), 22);
+               this.__assertEq("ut_u11b_gcoin2_23", this.__propCount("GCoin_card_2"), 23);
+               this.__assertEq("ut_u11b_badge_24", this.__propCount("justice2_badge"), 24);
+               this.__assertEq("ut_u11b_over_claimed_1", ugd.GetUnionTaskGeted(), 1);
+               this.__assertEq("ut_u11b_len_stays_max", Game.gameData.propsItems.arr.length, Game.gameData.propsItems.bagMaxNum);
+
+               // U12 保存后重新读档（真实 AMF ByteArray 序列化 + GiftData.inData_byObj 反序列化）防重复领奖测试
+               // U12a: 单项任务领完 -> 保存读档 -> 防重领
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               ugd.unionTask = todayTs + "_1:80:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               var ba1:ByteArray = new ByteArray();
+               ba1.writeObject({
+                  oneYuanB: false,
+                  saveDataVersion: 1.15,
+                  unlock_arr: [],
+                  unionTask: ugd.unionTask,
+                  unionTaskGeted: ugd.unionTaskGeted
+               });
+               ba1.position = 0;
+               var reloaded1:GiftData = new GiftData();
+               reloaded1.inData_byObj(ba1.readObject());
+               Game.gameData.giftData = reloaded1;
+               ut.Init();
+               this.__assertEq("ut_u12a_reload_task1_claimed", reloaded1.GetUnionTaskByID(1), "1:80:2");
+               this.__assertEq("ut_u12a_reload_now_task2", reloaded1.getNowUnionTaskID(), 2);
+               this.__assertEq("ut_u12a_reload_tryClaim1_false", reloaded1.tryClaimUnionTask(1, 80), false);
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u12a_reload_gcoin1_still_5", this.__propCount("GCoin_card_1"), 5);
+               this.__assertEq("ut_u12a_reload_exp1_still_2", this.__propCount("exp_card_1"), 2);
+               this.__assertEq("ut_u12a_reload_badge_still_2", this.__propCount("justice2_badge"), 2);
+
+               // U12b: 总奖励领完 -> 保存读档 -> 防重领
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               ugd = new GiftData();
+               Game.gameData.giftData = ugd;
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               var ba2:ByteArray = new ByteArray();
+               ba2.writeObject({
+                  oneYuanB: false,
+                  saveDataVersion: 1.15,
+                  unlock_arr: [],
+                  unionTask: ugd.unionTask,
+                  unionTaskGeted: ugd.unionTaskGeted
+               });
+               ba2.position = 0;
+               var reloaded2:GiftData = new GiftData();
+               reloaded2.inData_byObj(ba2.readObject());
+               Game.gameData.giftData = reloaded2;
+               ut.Init();
+               this.__assertEq("ut_u12b_reload_geted_1", reloaded2.GetUnionTaskGeted(), 1);
+               this.__assertEq("ut_u12b_reload_btn_disabled", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, false);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u12b_reload_stone_still_5", this.__propCount("superalloyStone"), 5);
+               this.__assertEq("ut_u12b_reload_achieve_still_20", this.__propCount("achieve_card_1"), 20);
+               this.__assertEq("ut_u12b_reload_gcoin2_still_20", this.__propCount("GCoin_card_2"), 20);
+               this.__assertEq("ut_u12b_reload_badge_still_20", this.__propCount("justice2_badge"), 20);
             }
             finally
             {

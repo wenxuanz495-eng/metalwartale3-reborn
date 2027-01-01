@@ -222,12 +222,108 @@ package UI.union
          this.tipBox.showDialog(this.tip_mc,event.currentTarget,event.currentTarget.x,event.currentTarget.y);
       }
       
+      private function hasEnoughBagSpace(rewardArr:Array) : Boolean
+      {
+         var i:int = 0;
+         var raw:* = undefined;
+         var d0:* = undefined;
+         var groupKey:String = null;
+         var ig0:* = undefined;
+         var define0:ItemsDefine = null;
+         var itemKey:String = null;
+         var gk:String = null;
+         var req:int = 0;
+         var grp:* = undefined;
+         var surplus:int = 0;
+         if(rewardArr == null || rewardArr.length == 0)
+         {
+            return true;
+         }
+         if(Game.gameData == null || Game.goodsDefineGroup == null || Game.itemsDefineGroup == null)
+         {
+            return false;
+         }
+         var neededByGroup:Object = {};
+         var seenByGroup:Object = {};
+         var groups:Object = {};
+         for(i = 0; i < rewardArr.length; i++)
+         {
+            raw = rewardArr[i];
+            d0 = raw is String ? Game.goodsDefineGroup.getDefine_byStr3(String(raw),1,true) : raw;
+            if(d0 == null || d0.type == null || d0.type == "")
+            {
+               return false;
+            }
+            groupKey = String(d0.type) + "Items";
+            ig0 = Game.gameData[groupKey];
+            if(ig0 == null)
+            {
+               return false;
+            }
+            groups[groupKey] = ig0;
+            if(!neededByGroup.hasOwnProperty(groupKey))
+            {
+               neededByGroup[groupKey] = 0;
+               seenByGroup[groupKey] = {};
+            }
+            if(d0.type == "props" || d0.type == "materials")
+            {
+               define0 = Game.itemsDefineGroup.getDefine(d0.id);
+               if(define0 == null)
+               {
+                  return false;
+               }
+               if(define0.type == "chip")
+               {
+                  neededByGroup[groupKey] = int(neededByGroup[groupKey]) + 1;
+               }
+               else
+               {
+                  itemKey = String(define0.name);
+                  if(ig0.getItemsByName(itemKey) == null && !seenByGroup[groupKey].hasOwnProperty(itemKey))
+                  {
+                     seenByGroup[groupKey][itemKey] = true;
+                     neededByGroup[groupKey] = int(neededByGroup[groupKey]) + 1;
+                  }
+               }
+            }
+            else
+            {
+               neededByGroup[groupKey] = int(neededByGroup[groupKey]) + 1;
+            }
+         }
+         for(gk in neededByGroup)
+         {
+            req = int(neededByGroup[gk]);
+            if(req > 0)
+            {
+               grp = groups[gk];
+               surplus = grp != null && grp.getSurplus is Function ? int(grp.getSurplus()) : 0;
+               if(surplus < req)
+               {
+                  return false;
+               }
+            }
+         }
+         return true;
+      }
+      
+      private function showBagFullTip() : void
+      {
+         if(Game.uiGroup != null && Game.uiGroup.checkTip != null)
+         {
+            Game.uiGroup.checkTip.showCheck2("道具背包空位不足，请先整理背包后再领取奖励！",3);
+         }
+      }
+      
       protected function onClick(event:MouseEvent) : void
       {
          var taskID:int = 0;
          var ntaskData:CTaskData = null;
          var btn:DisplayObject = null;
          var name:String = "";
+         var curTaskStr:String = null;
+         var curTaskParts:Array = null;
          if(this.isClaiming)
          {
             return;
@@ -251,8 +347,21 @@ package UI.union
                      break;
                   }
                   ntaskData = this.getTaskData(taskID);
-                  if(ntaskData == null)
+                  if(ntaskData == null || Game.gameData.giftData.isUnionTaskTimeAnomaly())
                   {
+                     this.Init();
+                     break;
+                  }
+                  curTaskStr = Game.gameData.giftData.GetUnionTaskByID(taskID);
+                  curTaskParts = curTaskStr != null ? curTaskStr.split(":") : [];
+                  if(curTaskParts.length < 3 || int(curTaskParts[2]) == 2 || int(curTaskParts[1]) < ntaskData.GoalCount)
+                  {
+                     this.Init();
+                     break;
+                  }
+                  if(!this.hasEnoughBagSpace(ntaskData.PrizeArr))
+                  {
+                     this.showBagFullTip();
                      this.Init();
                      break;
                   }
@@ -271,6 +380,17 @@ package UI.union
                   this.Init();
                   break;
                case "btn_getprize":
+                  if(!Game.gameData.giftData.canClaimUnionTaskOverPrize())
+                  {
+                     this.Init();
+                     break;
+                  }
+                  if(!this.hasEnoughBagSpace(this.taskOverGift))
+                  {
+                     this.showBagFullTip();
+                     this.Init();
+                     break;
+                  }
                   if(Game.gameData.giftData.tryClaimUnionTaskOverPrize())
                   {
                      Game.uiGroup.addGift_byArr(this.taskOverGift,false,1,true);
