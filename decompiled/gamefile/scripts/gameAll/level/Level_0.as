@@ -32,6 +32,12 @@ package gameAll.level
       private var finaleScheduled:Boolean = false;
 
       private var gundamCubeTicks:int = 0;
+
+      private var chargerRegroupTicks:int = 0;
+
+      private var chargerSpawned:Boolean = false;
+
+      private var chargerDialogueStarted:Boolean = false;
       
       public function Level_0()
       {
@@ -124,6 +130,8 @@ package gameAll.level
 
       private function resetPrologueState() : *
       {
+         removeFun(this.waitLieuForCharger);
+         removeFun(this.gundamHitCube);
          this.state = "no";
          this.lieu = null;
          this.gundam = null;
@@ -132,10 +140,19 @@ package gameAll.level
          this.gundamText = "";
          this.finaleScheduled = false;
          this.gundamCubeTicks = 0;
+         this.chargerRegroupTicks = 0;
+         this.chargerSpawned = false;
+         this.chargerDialogueStarted = false;
       }
 
       override public function closeLevel() : *
       {
+         if(this.lieu != null)
+         {
+            this.lieu.ai.cutsceneLocked = true;
+            this.lieu.ai.enabled = false;
+            this.lieu.haltForCutscene();
+         }
          if(this.magic_cube != null && this.magic_cube.parent != null)
          {
             this.magic_cube.parent.removeChild(this.magic_cube);
@@ -182,10 +199,16 @@ package gameAll.level
       
       private function lieuDespise() : *
       {
-         if(this.lieu != null)
+         if(this.lieu != null && this.lieu.die == 0)
          {
+            this.lieu.ai.cutsceneLocked = true;
             this.lieu.ai.enabled = false;
-            this.lieu.toStop();
+            this.lieu.haltForCutscene();
+            if(hero != null && hero.mot != null && Math.abs(this.lieu.mot.x0 - hero.mot.x0) > 460)
+            {
+               var safeX:Number = this.lieu.ai.computeRelocateX(false);
+               this.lieu.teleportToSafePoint(safeX,hero.mot.y0,true);
+            }
             Game.dialogboxGroup.showDialog(this.lieu,"原能魔方！！");
          }
          hero.hitHurtB = 1;
@@ -252,6 +275,10 @@ package gameAll.level
          if(Game.oneScene != null)
          {
             Game.oneScene.unLockView();
+         }
+         if(this.BG != null)
+         {
+            this.BG.unlockArr(this.BG.heroCar_arr);
          }
       }
 
@@ -321,7 +348,9 @@ package gameAll.level
          }
          if(this.lieu != null)
          {
-            this.lieu.ai.enabled = true;
+            this.lieu.ai.cutsceneLocked = true;
+            this.lieu.ai.enabled = false;
+            this.lieu.haltForCutscene();
          }
       }
       
@@ -337,8 +366,10 @@ package gameAll.level
       {
          if(this.lieu != null)
          {
+            this.lieu.ai.cutsceneLocked = true;
+            this.lieu.ai.enabled = false;
             this.lieu.ai.followB = false;
-            this.lieu.toStop();
+            this.lieu.haltForCutscene();
          }
          if(this.gundam == null)
          {
@@ -389,8 +420,11 @@ package gameAll.level
       
       private function lieuAgainst() : *
       {
-         if(this.lieu != null)
+         if(this.lieu != null && this.lieu.die == 0)
          {
+            this.lieu.ai.cutsceneLocked = true;
+            this.lieu.ai.enabled = false;
+            this.lieu.cancelSpeedUp(true);
             var cx:Number = this.lieu.img.x - hero.img.x;
             var cxt:Number = Math.abs(cx / 1000);
             if(cx > 0)
@@ -544,7 +578,12 @@ package gameAll.level
          var pp0:Point = Game.oneScene.getPositionMiddle();
          lieu0.mot.x0 = pp0.x - 500;
          lieu0.mot.y0 = pp0.y;
+         lieu0.mot.viewB = false;
          lieu0.ai.followBody = hero;
+         lieu0.ai.cutsceneLocked = false;
+         lieu0.ai.enabled = true;
+         lieu0.ai.followB = true;
+         lieu0.ai.shootB = true;
          lieu0.moveToRight();
          lieu0.speedUp(0.4);
          BG.allEnemyAttackHero(lieu0);
@@ -599,7 +638,7 @@ package gameAll.level
       
       private function lieuTalk2() : *
       {
-         if(this.lieu != null)
+         if(this.lieu != null && this.lieu.die == 0)
          {
             var cx0:Number = this.lieu.img.x - hero.img.x;
             var xx0:Number = -70;
@@ -608,6 +647,7 @@ package gameAll.level
                xx0 = 70;
             }
             Game.dialogboxGroup.showDialog(this.lieu,"这些特殊功能都有冷却时间，谨慎使用！");
+            this.lieu.ai.cutsceneLocked = false;
             this.lieu.ai.enabled = true;
          }
       }
@@ -640,11 +680,103 @@ package gameAll.level
          if(b0 is ChargerBody)
          {
             b0.ai.bilvArr = [1,1];
-            if(this.lieu != null)
+            this.chargerSpawned = true;
+            if(this.lieu != null && this.lieu.die == 0 && this.state != "chargerRegroup")
             {
+               this.lieu.ai.cutsceneLocked = false;
                this.lieu.ai.enabled = true;
             }
          }
+      }
+      
+      private function waitLieuForCharger() : void
+      {
+         if(this.lieu == null || this.lieu.die > 0 || hero == null || hero.mot == null)
+         {
+            this.completeChargerRegroup();
+            return;
+         }
+         var locked:Boolean = Game.oneScene != null && Game.oneScene.lockB && Game.oneScene.viewRangeRect2 != null;
+         var leftSafe:Number = locked ? Game.oneScene.viewRangeRect2.x + 190 : hero.mot.x0 - 300;
+         var rightSafe:Number = locked ? Game.oneScene.viewRangeRect2.right - 190 : hero.mot.x0 + 300;
+         var inZone:Boolean = this.lieu.mot.x0 >= leftSafe && this.lieu.mot.x0 <= rightSafe;
+         var nearHero:Boolean = Math.abs(this.lieu.mot.x0 - hero.mot.x0) <= 440;
+         if(inZone && nearHero)
+         {
+            this.completeChargerRegroup();
+            return;
+         }
+         ++this.chargerRegroupTicks;
+         var destX:Number = hero.mot.x0 - 150;
+         if(leftSafe + 20 <= rightSafe - 20)
+         {
+            if(destX < leftSafe + 20)
+            {
+               destX = leftSafe + 20;
+            }
+            else if(destX > rightSafe - 20)
+            {
+               destX = rightSafe - 20;
+            }
+         }
+         else if(locked)
+         {
+            destX = Game.oneScene.viewRangeRect2.x + Game.oneScene.viewRangeRect2.width / 2;
+         }
+         if(this.chargerRegroupTicks >= 60)
+         {
+            this.lieu.teleportToSafePoint(destX,hero.mot.y0,hero.mot.x0 >= destX);
+            this.completeChargerRegroup();
+            return;
+         }
+         this.lieu.mot.viewB = false;
+         this.lieu.stopWeapons();
+         if(this.lieu.mot.vy0 < -4)
+         {
+            this.lieu.mot.vy0 = 0;
+         }
+         var dx:Number = destX - this.lieu.mot.x0;
+         if(dx >= 0)
+         {
+            this.lieu.moveToRight();
+         }
+         else
+         {
+            this.lieu.moveToLeft();
+         }
+         if(Math.abs(dx) > 220 && !this.lieu.getSpeedUpB())
+         {
+            this.lieu.speedUp(0.25);
+         }
+      }
+      
+      private function completeChargerRegroup() : void
+      {
+         removeFun(this.waitLieuForCharger);
+         if(this.chargerDialogueStarted)
+         {
+            return;
+         }
+         this.chargerDialogueStarted = true;
+         this.state = "chargerShow";
+         if(this.lieu != null && this.lieu.die == 0)
+         {
+            this.lieu.haltForCutscene();
+            if(Game.oneScene != null && Game.oneScene.lockB && Game.oneScene.viewRangeRect2 != null)
+            {
+               if(this.lieu.mot.x0 >= Game.oneScene.viewRangeRect2.x + 190 && this.lieu.mot.x0 <= Game.oneScene.viewRangeRect2.right - 190)
+               {
+                  this.lieu.mot.viewB = true;
+               }
+            }
+            Game.dialogboxGroup.showDialog(this.lieu,"快，主控室遭到攻击！我们必须抓紧时间！");
+            if(this.chargerSpawned)
+            {
+               this.lieu.ai.cutsceneLocked = false;
+               this.lieu.ai.enabled = true;
+            }
+         }
+         addOnceFun(this.lieuSay10,3 / 5);
       }
       
       override protected function hitAreaEvent(id0:String, isEventOrderDefineGroupB:Boolean = true) : *
@@ -659,21 +791,29 @@ package gameAll.level
          }
          else if(id0 == "enemy4")
          {
-            if(this.lieu != null)
-            {
-               Game.dialogboxGroup.showDialog(this.lieu,"快，主控室遭到攻击！我们必须抓紧时间！");
-               this.lieu.ai.enabled = false;
-               this.lieu.toStop();
-            }
-            addOnceFun(this.lieuSay10,3 / 5);
             Game.oneScene.showScreenEffect();
-            this.state = "chargerShow";
+            this.state = "chargerRegroup";
+            this.chargerRegroupTicks = 0;
+            this.chargerSpawned = false;
+            this.chargerDialogueStarted = false;
+            if(this.lieu != null && this.lieu.die == 0)
+            {
+               this.lieu.mot.viewB = false;
+               this.lieu.ai.cutsceneLocked = true;
+               this.lieu.ai.enabled = false;
+               this.lieu.stopWeapons();
+               addFun(this.waitLieuForCharger);
+            }
+            else
+            {
+               this.completeChargerRegroup();
+            }
          }
       }
       
       public function lieuSay10() : *
       {
-         if(this.lieu != null)
+         if(this.lieu != null && this.lieu.die == 0)
          {
             Game.dialogboxGroup.showDialog(this.lieu,"要是原能魔方被夺走，那就麻烦大了，那可是人类胜利的关键！",null,6);
          }
@@ -686,16 +826,22 @@ package gameAll.level
          if(this.state == "lieuShow")
          {
             this.state = "lieuShowing";
-            if(this.lieu != null)
+            if(this.lieu != null && this.lieu.die == 0)
             {
+               this.lieu.ai.cutsceneLocked = true;
+               this.lieu.ai.enabled = false;
+               this.lieu.haltForCutscene();
+               if(hero != null && hero.mot != null && Math.abs(this.lieu.mot.x0 - hero.mot.x0) > 420)
+               {
+                  var visX:Number = this.lieu.ai.computeRelocateX(false);
+                  this.lieu.teleportToSafePoint(visX,hero.mot.y0,hero.mot.x0 >= visX);
+               }
                cx0 = this.lieu.img.x - hero.img.x;
                xx0 = -70;
                if(cx0 > 0)
                {
                   xx0 = 70;
                }
-               this.lieu.ai.enabled = false;
-               this.lieu.toStop();
                Game.dialogboxGroup.showDialog(this.lieu,"嘿！列兵！你的超合金战车拥有2种特殊功能！我来帮你激活它们！");
             }
             addOnceFun(this.skillShow,4 / 5);
@@ -704,13 +850,13 @@ package gameAll.level
             addOnceFun(this.lieuTalk2,4 / 5);
             addOnceFun(super.unlockView,3 / 5);
          }
-         else if(this.state == "chargerShow")
+         else if(this.state == "chargerShow" || this.state == "chargerRegroup")
          {
             this.state = "chargerShowing";
          }
          else
          {
-            Game.oneScene.unLockView();
+            super.unlockView();
          }
       }
       
