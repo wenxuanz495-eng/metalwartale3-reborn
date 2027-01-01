@@ -882,16 +882,38 @@ async function runAvm2HarnessCheck(context) {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
     const deadline = Date.now() + 25000;
     while (!harnessPayload && Date.now() < deadline) {
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(150);
     }
-    await page.waitForTimeout(800);
-    const frames = await page.evaluate(() => Number(window.__mwtState?.frames || 0));
+    const framesAtHarnessDone = await page.evaluate(() => Number(window.__mwtState?.frames || 0));
+    await page.waitForTimeout(1200);
+    const framesAfterInjection = await page.evaluate(() => Number(window.__mwtState?.frames || 0));
+    const framesDeltaAfterInjection = framesAfterInjection - framesAtHarnessDone;
     const prodHashAfter = sha256File(prodSwfPath);
 
-    const hasXTimerTag = caughtErrors.some(e => e.text.includes('[MWT_CAUGHT_ERROR][XTimer]') && e.text.includes('INJECTED_XTIMER_ERR'));
-    const hasFunListTag = caughtErrors.some(e => e.text.includes('[MWT_CAUGHT_ERROR][FunGroup]') && e.text.includes('INJECTED_FUNGROUP_LIST_ERR'));
-    const hasFunOnceTag = caughtErrors.some(e => e.text.includes('[MWT_CAUGHT_ERROR][FunGroup]') && e.text.includes('INJECTED_FUNGROUP_ONCE_ERR'));
-    const hasDieDelayTag = caughtErrors.some(e => e.text.includes('[MWT_CAUGHT_ERROR][DieDelayGroup]'));
+    const expectedMatchers = [
+      { key: 'xtimer', re: /\[MWT_CAUGHT_ERROR\]\[XTimer\].*INJECTED_XTIMER_ERR/, expected: 1 },
+      { key: 'funGroupList', re: /\[MWT_CAUGHT_ERROR\]\[FunGroup\].*INJECTED_FUNGROUP_LIST_ERR/, expected: 2 },
+      { key: 'funGroupOnce', re: /\[MWT_CAUGHT_ERROR\]\[FunGroup\].*INJECTED_FUNGROUP_ONCE_ERR/, expected: 1 },
+      { key: 'dieDelayBodyDie', re: /\[MWT_CAUGHT_ERROR\]\[DieDelayGroup\]\s*bodyDie 异常:/, expected: 1 },
+    ];
+    const countsByType = { xtimer: 0, funGroupList: 0, funGroupOnce: 0, dieDelayBodyDie: 0 };
+    const unexpectedCaughtErrors = [];
+    for (const entry of caughtErrors) {
+      const matched = expectedMatchers.find(m => m.re.test(entry.text));
+      if (matched) {
+        countsByType[matched.key] += 1;
+      } else {
+        unexpectedCaughtErrors.push(entry);
+      }
+    }
+    const exactCountsMatch =
+      countsByType.xtimer === 1 &&
+      countsByType.funGroupList === 2 &&
+      countsByType.funGroupOnce === 1 &&
+      countsByType.dieDelayBodyDie === 1 &&
+      unexpectedCaughtErrors.length === 0 &&
+      caughtErrors.length === 5;
+    const mainLoopGrowingAfterInjection = framesAtHarnessDone >= 1 && framesDeltaAfterInjection >= 15;
     const checkCount = harnessPayload?.results ? Object.keys(harnessPayload.results).length : 0;
     const passedCount = harnessPayload?.results ? Object.values(harnessPayload.results).filter(Boolean).length : 0;
 
@@ -900,16 +922,15 @@ async function runAvm2HarnessCheck(context) {
         Boolean(harnessPayload?.ok) &&
         pageErrors.length === 0 &&
         consoleErrors.length === 0 &&
-        frames >= 15 &&
+        mainLoopGrowingAfterInjection &&
         prodHashBefore === prodHashAfter &&
-        hasXTimerTag &&
-        hasFunListTag &&
-        hasFunOnceTag &&
-        hasDieDelayTag &&
-        caughtErrors.length >= 4,
+        exactCountsMatch,
       prodSwfUntouched: prodHashBefore === prodHashAfter,
       prodSwfSha256: prodHashAfter,
-      framesAfterInjection: frames,
+      framesAtHarnessDone,
+      framesAfterInjection,
+      framesDeltaAfterInjection,
+      mainLoopGrowingAfterInjection,
       as3Assertions: {
         total: checkCount,
         passed: passedCount,
@@ -918,10 +939,11 @@ async function runAvm2HarnessCheck(context) {
       },
       negativeFaultInjection: {
         caughtErrorCount: caughtErrors.length,
-        hasXTimerTag,
-        hasFunListTag,
-        hasFunOnceTag,
-        hasDieDelayTag,
+        expectedTotal: 5,
+        countsByType,
+        expectedByType: { xtimer: 1, funGroupList: 2, funGroupOnce: 1, dieDelayBodyDie: 1 },
+        unexpectedCaughtErrors,
+        exactCountsMatch,
         samples: caughtErrors,
       },
       pageErrors,
