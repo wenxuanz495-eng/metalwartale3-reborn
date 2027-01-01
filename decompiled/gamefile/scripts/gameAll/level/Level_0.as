@@ -134,6 +134,10 @@ package gameAll.level
       {
          removeFun(this.waitLieuForCharger);
          removeFun(this.gundamHitCube);
+         if(this.lieu != null && this.lieu.ai != null)
+         {
+            this.lieu.ai.stopScriptedAttack();
+         }
          this.state = "no";
          this.lieu = null;
          this.gundam = null;
@@ -261,6 +265,10 @@ package gameAll.level
 
       private function finishFinaleRecovery() : void
       {
+         if(this.lieu != null && this.lieu.ai != null)
+         {
+            this.lieu.ai.stopScriptedAttack();
+         }
          if(hero != null)
          {
             hero.hitHurtB = 0;
@@ -349,11 +357,18 @@ package gameAll.level
             this.gundam.ai.nowAttackOrder = "Gundam_fly_2";
             this.gundam.img.flipToRight();
          }
-         if(this.lieu != null)
+         if(this.lieu != null && this.lieu.die == 0)
          {
-            this.lieu.ai.cutsceneLocked = true;
-            this.lieu.ai.enabled = false;
-            this.lieu.haltForCutscene();
+            if(this.gundam != null && this.gundam.die == 0)
+            {
+               this.lieu.ai.startScriptedAttack(this.gundam);
+            }
+            else
+            {
+               this.lieu.ai.cutsceneLocked = true;
+               this.lieu.ai.enabled = false;
+               this.lieu.haltForCutscene();
+            }
          }
       }
       
@@ -372,7 +387,11 @@ package gameAll.level
             this.lieu.ai.cutsceneLocked = true;
             this.lieu.ai.enabled = false;
             this.lieu.ai.followB = false;
-            this.lieu.haltForCutscene();
+            this.lieu.toStop();
+            if(this.gundam == null || this.gundam.die > 0)
+            {
+               this.lieu.haltForCutscene();
+            }
          }
          if(this.gundam == null)
          {
@@ -414,6 +433,10 @@ package gameAll.level
       
       private function gundamSay4() : *
       {
+         if(this.lieu != null && this.lieu.ai != null)
+         {
+            this.lieu.ai.stopScriptedAttack();
+         }
          if(this.gundam != null)
          {
             this.gundam.armsDefine.inData("Gundam_fly_2",0);
@@ -425,6 +448,7 @@ package gameAll.level
       {
          if(this.lieu != null && this.lieu.die == 0)
          {
+            this.lieu.ai.stopScriptedAttack();
             this.lieu.ai.cutsceneLocked = true;
             this.lieu.ai.enabled = false;
             this.lieu.cancelSpeedUp(true);

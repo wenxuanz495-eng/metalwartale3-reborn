@@ -93,6 +93,10 @@ package body.lieutenant
          this._die = 1;
          this.toStop();
          this.cancelSpeedUp(true);
+         if(this.ai != null)
+         {
+            this.ai.stopScriptedAttack();
+         }
          this.stopWeapons();
          this.hitHurtB = 1;
          this.animation.enabled = false;
@@ -257,6 +261,7 @@ package body.lieutenant
          }
          if(this.ai != null)
          {
+            this.ai.scriptedAttackTarget = null;
             this.ai.attackBody = null;
          }
       }

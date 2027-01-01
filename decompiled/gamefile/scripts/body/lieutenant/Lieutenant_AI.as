@@ -62,6 +62,8 @@ package body.lieutenant
       
       public var cutsceneLocked:Boolean = false;
       
+      public var scriptedAttackTarget:* = null;
+      
       private var weaponsActive:Boolean = false;
       
       private var dashCooldown:int = 0;
@@ -92,6 +94,7 @@ package body.lieutenant
       
       public function resetRuntimeState() : void
       {
+         this.scriptedAttackTarget = null;
          this.moveMode = "normal";
          this.weaponsActive = false;
          this.stuckTicks = 0;
@@ -99,6 +102,114 @@ package body.lieutenant
          this.follow_t = 0;
          this.choose_t = 0;
          this.searchCooldown = 0;
+      }
+      
+      public function isValidScriptedTarget(target:*) : Boolean
+      {
+         if(target == null)
+         {
+            return false;
+         }
+         try
+         {
+            if(target.die != 0)
+            {
+               return false;
+            }
+            if(target.img == null || target.img.parent == null || !target.img.visible)
+            {
+               return false;
+            }
+            if(target.mot == null)
+            {
+               return false;
+            }
+            var tx:Number = Number(target.MX);
+            var ty:Number = Number(target.MY);
+            if(!isFinite(tx) || !isFinite(ty))
+            {
+               return false;
+            }
+         }
+         catch(err:Error)
+         {
+            return false;
+         }
+         return true;
+      }
+      
+      public function startScriptedAttack(target:*) : Boolean
+      {
+         if(this.BB == null || this.BB.die > 0 || !this.isValidScriptedTarget(target))
+         {
+            this.stopScriptedAttack();
+            return false;
+         }
+         this.cutsceneLocked = true;
+         this.enabled = false;
+         this.BB.toStop();
+         this.BB.cancelSpeedUp(true);
+         if(this.BB.mot != null && this.BB.mot.vy0 < 0)
+         {
+            this.BB.mot.vy0 = 0;
+            if(this.BB.mot.vy < 0)
+            {
+               this.BB.mot.vy = 0;
+            }
+         }
+         this.stuckTicks = 0;
+         this.stuckAnchorDist = -1;
+         this.scriptedAttackTarget = target;
+         this.attackBody = target;
+         this.tickScriptedAttack();
+         return this.scriptedAttackTarget != null;
+      }
+      
+      public function stopScriptedAttack() : void
+      {
+         this.scriptedAttackTarget = null;
+         if(this.BB != null)
+         {
+            this.stopAllAttackNow();
+         }
+         else
+         {
+            this.weaponsActive = false;
+            this.attackBody = null;
+         }
+      }
+      
+      public function getScriptedAttackActive() : Boolean
+      {
+         return this.scriptedAttackTarget != null && this.isValidScriptedTarget(this.scriptedAttackTarget);
+      }
+      
+      private function tickScriptedAttack() : void
+      {
+         if(this.BB == null || this.BB.die > 0 || !this.isValidScriptedTarget(this.scriptedAttackTarget))
+         {
+            this.stopScriptedAttack();
+            return;
+         }
+         this.BB.toStop();
+         var tx:Number = Number(this.scriptedAttackTarget.MX);
+         var ty:Number = Number(this.scriptedAttackTarget.MY);
+         if(this.BB.mot != null && this.BB.img != null)
+         {
+            if(tx >= this.BB.mot.x0)
+            {
+               this.BB.img.flipToLeft();
+            }
+            else
+            {
+               this.BB.img.flipToRight();
+            }
+         }
+         this.attackBody = this.scriptedAttackTarget;
+         this.BB.inMouseXY(tx,ty);
+         this.BB.attack.startAttack();
+         this.BB.SG.attackAll();
+         this.weaponsActive = true;
       }
       
       public function aiPan() : *
@@ -667,10 +778,7 @@ package body.lieutenant
       {
          if(this.BB == null || this.BB.die > 0 || Game.BG == null || Game.BG.heroCar_arr == null || Game.BG.heroCar_arr.indexOf(this.BB) < 0)
          {
-            if(this.BB != null)
-            {
-               this.stopAllAttackNow();
-            }
+            this.stopScriptedAttack();
             return;
          }
          if(this.dashCooldown > 0)
@@ -695,6 +803,13 @@ package body.lieutenant
          }
          if(!this.enabled || this.cutsceneLocked)
          {
+            if(this.scriptedAttackTarget != null)
+            {
+               this.tickScriptedAttack();
+               this.stuckTicks = 0;
+               this.stuckAnchorDist = -1;
+               return;
+            }
             this.stopAllAttackNow();
             this.stuckTicks = 0;
             this.stuckAnchorDist = -1;
