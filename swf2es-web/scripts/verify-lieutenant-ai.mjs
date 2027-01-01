@@ -2,9 +2,10 @@
 /**
  * 序章罗杰中尉 AI 行为与剧情协同专项自动化验收脚本（R01～R24）
  *
- * - 第一部分：隔离临时 SWF AVM2 行为矩阵（R01～R22，覆盖跟随分级、空气墙单向通行、卡墙脱困、
- *   反重力 4 次硬上限、目标筛选与停火、技能单次消耗、剧情最高优先级、突击者战前集结、审判者过场防拉回等）
- * - 第二部分：未修改正式构建（dist/web）实机流程验证（加速冲入突击者战区完整通关 + 手机横屏低帧率模拟 R23/R24）
+ * - 第一部分：隔离临时 SWF AVM2 行为矩阵（R01～R22 共 66 项原有断言 + 空气墙双向通行边界 AW、
+ *   安全传送落点 TP、突击者集结期快速死亡防冲突 BD 断言）
+ * - 第二部分：未修改正式构建（dist/web）实机流程验证（加速冲刺+暂停恢复通关、暂停菜单重启重进+modOneHit 秒杀 Boss、
+ *   手机横屏 4x CPU 降频真实虚拟触控控件直通突击者战区）
  * - 全部使用隔离环境与合成存档，不修改 build/game.swf，不触碰真实玩家存档
  */
 
@@ -16,7 +17,12 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { decodeSaveContainer } from '../src/save-codec.mjs';
+import * as saveCodec from '../src/save-codec.mjs';
+
+const { decodeSaveContainer } = saveCodec;
+// save-codec.mjs 当前导出 encodeSavePayload 用于编码 V2 容器；若后续提供 encodeSaveContainer 命名导出则优先使用。
+// 用命名空间导入而非静态具名导入，避免在缺少该具名导出时 Node ESM 链接阶段直接抛 SyntaxError。
+const encodeSaveContainer = saveCodec.encodeSaveContainer || saveCodec.encodeSavePayload;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -245,6 +251,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
          var lieu:LieutenantBody = null;
          var mockEnemies:Array = [];
          var origEnemyArr:Array = Game.BG.enemy_arr;
+         var origHitRectArr:Array = Game.oneScene.hitRectArr;
 
          try
          {
@@ -361,7 +368,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             lieu.ai.aiTimer();
             this.__lAssertEq("R05_relocate_cooldown_blocks_spam", lieu.mot.x0, 1500);
 
-            // ===== R07: Close distance (dx=200) but pinned/stuck -> Escalate & Unstuck Relocate =====
+            // ===== R07: Close distance (dx=200) but pinned strictly outside left wall -> Escalate & Unstuck Relocate =====
             // Advance cooldown cleanly
             for(var tc:int = 0; tc < 95; tc++) { lieu.ai.aiTimer(); }
             Game.oneScene.lockB = true;
@@ -369,13 +376,13 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             Game.BG.hero.mot.x0 = 2850;
             Game.BG.hero.mot.vx = 0;
             Game.BG.hero.mot.fi = 0;
-            lieu.mot.x0 = 2650; // dx = 200 (inside normal distance, but outside rect.x + 180 = 2730!)
+            lieu.mot.x0 = 2510; // strictly outside left air wall (rect.x = 2550)!
             lieu.mot.viewB = true; // simulate stale wall collision
             lieu.ai.resetRuntimeState();
-            // Pin Roger at 2650 for 40 ticks -> must clear viewB and enter chase
+            // Pin Roger at 2510 for 40 ticks -> must clear viewB and enter chase
             for(var t7a:int = 0; t7a < 40; t7a++)
             {
-               lieu.mot.x0 = 2650;
+               lieu.mot.x0 = 2510;
                lieu.ai.aiTimer();
             }
             this.__lAssertEq("R07_clears_stale_viewB_outside_wall", lieu.mot.viewB, false);
@@ -390,7 +397,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
                   relocatedInside = true;
                   break;
                }
-               lieu.mot.x0 = 2650;
+               lieu.mot.x0 = 2510;
             }
             this.__lAssertTrue("R07_unstuck_relocates_inside_locked_zone", relocatedInside);
 
@@ -410,6 +417,82 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             lieu.ai.aiTimer(); // zone changed again -> resets viewB
             this.__lAssertEq("R11_new_zone2_resets_viewB", lieu.mot.viewB, false);
             Game.oneScene.lockB = false;
+
+            // ===== AW (Bidirectional Air-Wall Boundary Verification) =====
+            Game.oneScene.lockB = true;
+            Game.oneScene.viewRangeRect2 = new Rectangle(2550, -400, 1200, 940);
+            Game.BG.hero.mot.x0 = 3100;
+            lieu.ai.resetRuntimeState();
+            // 1) Left-outside (x=2500 < rect.x=2550) allows entry (clears stale viewB)
+            lieu.mot.x0 = 2500;
+            lieu.mot.viewB = true;
+            lieu.ai.aiTimer();
+            this.__lAssertEq("AW_left_outside_allows_entry", lieu.mot.viewB, false);
+            // 2) Right-outside (x=3800 > rect.right=3750) allows entry (clears stale viewB)
+            lieu.mot.x0 = 3800;
+            lieu.mot.viewB = true;
+            lieu.ai.aiTimer();
+            this.__lAssertEq("AW_right_outside_allows_entry", lieu.mot.viewB, false);
+            // 3) Already inside near left wall margin [2550, 2730) MUST keep viewB=true (cannot walk back out!)
+            lieu.mot.x0 = 2600;
+            lieu.mot.viewB = true;
+            Game.BG.hero.mot.x0 = 2850;
+            for(var taw1:int = 0; taw1 < 10; taw1++) { lieu.ai.aiTimer(); }
+            this.__lAssertEq("AW_inside_left_margin_stays_locked", lieu.mot.viewB, true);
+            // 4) Already inside near right wall margin (3570, 3750] MUST keep viewB=true
+            lieu.mot.x0 = 3700;
+            lieu.mot.viewB = true;
+            Game.BG.hero.mot.x0 = 3450;
+            for(var taw2:int = 0; taw2 < 10; taw2++) { lieu.ai.aiTimer(); }
+            this.__lAssertEq("AW_inside_right_margin_stays_locked", lieu.mot.viewB, true);
+            // 5) Inside zone chasing hero across wide distance near left margin still keeps viewB=true
+            lieu.mot.x0 = 2620;
+            lieu.mot.viewB = true;
+            Game.BG.hero.mot.x0 = 3300;
+            lieu.ai.aiTimer();
+            this.__lAssertEq("AW_inside_chase_margin_stays_locked", lieu.mot.viewB, true);
+            // 6) Next zone establishes new air-wall -> resets viewB to false cleanly
+            Game.oneScene.viewRangeRect2 = new Rectangle(3800, -400, 1200, 940);
+            lieu.ai.aiTimer();
+            this.__lAssertEq("AW_next_zone_resets_entry_permission", lieu.mot.viewB, false);
+            Game.oneScene.lockB = false;
+
+            // ===== TP (Safe Teleport Landing Verification — isolated try/finally) =====
+            Game.oneScene.lockB = false;
+            Game.oneScene.viewRangeRect = new Rectangle(0, -400, 6000, 940);
+            try
+            {
+               // BGHit.getMinY 射线检测其私有 hitRectArr 引用：先绑定纯地面数组（地面 y=440），
+               // 再将 oneScene.hitRectArr 设为含实心墙障碍的隔离数组供 isPointBlockedBySolidWall 判墙。
+               Game.oneScene.hitRectArr = [new Rectangle(0, 440, 2100, 120), new Rectangle(2800, 440, 2200, 120)];
+               if(Game.BGHit != null) Game.BGHit.updataHitRect();
+               Game.oneScene.hitRectArr = [new Rectangle(0, 440, 2100, 120), new Rectangle(2800, 440, 2200, 120), new Rectangle(1400, 340, 60, 100)];
+
+               // 1) Airborne hero (y=200) must land on real floor y=440 and sync img coordinates
+               var tp1:Boolean = lieu.teleportToSafePoint(1000, 200, true);
+               this.__lAssertTrue("TP_ground_not_airborne_hero", tp1 && lieu.mot.y0 == 440 && lieu.img.x == int(lieu.mot.x0) && lieu.img.y == int(lieu.mot.y0));
+               // 2) Teleport MUST preserve airJumpNow (never reset antigravity counter!)
+               lieu.mot.airJumpNow = 3;
+               var tp2:Boolean = lieu.teleportToSafePoint(1100, 200, true);
+               this.__lAssertTrue("TP_preserves_airJumpNow", tp2 && lieu.mot.airJumpNow == 3);
+               // 3) Wide pit (x=2450, no floor within ±180 inside (2100,2800)) MUST return false and NOT move Roger
+               var pitPrevX:Number = lieu.mot.x0;
+               var pitPrevY:Number = lieu.mot.y0;
+               var tpPit:Boolean = lieu.teleportToSafePoint(2450, 440, true);
+               this.__lAssertTrue("TP_pit_returns_false_no_move", !tpPit && lieu.mot.x0 == pitPrevX && lieu.mot.y0 == pitPrevY);
+               // 4) Inside solid wall [1400,1460] MUST shift to clear nearby floor and land at y=440
+               var tpWall:Boolean = lieu.teleportToSafePoint(1430, 440, true);
+               this.__lAssertTrue("TP_wall_shifts_to_clear_floor", tpWall && (lieu.mot.x0 < 1400 || lieu.mot.x0 > 1460) && lieu.mot.y0 == 440);
+               // 5) Velocity zeroed and img synced
+               this.__lAssertTrue("TP_zeroes_velocity_and_syncs_img", lieu.mot.vx == 0 && lieu.mot.vy == 0 && Math.abs(lieu.img.x - int(lieu.mot.x0)) <= 1);
+            }
+            finally
+            {
+               // 测完立刻恢复 Game.oneScene.hitRectArr（并同步恢复 BGHit 的地面射线数组引用）
+               Game.oneScene.hitRectArr = origHitRectArr;
+               if(Game.BGHit != null) Game.BGHit.updataHitRect();
+            }
+            lieu.ai.resetRuntimeState();
 
             // ===== R12: Antigravity limit strictly <= 4 air jumps per liftoff =====
             lieu.mot.airJumpNow = 0;
@@ -500,6 +583,37 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             this.__lAssertTrue("R09_roger_visible_near_hero", Math.abs(lieu.mot.x0 - 4100) <= 440);
             this.__lAssertEq("R09_viewB_re_enabled_inside_zone", lieu.mot.viewB, true);
 
+            // ===== BD: Charger Boss Fast-Death / One-Hit Kill During chargerRegroup =====
+            var lv0Fast:Level_0 = new Level_0();
+            lv0Fast.__testBindHeroAndLieu(Game.BG.hero, lieu);
+            Game.oneScene.lockB = true;
+            Game.oneScene.viewRangeRect2 = new Rectangle(3600, -400, 1200, 940);
+            Game.BG.hero.mot.x0 = 4100;
+            Game.BG.hero.mot.y0 = 400;
+            lieu.mot.x0 = 2900; // Roger still outside boss zone!
+            lieu.mot.viewB = true;
+            lv0Fast.__testTriggerEnemy4();
+            this.__lAssertEq("BD_starts_in_chargerRegroup", lv0Fast.__testGetState(), "chargerRegroup");
+            // Boss dies instantaneously (one-hit kill) BEFORE Roger arrives!
+            // Levels.super.bodyDie 会读取 b0.define.eventOrderDefineGroupID 并 trace 发兵循环停止，需带上 define 字段防 #1009。
+            var bossDieInfoBD:Object = { type: "boss", img: { x: 4300, y: 400 } };
+            bossDieInfoBD.define = { eventOrderDefineGroupID: "enemy4" };
+            lv0Fast.__testBodyDie(bossDieInfoBD);
+            this.__lAssertEq("BD_chargerDefeated_true", lv0Fast.__testGetChargerDefeated(), true);
+            this.__lAssertEq("BD_state_chargerOver", lv0Fast.__testGetState(), "chargerOver");
+            this.__lAssertTrue("BD_locks_cutscene_and_disables_ai", lieu.ai.cutsceneLocked === true && lieu.ai.enabled === false);
+            this.__lAssertTrue("BD_brings_roger_inside_zone", lieu.mot.x0 >= 3790 && lieu.mot.x0 <= 4610);
+            // Late regroup callbacks / completeChargerRegroup / lieuSay10 MUST NOT overwrite state or re-enable AI!
+            for(var tbd:int = 0; tbd < 5; tbd++)
+            {
+               lv0Fast.__testTickChargerRegroup();
+            }
+            lv0Fast.__testCompleteChargerRegroup();
+            lv0Fast.__testLieuSay10();
+            this.__lAssertEq("BD_late_regroup_cannot_overwrite_state", lv0Fast.__testGetState(), "chargerOver");
+            this.__lAssertTrue("BD_late_regroup_cannot_reenable_ai", lieu.ai.enabled === false && lieu.ai.cutsceneLocked === true);
+            lv0Fast.__testResetPrologueState();
+
             // R16: Skill teaching unlocks cleanly and repositions if Roger drifted far
             lv0.__testSetState("lieuShow");
             lieu.mot.x0 = 3000; // 1100 px away
@@ -558,6 +672,8 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
                if(lIdx >= 0) Game.BG.heroCar_arr.splice(lIdx, 1);
             }
             Game.BG.enemy_arr = origEnemyArr;
+            Game.oneScene.hitRectArr = origHitRectArr;
+            if(Game.BGHit != null) Game.BGHit.updataHitRect();
             Game.oneScene.lockB = origLockB;
             Game.oneScene.viewRangeRect = origRange;
             Game.oneScene.viewRangeRect2 = origRange2;
@@ -616,6 +732,10 @@ function buildTempLieuSwf() {
       public function __testGundamChange() : void { this.gundamChange(); }
       public function __testGundamSay2() : void { this.gundamSay2(); }
       public function __testResetPrologueState() : void { this.resetPrologueState(); }
+      public function __testBodyDie(b0:*) : void { this.bodyDie(b0); }
+      public function __testCompleteChargerRegroup() : void { this.completeChargerRegroup(); }
+      public function __testLieuSay10() : void { this.lieuSay10(); }
+      public function __testGetChargerDefeated() : Boolean { return this.chargerDefeated; }
    }
 }`;
   const patchedLv0 = origLv0.replace(/\r?\n   \}\r?\n\}\s*$/, '\n' + lv0TestAccessors + '\n');
@@ -764,12 +884,13 @@ async function runRealFastRushPrologue(browser, url) {
     await page.mouse.down();
     let step = 0;
     let shotSkill = false;
+    let pauseResumeTested = false;
     let shotBossEntry = false;
     let shotBossDead = false;
     let shotGundam = false;
     let victoryConfirmed = false;
 
-    while (Date.now() - t0 < 145000) {
+    while (Date.now() - t0 < 210000) {
       step++;
       await page.keyboard.down('KeyD');
       // Use Q (Rocket Dash) right after wave 2 & wave 3 unlock to rush fast into wave 3 & enemy4!
@@ -784,6 +905,21 @@ async function runRealFastRushPrologue(browser, url) {
       if (step % 6 === 0) { await page.keyboard.down('KeyW'); await page.waitForTimeout(180); await page.keyboard.up('KeyW'); }
       if (step % 4 === 0 && lockEvents.length >= 2) await page.keyboard.press('Space');
 
+      if (!pauseResumeTested && lockEvents.length >= 2) {
+        // Real Pause & Resume test right after Roger spawns (lift left mouse + KeyD, Esc 2200ms, Esc resume, hold left mouse again)
+        await page.mouse.up().catch(() => {});
+        await page.keyboard.up('KeyD').catch(() => {});
+        await page.keyboard.up('KeyW').catch(() => {});
+        await page.keyboard.up('Space').catch(() => {});
+        await page.evaluate(() => document.querySelector('#stage swf2es-player')?.focus?.({ preventScroll: true })).catch(() => {});
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(2200);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+        await page.mouse.move(pt(760, 360).x, pt(760, 360).y);
+        await page.mouse.down();
+        pauseResumeTested = true;
+      }
       if (!shotSkill && lockEvents.length >= 2) {
         shotSkill = true;
         await page.screenshot({ path: path.join(outDir, 'lieu-01-intro-and-wave2.png') });
@@ -823,10 +959,410 @@ async function runRealFastRushPrologue(browser, url) {
     await page.keyboard.up('KeyD').catch(() => {});
 
     return {
-      ok: victoryConfirmed && shotBossEntry && shotBossDead && shotGundam && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0,
+      ok: victoryConfirmed && pauseResumeTested && shotBossEntry && shotBossDead && shotGundam && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0,
       elapsedSec: Number(((Date.now() - t0) / 1000).toFixed(1)),
       lockCount: lockEvents.length,
-      milestones: { shotSkill, shotBossEntry, shotBossDead, shotGundam, victoryConfirmed },
+      milestones: { shotSkill, pauseResumeTested, shotBossEntry, shotBossDead, shotGundam, victoryConfirmed },
+      pageErrors,
+      consoleErrors,
+      caughtErrorCount: caughtErrors.length,
+    };
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function runRealExitRestartAndOneHitBoss(browser, url) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  const consoleErrors = [];
+  const caughtErrors = [];
+  const lockEvents = [];
+  const uiCmds = [];
+  let startLevelCount = 0;
+  let serverListCount = 0;
+  let level0PickCount = 0;
+  let bossLoopStopped = false;
+  let gundamCxtSeen = false;
+
+  page.on('pageerror', err => pageErrors.push(String(err?.message || err)));
+  page.on('crash', () => pageErrors.push('页面崩溃'));
+  page.on('console', msg => {
+    const t = msg.text();
+    if (msg.type() === 'error') consoleErrors.push(t);
+    if (CAUGHT_ERROR_RE.test(t)) caughtErrors.push(t);
+    if (/锁屏位置/.test(t)) lockEvents.push(t);
+    if (/停止指定发兵循环/.test(t)) bossLoopStopped = true;
+    if (/^cxt:/.test(t)) gundamCxtSeen = true;
+    if (t.includes('startLevel设置superShowB')) startLevelCount++;
+    if (t.includes('存档的位置:')) serverListCount++;
+    if (/选择关卡：0(\s|$)/.test(t)) level0PickCount++;
+    const ci = t.indexOf('当前命令：');
+    if (ci >= 0) {
+      const cmd = t.slice(ci + '当前命令：'.length).trim().split(/\s+/)[0];
+      if (cmd) uiCmds.push(cmd);
+    }
+  });
+
+  const clickStage = async (p, mapper) => {
+    const m = mapper || await getStageMapper(page);
+    const sp = m(p.x, p.y);
+    await page.mouse.click(sp.x, sp.y);
+  };
+
+  const waitCond = async (fn, timeoutMs, pollMs = 150) => {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      if (await fn()) return true;
+      await page.waitForTimeout(pollMs);
+    }
+    return Boolean(await fn());
+  };
+
+  const focusPlayer = () => page.evaluate(() => document.querySelector('#stage swf2es-player')?.focus?.({ preventScroll: true })).catch(() => {});
+
+  const lastPauseCmd = () => {
+    for (let i = uiCmds.length - 1; i >= 0; i--) {
+      if (uiCmds[i] === 'menu' || uiCmds[i] === 'resumeGame') return uiCmds[i];
+    }
+    return null;
+  };
+
+  const ensurePauseOpen = async () => {
+    await focusPlayer();
+    for (let i = 0; i < 3; i++) {
+      if (lastPauseCmd() === 'menu') return true;
+      await page.keyboard.press('Escape');
+      await waitCond(() => lastPauseCmd() === 'menu', 1500);
+    }
+    return lastPauseCmd() === 'menu';
+  };
+
+  const disableTouchIfNeeded = async () => {
+    await page.evaluate(() => {
+      if (window.__mwtTouch) window.__mwtTouch.setConfig({ enabled: false, collapsed: true });
+    }).catch(() => {});
+  };
+
+  const releaseAllDesktopInput = async () => {
+    await page.mouse.up().catch(() => {});
+    for (const k of ['KeyD', 'KeyA', 'KeyW', 'KeyQ', 'Space']) {
+      await page.keyboard.up(k).catch(() => {});
+    }
+  };
+
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForFunction(() => window.__mwtState?.started && window.__mwtState?.frames >= 20, null, { timeout: 60000 });
+    await page.waitForTimeout(700);
+    await disableTouchIfNeeded();
+
+    // ===== 场景 1：新建角色进入序章 -> 推进至罗杰登场 -> 暂停菜单点「重新开始」重进关卡 =====
+    const pt = await getStageMapper(page);
+    await clickStage({ x: 790, y: 210 }, pt); // 新的开始
+    await page.waitForTimeout(900);
+    await clickStage({ x: 340, y: 170 }, pt); // Slot 01
+    await page.waitForTimeout(700);
+    await clickStage({ x: 380, y: 325 }, pt); // 确定创建存档
+    await page.waitForTimeout(1300);
+    await clickStage({ x: 480, y: 480 }, pt); // 创建角色
+    await page.waitForTimeout(1300);
+    await clickStage({ x: 575, y: 325 }, pt); // 取消先备份，仅保存进入序章
+    await waitCond(() => startLevelCount >= 1, 25000, 250);
+    await page.waitForTimeout(900);
+
+    // 推进至第 2 战区（lockEvents.length >= 2，罗杰登场）
+    await page.mouse.move(pt(760, 385).x, pt(760, 385).y);
+    await page.mouse.down();
+    const tRushA = Date.now();
+    let stepA = 0;
+    while (lockEvents.length < 2 && Date.now() - tRushA < 95000) {
+      stepA++;
+      await page.keyboard.down('KeyD');
+      if (lockEvents.length >= 1 && stepA % 3 === 0) await page.keyboard.press('KeyQ');
+      await page.mouse.move(pt(770, 320 + (stepA % 4) * 35).x, pt(770, 320 + (stepA % 4) * 35).y);
+      await page.waitForTimeout(750);
+      await page.keyboard.up('KeyD').catch(() => {});
+      if (stepA % 4 === 0 && lockEvents.length >= 2) await page.keyboard.press('Space');
+    }
+    await releaseAllDesktopInput();
+    const reachedRogerBeforeRestart = lockEvents.length >= 2;
+    await page.waitForTimeout(800);
+
+    const restartErrBase = { page: pageErrors.length, console: consoleErrors.length, caught: caughtErrors.length };
+    await ensurePauseOpen();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(outDir, 'lieu-05a-pause-menu.png') });
+
+    const startBase = startLevelCount;
+    // restartLevel_btn 在 GamingPauseUI 中经实测位于画面中央偏上 (480, 225)（底部中央 (480, 225~250) 候选兜底）
+    const restartBtnCandidates = [
+      { x: 480, y: 225 },
+      { x: 480, y: 225 }, // 3 秒未见第二次 startLevel 再点一次
+      { x: 480, y: 240 },
+      { x: 480, y: 210 },
+    ];
+    let secondStartSeen = false;
+    let saveManagerConfirmed = false;
+    for (let attempt = 0; attempt < restartBtnCandidates.length && !secondStartSeen; attempt++) {
+      await ensurePauseOpen();
+      await clickStage(restartBtnCandidates[attempt], pt); // 「重新开始」按钮
+      await page.waitForTimeout(500);
+      if (startLevelCount <= startBase) {
+        await clickStage({ x: 380, y: 325 }, pt); // checkTip「是否要重玩本关卡？」确定按钮
+      }
+      const tAttempt = Date.now();
+      while (startLevelCount <= startBase && Date.now() - tAttempt < 3000) {
+        await page.waitForTimeout(150);
+      }
+      if (startLevelCount > startBase) {
+        secondStartSeen = true;
+        break;
+      }
+      saveManagerConfirmed = await page.evaluate(async () => {
+        const b = await window.__mwtSaveManager?.getPrimaryBytes?.();
+        return Boolean(b && b.byteLength > 0);
+      }).catch(() => false);
+    }
+    await releaseAllDesktopInput();
+    await page.waitForTimeout(1800);
+
+    const restartWindowErrors = {
+      page: pageErrors.slice(restartErrBase.page),
+      console: consoleErrors.slice(restartErrBase.console),
+      caught: caughtErrors.slice(restartErrBase.caught),
+    };
+    const restartedCleanly = secondStartSeen && restartWindowErrors.page.length === 0 && restartWindowErrors.console.length === 0 && restartWindowErrors.caught.length === 0;
+    const s1PageErrors = pageErrors.slice();
+    const s1ConsoleErrors = consoleErrors.slice();
+    const s1CaughtErrors = caughtErrors.slice();
+    const scenario1Ok =
+      reachedRogerBeforeRestart &&
+      restartedCleanly &&
+      s1PageErrors.length === 0 &&
+      s1ConsoleErrors.length === 0 &&
+      s1CaughtErrors.length === 0;
+
+    // ===== 场景 2：注入 modOneHit=true 到隔离槽位 01 -> 导入刷新 -> 读取该存档序章一击必杀 Boss =====
+    const s2ErrBase = { page: pageErrors.length, console: consoleErrors.length, caught: caughtErrors.length };
+    const getSlotData = root => {
+      const ls = root?.localSlots;
+      return (Array.isArray(ls) ? ls[2] : (ls?.[2] ?? ls?.$dense?.[2]))?.data || null;
+    };
+
+    const rawArr = await page.evaluate(async () => {
+      const b = await window.__mwtSaveManager.getPrimaryBytes();
+      return b ? Array.from(b) : null;
+    });
+    let oneHitPrepared = false;
+    let modOneHitSavedVerified = false;
+    if (rawArr) {
+      const dec = await decodeSaveContainer(new Uint8Array(rawArr));
+      const slotData = dec.ok ? getSlotData(dec.root) : null;
+      if (slotData) {
+        slotData.modOneHit = true;
+        slotData.modUnlockPrologue = true;
+        const patchedBytes = await encodeSaveContainer(dec.root);
+        const importRes = await page.evaluate(async (arr) => {
+          const bytes = new Uint8Array(arr);
+          const res = await window.__mwtSaveManager.importBytes(bytes, { reason: 'verify-onehit-boss' });
+          return { ok: Boolean(res && res.ok), error: res && res.error ? String(res.error) : null };
+        }, Array.from(patchedBytes));
+        oneHitPrepared = importRes.ok;
+        // 回读主存档字节二次确认 modOneHit=true 已持久化到槽位 01（localSlots[2]）
+        const verifyArr = await page.evaluate(async () => {
+          const b = await window.__mwtSaveManager.getPrimaryBytes();
+          return b ? Array.from(b) : null;
+        });
+        if (verifyArr) {
+          const reDec = await decodeSaveContainer(new Uint8Array(verifyArr));
+          const reSlot = reDec.ok ? getSlotData(reDec.root) : null;
+          modOneHitSavedVerified = Boolean(reSlot && reSlot.modOneHit === true);
+        }
+      }
+    }
+
+    // 刷新页面后在 ServerUI 用「继续游戏/读取存档」流程（_isnew=false）读取槽位 01，绝不覆盖已注入的 modOneHit 存档
+    const reloadFreshBoot = async () => {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForFunction(() => window.__mwtState?.started && window.__mwtState?.frames >= 20 && window.__mwtTouch && window.__mwtSaveManager, null, { timeout: 60000 });
+      await page.waitForTimeout(1100);
+      await disableTouchIfNeeded();
+    };
+
+    const loadSlotOneToHallOnce = async () => {
+      // 已实测验证坐标（见 v423-01-classic-title.png）：btn_continue(读取存档)=(790,265)，Slot 01=(340,170)
+      for (let round = 0; round < 2; round++) {
+        if (round > 0) await reloadFreshBoot();
+        const ptNow = await getStageMapper(page);
+        const listBefore = serverListCount;
+        await clickStage({ x: 790, y: 265 }, ptNow); // 读取存档 (btn_continue)
+        await waitCond(() => serverListCount > listBefore, 3500, 150);
+        if (serverListCount <= listBefore) continue;
+        await page.waitForTimeout(500);
+        const cmdBeforeSlot = uiCmds.length;
+        await clickStage({ x: 340, y: 170 }, ptNow); // Slot 01 (btn_1)
+        await waitCond(() => uiCmds.slice(cmdBeforeSlot).includes('startGame'), 7000, 150);
+        if (uiCmds.slice(cmdBeforeSlot).includes('startGame')) return true;
+      }
+      return false;
+    };
+
+    await reloadFreshBoot();
+    const loadedSaveToHall = await loadSlotOneToHallOnce();
+
+    // 从大厅进入关卡选择 LevelChooseUI -> 序章(110,175) -> 取消备份(575,325)直接开打序章
+    // 已实测验证坐标（见 probe-02-lobby-clean.png 与 probe-03-level-choose.png）：
+    // 首页 main_btn=(90,528)，剧情开始游戏 chooseLevel_btn=(700,275)，序章原能魔方=(110,175)
+    let enteredOneHitLevel = false;
+    if (loadedSaveToHall) {
+      await page.waitForTimeout(1200);
+      const ptH = await getStageMapper(page);
+      let levelChooseOpen = false;
+      for (let attempt = 0; attempt < 3 && !levelChooseOpen; attempt++) {
+        await clickStage({ x: 90, y: 528 }, ptH); // 点「首页」清理可能遮挡的大厅弹窗
+        await page.waitForTimeout(600);
+        const cmdBefore = uiCmds.length;
+        await clickStage({ x: 700, y: 275 }, ptH); // 点「剧情 开始游戏」(chooseLevel_btn)
+        if (await waitCond(() => uiCmds.slice(cmdBefore).some(c => c === 'chooseLevel' || c === 'main_startGame'), 3000, 150)) {
+          levelChooseOpen = true;
+          break;
+        }
+      }
+
+      if (levelChooseOpen) {
+        await page.waitForTimeout(700);
+        lockEvents.length = 0;
+        bossLoopStopped = false;
+        gundamCxtSeen = false;
+        const startsBeforeLevelClick = startLevelCount;
+        const picksBefore = level0PickCount;
+        for (const lv0Pt of [{ x: 110, y: 175 }, { x: 120, y: 170 }, { x: 95, y: 175 }]) {
+          if (level0PickCount > picksBefore || startLevelCount > startsBeforeLevelClick) break;
+          await clickStage(lv0Pt, ptH); // 序章 原能魔方
+          await page.waitForTimeout(700);
+        }
+        // 处理「进入关卡时可能遇到资源加载异常，是否先备份存档？」弹窗：点取消(575,325) 仅保存直接进入
+        const tEnterDl = Date.now() + 25000;
+        let nudge = 0;
+        while (startLevelCount <= startsBeforeLevelClick && Date.now() < tEnterDl) {
+          if (nudge < 3) await clickStage({ x: 575, y: 325 }, ptH);
+          else await clickStage({ x: 380, y: 325 }, ptH);
+          nudge++;
+          await page.waitForTimeout(2000);
+        }
+        enteredOneHitLevel = startLevelCount > startsBeforeLevelClick;
+        await releaseAllDesktopInput();
+      }
+    }
+    await page.waitForTimeout(1000);
+
+    // 开启 modOneHit 后快速冲刺（KeyD + KeyQ + 射击）一路秒杀小怪与突击者 Boss
+    const pt2 = await getStageMapper(page);
+    const tB = Date.now();
+    let stepB = 0;
+    let victoryConfirmed = false;
+    let oneHitShotCutscene = false;
+    let victoryShotDone = false;
+    if (enteredOneHitLevel) {
+      await page.mouse.move(pt2(770, 370).x, pt2(770, 370).y);
+      await page.mouse.down();
+      while (Date.now() - tB < 150000) {
+        stepB++;
+        await page.keyboard.down('KeyD');
+        if (lockEvents.length >= 1 && stepB % 2 === 0) await page.keyboard.press('KeyQ');
+        await page.mouse.move(pt2(770, 310 + (stepB % 4) * 35).x, pt2(770, 310 + (stepB % 4) * 35).y);
+        await page.waitForTimeout(700);
+        await page.keyboard.up('KeyD').catch(() => {});
+        if (stepB % 3 === 0) await page.keyboard.press('Space');
+
+        if (!oneHitShotCutscene && gundamCxtSeen) {
+          oneHitShotCutscene = true;
+          await page.screenshot({ path: path.join(outDir, 'lieu-05b-onehit-boss-cutscene.png') });
+          await page.waitForTimeout(3500);
+        }
+        if (bossLoopStopped && stepB % 2 === 0) {
+          const arr = await page.evaluate(async () => {
+            const b = await window.__mwtSaveManager.getPrimaryBytes();
+            return b ? Array.from(b) : null;
+          });
+          if (arr) {
+            const dec = await decodeSaveContainer(new Uint8Array(arr));
+            const d = dec.root ? getSlotData(dec.root) : null;
+            if (d && (d.newLevelData?.p1?.lockNum > 1 || d.newLevelData?.scoreObj?.p1_0_0 !== undefined)) {
+              victoryConfirmed = true;
+              if (!victoryShotDone) {
+                victoryShotDone = true;
+                await page.screenshot({ path: path.join(outDir, 'lieu-05c-onehit-victory.png') });
+              }
+              break;
+            }
+          }
+        }
+      }
+    }
+    await releaseAllDesktopInput();
+
+    const s2PageErrors = pageErrors.slice(s2ErrBase.page);
+    const s2ConsoleErrors = consoleErrors.slice(s2ErrBase.console);
+    const s2CaughtErrors = caughtErrors.slice(s2ErrBase.caught);
+    const scenario2Ok =
+      oneHitPrepared &&
+      enteredOneHitLevel &&
+      bossLoopStopped &&
+      gundamCxtSeen &&
+      victoryConfirmed &&
+      s2PageErrors.length === 0 &&
+      s2ConsoleErrors.length === 0 &&
+      s2CaughtErrors.length === 0;
+
+    return {
+      ok: scenario1Ok && scenario2Ok,
+      reachedRogerBeforeRestart,
+      restartedCleanly,
+      restartConfirmed: secondStartSeen,
+      secondStartLevelTriggered: secondStartSeen,
+      saveManagerConfirmed,
+      startLevelCount,
+      oneHitPrepared,
+      modOneHitSavedVerified,
+      enteredOneHitLevel,
+      bossLoopStopped,
+      gundamCxtSeen,
+      victoryConfirmed,
+      oneHitBossDead: bossLoopStopped,
+      oneHitGundamCutscene: gundamCxtSeen,
+      oneHitVictory: victoryConfirmed,
+      scenario1: {
+        ok: scenario1Ok,
+        reachedRogerBeforeRestart,
+        restartedCleanly,
+        secondStartLevelTriggered: secondStartSeen,
+        startLevelCountAfterRestart: startBase + (secondStartSeen ? 1 : 0),
+        restartWindowErrors: {
+          pageErrors: restartWindowErrors.page,
+          consoleErrors: restartWindowErrors.console,
+          caughtErrorCount: restartWindowErrors.caught.length,
+        },
+        pageErrors: s1PageErrors,
+        consoleErrors: s1ConsoleErrors,
+        caughtErrorCount: s1CaughtErrors.length,
+      },
+      scenario2: {
+        ok: scenario2Ok,
+        oneHitPrepared,
+        modOneHitSavedVerified,
+        enteredOneHitLevel,
+        bossLoopStopped,
+        gundamCxtSeen,
+        victoryConfirmed,
+        elapsedSec: Number(((Date.now() - tB) / 1000).toFixed(1)),
+        lockCount: lockEvents.length,
+        pageErrors: s2PageErrors,
+        consoleErrors: s2ConsoleErrors,
+        caughtErrorCount: s2CaughtErrors.length,
+      },
       pageErrors,
       consoleErrors,
       caughtErrorCount: caughtErrors.length,
@@ -851,6 +1387,8 @@ async function runMobileLowFpsSim(browser, url) {
   const caughtErrors = [];
   const lockEvents = [];
   let enteredLevel = false;
+  let bossLoopStopped = false;
+  let gundamCxtSeen = false;
 
   page.on('pageerror', err => pageErrors.push(String(err?.message || err)));
   page.on('crash', () => pageErrors.push('页面崩溃'));
@@ -859,78 +1397,278 @@ async function runMobileLowFpsSim(browser, url) {
     if (msg.type() === 'error') consoleErrors.push(t);
     if (CAUGHT_ERROR_RE.test(t)) caughtErrors.push(t);
     if (/锁屏位置/.test(t)) lockEvents.push(t);
+    if (/停止指定发兵循环/.test(t)) bossLoopStopped = true;
+    if (/^cxt:/.test(t)) gundamCxtSeen = true;
     if (t.includes('startLevel设置superShowB')) enteredLevel = true;
   });
 
+  // 基于 DOM PointerEvent（pointerType: 'touch'）的真实虚拟触控驱动辅助函数（仅操作触控控件 DOM，不用键盘鼠标战斗）
+  const touchStick = async (id, pointerId, nx, ny) => {
+    return page.evaluate(({ id, pointerId, nx, ny }) => {
+      const el = document.querySelector(`[data-mwt-touch-id="${id}"]`);
+      if (!el) return false;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const radius = Math.max(24, rect.width * 0.42);
+      const dispatchPtr = (type, x, y, buttons) => {
+        el.dispatchEvent(new PointerEvent(type, {
+          pointerId,
+          pointerType: 'touch',
+          isPrimary: pointerId === 101,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: x,
+          clientY: y,
+          screenX: x,
+          screenY: y,
+          view: window,
+          button: type === 'pointermove' ? -1 : 0,
+          buttons,
+        }));
+      };
+      if (nx === null || ny === null) {
+        dispatchPtr('pointerup', cx, cy, 0);
+        return true;
+      }
+      const px = cx + nx * radius;
+      const py = cy + ny * radius;
+      dispatchPtr('pointerdown', px, py, 1);
+      dispatchPtr('pointermove', px, py, 1);
+      return true;
+    }, { id, pointerId, nx, ny });
+  };
+
+  const touchStickRelease = (id, pointerId) => touchStick(id, pointerId, null, null);
+
+  const touchButtonTap = async (id, pointerId, holdMs) => {
+    return page.evaluate(async ({ id, pointerId, holdMs }) => {
+      const el = document.querySelector(`[data-mwt-touch-id="${id}"]`);
+      if (!el) return false;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const fire = (type, buttons) => {
+        el.dispatchEvent(new PointerEvent(type, {
+          pointerId,
+          pointerType: 'touch',
+          isPrimary: false,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: cx,
+          clientY: cy,
+          screenX: cx,
+          screenY: cy,
+          view: window,
+          button: 0,
+          buttons,
+        }));
+      };
+      fire('pointerdown', 1);
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, Number(holdMs) || 0)));
+      fire('pointerup', 0);
+      return true;
+    }, { id, pointerId, holdMs });
+  };
+
+  const releaseVirtualTouch = async () => {
+    for (const [id, pid] of [['leftStick', 101], ['rightStick', 102]]) {
+      await touchStickRelease(id, pid).catch(() => {});
+    }
+    await page.evaluate(() => window.__mwtTouch?.releaseAll?.()).catch(() => {});
+  };
+
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => window.__mwtState?.started && window.__mwtState?.frames >= 15, null, { timeout: 60000 });
-    await page.waitForTimeout(800);
+    await page.waitForFunction(() => window.__mwtState?.started && window.__mwtState?.frames >= 25 && window.__mwtTouch, null, { timeout: 60000 });
+    await page.waitForTimeout(1800);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
-    // Temporarily toggle virtual touch overlay off to click classic menu buttons, then re-enable in battle!
-    const toggleTouch = async (enable) => {
-      const btn = page.locator('button:has-text("触控")').first();
-      await btn.click();
-      await page.waitForTimeout(300);
-      const cb = page.locator('label:has-text("启用屏幕虚拟触控手柄") input[type="checkbox"]');
-      if (await cb.count() > 0) {
-        if (enable && !(await cb.isChecked())) await cb.check();
-        if (!enable && (await cb.isChecked())) await cb.uncheck();
-      }
-      await page.locator('button:has-text("关闭"):visible').first().click();
-      await page.waitForTimeout(300);
-    };
-    await toggleTouch(false);
+    // 进入序章前暂时关闭触控覆盖层以点击经典 SWF 菜单（进入关卡后不再使用键盘鼠标战斗）
+    await page.evaluate(() => window.__mwtTouch.setConfig({ enabled: false, collapsed: true }));
+    await page.waitForTimeout(500);
 
     const pt = await getStageMapper(page);
-    await page.mouse.click(pt(790, 210).x, pt(790, 210).y);
-    await page.waitForTimeout(1100);
-    await page.mouse.click(pt(340, 170).x, pt(340, 170).y);
-    await page.waitForTimeout(1000);
-    await page.mouse.click(pt(380, 325).x, pt(380, 325).y);
-    await page.waitForTimeout(1600);
-    await page.mouse.click(pt(480, 480).x, pt(480, 480).y);
-    await page.waitForTimeout(1600);
-    await page.mouse.click(pt(575, 325).x, pt(575, 325).y);
-    const dl = Date.now() + 25000;
-    while (!enteredLevel && Date.now() < dl) await page.waitForTimeout(300);
-    await toggleTouch(true);
+    const runMenuFlow = async () => {
+      await page.mouse.click(pt(790, 210).x, pt(790, 210).y); // 开始游戏
+      await page.waitForTimeout(2200);
+      await page.mouse.click(pt(340, 170).x, pt(340, 170).y); // Slot 01
+      await page.waitForTimeout(2000);
+      await page.mouse.click(pt(380, 325).x, pt(380, 325).y); // 确定
+      await page.waitForTimeout(2600);
+      await page.mouse.click(pt(480, 480).x, pt(480, 480).y); // 创建角色
+      await page.waitForTimeout(2600);
+      await page.mouse.click(pt(575, 325).x, pt(575, 325).y); // 取消先备份
+    };
+    await runMenuFlow();
+    const dl = Date.now() + 35000;
+    while (!enteredLevel && Date.now() < dl) {
+      await page.waitForTimeout(800);
+      const rem = dl - Date.now();
+      if (rem > 17000 && rem < 20000) await page.mouse.click(pt(575, 325).x, pt(575, 325).y);
+    }
+    if (!enteredLevel) {
+      await page.evaluate(() => window.__mwtTouch.setConfig({ enabled: false, collapsed: true }));
+      await runMenuFlow();
+      const dlRetry = Date.now() + 30000;
+      while (!enteredLevel && Date.now() < dlRetry) await page.waitForTimeout(800);
+    }
+    await page.waitForTimeout(600);
 
-    // Advance into wave 2 under 4x CPU throttling + mobile landscape touch viewport (sweep aim along ground level!)
-    await page.mouse.move(pt(740, 420).x, pt(740, 420).y);
-    await page.mouse.down();
+    // 进入关卡后开启真实虚拟触控手柄（完全走 touch-controls.mjs 控件管道）
+    await page.evaluate(() => {
+      window.__mwtTouch.setConfig({ enabled: true, collapsed: false, mode: 'dual-fixed', showJumpBtn: true });
+    });
+    await page.waitForTimeout(350);
+
+    // 记录进入关卡后的起始帧计数（用于 framesDelta / elapsedSec 实际运行帧率与逻辑帧推进）
+    const framesStart = await page.evaluate(() => Number(window.__mwtState?.frames || 0));
+    const extraFramesStart = await page.evaluate(() => Number(window.__mwtState?.extraFrames || 0));
     const t0 = Date.now();
+
+    // 1) 测试开始记录 getDebugState() 验证 enabled && visible
+    const touchDebugInitial = await page.evaluate(() => window.__mwtTouch.getDebugState());
+    // 2) 推动 leftStick 与 rightStick 验证 activeKeys 含 'right' 且 aiming === true
+    await touchStick('leftStick', 101, 0.95, 0);
+    await touchStick('rightStick', 102, 0.95, 0.5);
+    await page.waitForTimeout(300);
+    const touchDebugAfterPush = await page.evaluate(() => window.__mwtTouch.getDebugState());
+    const touchVerified = Boolean(
+      touchDebugInitial &&
+      touchDebugInitial.enabled === true &&
+      touchDebugInitial.visible === true &&
+      touchDebugAfterPush &&
+      Array.isArray(touchDebugAfterPush.activeKeys) &&
+      touchDebugAfterPush.activeKeys.includes('right') &&
+      touchDebugAfterPush.aiming === true
+    );
+
+    // 3) 战斗全程仅通过虚拟触控控件推进（最多 190 秒超时）
+    const tBattle = Date.now();
     let mStep = 0;
-    while (lockEvents.length < 2 && Date.now() - t0 < 65000) {
+    let shotBossRegroup = false;
+    let shotBossDead = false;
+    let shotVictory = false;
+    let bossDeadAt = 0;
+    let victoryConfirmed = false;
+    let lastSaveCheckAt = 0;
+    const touchStats = { stickMoves: 0, rocketTaps: 0, jumpTaps: 0, lightingTaps: 0 };
+
+    while (Date.now() - tBattle < 190000) {
       mStep++;
-      const aimX = mStep % 3 === 0 ? 220 : 750;
-      const aimY = 385 + (mStep % 3) * 25;
-      await page.mouse.move(pt(aimX, aimY).x, pt(aimX, aimY).y);
-      await page.keyboard.down('KeyD');
-      await page.waitForTimeout(850);
-      await page.keyboard.up('KeyD');
-      if (mStep % 4 === 0) {
-        await page.keyboard.down('KeyA');
-        await page.waitForTimeout(300);
-        await page.keyboard.up('KeyA');
+      // rightStick（pointerId 102）持续按住瞄准开火：nx=+0.95 或偶尔 -0.95，ny 在 0.25~0.72 扫射地面与 Boss 高度
+      const aimNx = mStep % 13 === 0 ? -0.95 : 0.95;
+      const aimNy = 0.25 + ((mStep % 6) / 5) * (0.72 - 0.25);
+      await touchStick('rightStick', 102, aimNx, aimNy);
+
+      // leftStick（pointerId 101）向右推进，偶尔回拉避免贴边卡顿
+      const moveNx = mStep % 9 === 0 ? -0.85 : 0.95;
+      await touchStick('leftStick', 101, moveNx, 0);
+      touchStats.stickMoves++;
+
+      // rocket（pointerId 103）在 lockEvents.length >= 2 后周期点按冲刺，拉开与罗杰距离并冲进第 4 战区
+      if (lockEvents.length >= 2 && mStep % 2 === 0) {
+        await touchButtonTap('rocket', 103, 180);
+        touchStats.rocketTaps++;
+      }
+      // jump（pointerId 104）与 lighting（pointerId 105）周期点按
+      if (mStep % 4 === 1) {
+        await touchButtonTap('jump', 104, 200);
+        touchStats.jumpTaps++;
+      }
+      if (mStep % 3 === 0) {
+        await touchButtonTap('lighting', 105, 180);
+        touchStats.lightingTaps++;
+      }
+      await page.waitForTimeout(450);
+
+      // 必须推进至第 4 战区（lockEvents.length >= 4，突击者 Boss 战区）
+      if (!shotBossRegroup && lockEvents.length >= 4) {
+        shotBossRegroup = true;
+        await page.waitForTimeout(2200); // 等待罗杰入场与战前对白 + 虚拟触控界面同框
+        await page.screenshot({ path: path.join(outDir, 'lieu-06-mobile-boss-regroup.png') });
+      }
+      // 监听到「停止指定发兵循环」即突击者死亡后截图
+      if (!shotBossDead && bossLoopStopped) {
+        shotBossDead = true;
+        bossDeadAt = Date.now();
+        await page.screenshot({ path: path.join(outDir, 'lieu-07-mobile-boss-dead.png') });
+      }
+
+      // Boss 死亡后周期性检查存档通关进度（用于胜利里程碑与截图）
+      if (bossLoopStopped && Date.now() - lastSaveCheckAt > 3500) {
+        lastSaveCheckAt = Date.now();
+        const arr = await page.evaluate(async () => {
+          const b = await window.__mwtSaveManager.getPrimaryBytes();
+          return b ? Array.from(b) : null;
+        }).catch(() => null);
+        if (arr) {
+          const dec = await decodeSaveContainer(new Uint8Array(arr));
+          const d = dec.root?.localSlots?.[2]?.data;
+          if (d && (d.newLevelData?.p1?.lockNum > 1 || d.newLevelData?.scoreObj?.p1_0_0 !== undefined)) {
+            victoryConfirmed = true;
+          }
+        }
+      }
+      // 若在时限内进一步到达 gundamCxtSeen 或胜利，再截 lieu-08-mobile-victory.png
+      if (!shotVictory && (gundamCxtSeen || victoryConfirmed)) {
+        shotVictory = true;
+        await page.screenshot({ path: path.join(outDir, 'lieu-08-mobile-victory.png') });
+        break;
+      }
+      // 若已击杀 Boss 且全部必需里程碑达成，给 20 秒窗口尝试追加审判者过场截图后即可提前完成
+      if (shotBossDead && shotBossRegroup && Date.now() - bossDeadAt > 20000) {
+        break;
       }
     }
-    await page.waitForTimeout(2500);
-    await page.mouse.up().catch(() => {});
-    await page.screenshot({ path: path.join(outDir, 'lieu-06-mobile-lowfps.png') });
-    const frames = await page.evaluate(() => window.__mwtState?.frames || 0);
+
+    const endState = await page.evaluate(() => ({
+      frames: Number(window.__mwtState?.frames || 0),
+      extraFrames: Number(window.__mwtState?.extraFrames || 0),
+      logicFps: Number(window.__mwtState?.logicFps || 0),
+      renderFps: Number(window.__mwtState?.renderFps || 0),
+    }));
+    const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+    const framesEnd = endState.frames;
+    const framesDelta = Math.max(0, framesEnd - framesStart);
+    const avgFps = elapsedSec > 0 ? Number((framesDelta / elapsedSec).toFixed(2)) : 0;
+    const extraFramesDelta = Math.max(0, endState.extraFrames - extraFramesStart);
 
     return {
-      ok: enteredLevel && lockEvents.length >= 2 && frames >= 30 && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0,
-      note: '浏览器手机横屏视口(844x390, hasTouch) + 4x CPU 降频模拟（非安卓实体真机实测）',
+      ok: enteredLevel && touchVerified && lockEvents.length >= 4 && bossLoopStopped && framesDelta >= 60 && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0,
+      note: "浏览器手机横屏视口(844x390, hasTouch, 4x CPU降频) + 合成 DOM PointerEvent(pointerType='touch') 多指驱动真实虚拟触控控件（leftStick/rightStick/rocket/jump/lighting），验证完整 touch-controls 管道；实体安卓真机物理多点触控与 WebView 渲染仍需真机验收",
       enteredLevel,
+      touchVerified,
+      touchPipelineVerified: touchVerified,
+      touchDebugInitial,
+      touchDebugSample: touchDebugAfterPush,
+      touchStats,
       lockCount: lockEvents.length,
-      frames,
+      bossLoopStopped,
+      bossDead: bossLoopStopped,
+      bossRegroupShot: shotBossRegroup,
+      gundamCxtSeen,
+      gundamCutsceneSeen: gundamCxtSeen,
+      victoryConfirmed,
+      mobileVictory: victoryConfirmed,
+      elapsedSec,
+      frames: framesEnd,
+      framesStart,
+      framesEnd,
+      framesDelta,
+      avgFps,
+      avgRenderFps: avgFps,
+      logicFps: endState.logicFps,
+      renderFps: endState.renderFps,
+      extraFramesDelta,
       pageErrors,
       consoleErrors,
       caughtErrorCount: caughtErrors.length,
     };
   } finally {
+    await releaseVirtualTouch();
     await ctx.close();
   }
 }
@@ -945,45 +1683,79 @@ async function main() {
     args: ['--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required', '--enable-webgl', '--ignore-gpu-blocklist'],
   });
 
+  const safeRun = async (label, fn) => {
+    try {
+      return await fn();
+    } catch (err) {
+      const msg = String(err?.message || err);
+      console.error(`      [${label}] 未捕获异常：`, err);
+      return {
+        ok: false,
+        error: String(err?.stack || err),
+        failures: [`EXCEPTION: ${msg}`],
+        passed: 0,
+        total: 0,
+        elapsedSec: 0,
+        lockCount: 0,
+        frames: 0,
+        framesDelta: 0,
+        avgFps: 0,
+        milestones: {},
+        pageErrors: [],
+        consoleErrors: [],
+        caughtErrorCount: 0,
+      };
+    }
+  };
+
   try {
-    console.log('[1/3] Running AVM2 Lieutenant AI Behavioral Matrix (R01-R22)...');
-    const avm2 = await runAvm2Matrix(browser);
-    console.log(`      AVM2 Matrix: ${avm2.passed}/${avm2.total} (ok=${avm2.ok}, failures=${avm2.failures.length})`);
+    console.log('[1/4] Running AVM2 Lieutenant AI Behavioral Matrix (R01-R22 + AirWall + SafeTeleport + BossFastDeath)...');
+    const avm2 = await safeRun('AVM2', () => runAvm2Matrix(browser));
+    console.log(`      AVM2 Matrix: ${avm2.passed ?? 0}/${avm2.total ?? 0} (ok=${avm2.ok}, failures=${(avm2.failures || []).length})`);
 
     const { server, url } = await startStaticServer(webDir, null);
     let realRush;
+    let realExitAndOneHit;
     let mobileLowFps;
     try {
-      console.log('[2/3] Running Unmodified Production Fast-Rush Prologue E2E (R08/R09/R11/R17)...');
-      realRush = await runRealFastRushPrologue(browser, url);
-      console.log(`      Real Fast-Rush E2E: ok=${realRush.ok}, elapsed=${realRush.elapsedSec}s, locks=${realRush.lockCount}`);
+      console.log('[2/4] Running Unmodified Production Fast-Rush + Pause/Resume Prologue E2E...');
+      realRush = await safeRun('RealFastRush', () => runRealFastRushPrologue(browser, url));
+      console.log(`      Real Fast-Rush + Pause E2E: ok=${realRush.ok}, pauseResumeTested=${realRush.milestones?.pauseResumeTested === true}, elapsed=${realRush.elapsedSec}s, locks=${realRush.lockCount}`);
 
-      console.log('[3/3] Running Mobile Landscape Touch + 4x CPU Low-FPS Simulation (R23/R24)...');
-      mobileLowFps = await runMobileLowFpsSim(browser, url);
-      console.log(`      Mobile/Low-FPS Sim: ok=${mobileLowFps.ok}, locks=${mobileLowFps.lockCount}, frames=${mobileLowFps.frames}`);
+      console.log('[3/4] Running Unmodified Production Restart + modOneHit Fast Boss Kill E2E...');
+      realExitAndOneHit = await safeRun('RealExitOneHitBoss', () => runRealExitRestartAndOneHitBoss(browser, url));
+      console.log(`      Restart + OneHit Boss E2E: ok=${realExitAndOneHit.ok}, restarted=${realExitAndOneHit.restartedCleanly}, bossLoopStopped=${realExitAndOneHit.bossLoopStopped}, gundamCxtSeen=${realExitAndOneHit.gundamCxtSeen}, victoryConfirmed=${realExitAndOneHit.victoryConfirmed}`);
+
+      console.log('[4/4] Running Mobile Landscape 844x390 + 4x CPU + Real Virtual Touch Controls Through Wave 4 Charger Boss...');
+      mobileLowFps = await safeRun('MobileTouch4xCPU', () => runMobileLowFpsSim(browser, url));
+      console.log(`      Mobile Touch 4x-CPU Boss E2E: ok=${mobileLowFps.ok}, touchVerified=${mobileLowFps.touchVerified}, locks=${mobileLowFps.lockCount}, bossLoopStopped=${mobileLowFps.bossLoopStopped}, framesDelta=${mobileLowFps.framesDelta}, avgFps=${mobileLowFps.avgFps}`);
     } finally {
       server.close();
     }
 
     const report = {
-      ok: avm2.ok && realRush.ok && mobileLowFps.ok,
+      ok: Boolean(avm2.ok && realRush.ok && realExitAndOneHit.ok && mobileLowFps.ok),
       verifiedAt: new Date().toISOString(),
       prodSwfSha256: sha256File(prodSwfPath),
       avm2Matrix: avm2,
       realFastRushPrologue: realRush,
+      realExitRestartAndOneHitBoss: realExitAndOneHit,
       mobileLowFpsSimulation: mobileLowFps,
     };
     fs.writeFileSync(reportFile, JSON.stringify(report, null, 2), 'utf8');
-    console.log('\n=== VERIFY LIEUTENANT AI SUMMARY ===');
-    console.log(JSON.stringify({
+    const summary = {
       ok: report.ok,
       prodSwfSha256: report.prodSwfSha256,
-      avm2: `${avm2.passed}/${avm2.total} (failures=${avm2.failures.length})`,
+      avm2: `${avm2.passed ?? 0}/${avm2.total ?? 0} (failures=${(avm2.failures || []).length})`,
       realFastRushPrologue: { ok: realRush.ok, elapsedSec: realRush.elapsedSec, milestones: realRush.milestones, caughtErrors: realRush.caughtErrorCount },
-      mobileLowFpsSimulation: { ok: mobileLowFps.ok, lockCount: mobileLowFps.lockCount, frames: mobileLowFps.frames, caughtErrors: mobileLowFps.caughtErrorCount },
-    }, null, 2));
+      realExitRestartAndOneHitBoss: { ok: realExitAndOneHit.ok, restartedCleanly: realExitAndOneHit.restartedCleanly, bossLoopStopped: realExitAndOneHit.bossLoopStopped, gundamCxtSeen: realExitAndOneHit.gundamCxtSeen, victoryConfirmed: realExitAndOneHit.victoryConfirmed, caughtErrors: realExitAndOneHit.caughtErrorCount },
+      mobileLowFpsSimulation: { ok: mobileLowFps.ok, touchVerified: mobileLowFps.touchVerified, lockCount: mobileLowFps.lockCount, bossLoopStopped: mobileLowFps.bossLoopStopped, gundamCxtSeen: mobileLowFps.gundamCxtSeen, framesDelta: mobileLowFps.framesDelta, avgFps: mobileLowFps.avgFps, caughtErrors: mobileLowFps.caughtErrorCount },
+      reportFile,
+    };
+    console.log('\n=== VERIFY LIEUTENANT AI SUMMARY ===');
+    console.log(JSON.stringify(summary, null, 2));
     if (!report.ok) {
-      if (avm2.failures.length > 0) console.error('AVM2 Failures:', avm2.failures);
+      if ((avm2.failures || []).length > 0) console.error('AVM2 Failures:', avm2.failures);
       process.exitCode = 1;
     }
   } finally {
