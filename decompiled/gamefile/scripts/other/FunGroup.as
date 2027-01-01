@@ -75,16 +75,30 @@ package other
          {
             for(n in this._list)
             {
-               this._list[n]();
+               try
+               {
+                  this._list[n]();
+               }
+               catch(err:Error)
+               {
+                  trace("[FunGroup] 回调异常: " + err);
+               }
             }
             if(this.funArr.length > 0)
             {
                f0 = this.funArr[0];
                if(this.t0 >= f0.t0)
                {
-                  f0.fun();
-                  this.funArr.shift();
+                  f0 = this.funArr.shift();
                   this.t0 = 0;
+                  try
+                  {
+                     f0.fun();
+                  }
+                  catch(err:Error)
+                  {
+                     trace("[FunGroup] 回调异常: " + err);
+                  }
                }
                else
                {

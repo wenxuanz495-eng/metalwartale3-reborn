@@ -480,6 +480,34 @@ package gameAll.data
          return this.levelunlock_arr[index0];
       }
       
+      private function isSameValidDay(raw:String, lastDataNum:Number, lastDate:Date, nowData:Date) : Boolean
+      {
+         if(raw == null || raw.indexOf("_") <= 0 || isNaN(lastDataNum) || lastDataNum <= 0)
+         {
+            return false;
+         }
+         return nowData.fullYear == lastDate.fullYear && nowData.month == lastDate.month && nowData.date == lastDate.date;
+      }
+
+      private function splitPipePayload(raw:String) : Array
+      {
+         if(raw == null || raw == "")
+         {
+            return [];
+         }
+         var idx:int = raw.indexOf("_");
+         if(idx < 0 || idx >= raw.length - 1)
+         {
+            return [];
+         }
+         var payload:String = raw.substring(idx + 1);
+         if(payload == "")
+         {
+            return [];
+         }
+         return payload.split("|");
+      }
+
       public function AddTurntable() : void
       {
          var lastCount:int = Number(this.turntableflag.split("_")[1]);
@@ -497,7 +525,7 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.turntableflag,lastDataNum,lastDate,nowData))
          {
             return int(this.turntableflag.split("_")[1]);
          }
@@ -522,7 +550,7 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.snowyuanshiflag,lastDataNum,lastDate,nowData))
          {
             return int(this.snowyuanshiflag.split("_")[1]);
          }
@@ -547,7 +575,7 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unioncontriG,lastDataNum,lastDate,nowData))
          {
             return int(this.unioncontriG.split("_")[1]);
          }
@@ -572,7 +600,7 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unioncontriM,lastDataNum,lastDate,nowData))
          {
             return int(this.unioncontriM.split("_")[1]);
          }
@@ -585,8 +613,7 @@ package gameAll.data
          var ids:String = null;
          var idd:int = 0;
          var count:int = 0;
-         var idstr:String = this.unionCityFighted.split("_")[1];
-         var idArr:Array = idstr.split("|");
+         var idArr:Array = this.splitPipePayload(this.unionCityFighted);
          var has:Boolean = false;
          var i:int = 0;
          while(i < idArr.length)
@@ -612,7 +639,6 @@ package gameAll.data
       
       public function GetUnionCityFightID(id:int) : int
       {
-         var idstr:String = null;
          var idArr:Array = null;
          var i:int = 0;
          var ids:String = null;
@@ -625,10 +651,9 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unionCityFighted,lastDataNum,lastDate,nowData))
          {
-            idstr = this.unionCityFighted.split("_")[1];
-            idArr = idstr.split("|");
+            idArr = this.splitPipePayload(this.unionCityFighted);
             i = 0;
             while(i < idArr.length)
             {
@@ -671,7 +696,7 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unioncontriGift,lastDataNum,lastDate,nowData))
          {
             return int(this.unioncontriGift.split("_")[1]);
          }
@@ -922,8 +947,7 @@ package gameAll.data
          var ids:String = null;
          var idd:int = 0;
          var count:int = 0;
-         var idstr:String = this.unionShoped.split("_")[1];
-         var idArr:Array = idstr.split("|");
+         var idArr:Array = this.splitPipePayload(this.unionShoped);
          var has:Boolean = false;
          var i:int = 0;
          while(i < idArr.length)
@@ -949,7 +973,6 @@ package gameAll.data
       
       public function GetUnionShopedByID(id:int) : int
       {
-         var idstr:String = null;
          var idArr:Array = null;
          var i:int = 0;
          var ids:String = null;
@@ -962,10 +985,9 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unionShoped,lastDataNum,lastDate,nowData))
          {
-            idstr = this.unionShoped.split("_")[1];
-            idArr = idstr.split("|");
+            idArr = this.splitPipePayload(this.unionShoped);
             i = 0;
             while(i < idArr.length)
             {
@@ -992,8 +1014,7 @@ package gameAll.data
          var ids:String = null;
          var idd:int = 0;
          var count:int = 0;
-         var idstr:String = this.prize51.split("_")[1];
-         var idArr:Array = idstr.split("|");
+         var idArr:Array = this.splitPipePayload(this.prize51);
          var has:Boolean = false;
          var i:int = 0;
          while(i < idArr.length)
@@ -1023,7 +1044,6 @@ package gameAll.data
          {
             return 0;
          }
-         var idstr:String = null;
          var idArr:Array = null;
          var i:int = 0;
          var ids:String = null;
@@ -1036,10 +1056,9 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.prize51,lastDataNum,lastDate,nowData))
          {
-            idstr = this.prize51.split("_")[1];
-            idArr = idstr.split("|");
+            idArr = this.splitPipePayload(this.prize51);
             i = 0;
             while(i < idArr.length)
             {
@@ -1120,8 +1139,7 @@ package gameAll.data
          var idd:int = 0;
          var normalcount:int = 0;
          var extracount:int = 0;
-         var idstr:String = this.unionBuild.split("_")[1];
-         var idArr:Array = idstr.split("|");
+         var idArr:Array = this.splitPipePayload(this.unionBuild);
          var has:Boolean = false;
          var i:int = 0;
          while(i < idArr.length)
@@ -1162,7 +1180,6 @@ package gameAll.data
       
       public function GetUnionBuildByID(id:int, isnormal:Boolean) : int
       {
-         var idstr:String = null;
          var idArr:Array = null;
          var i:int = 0;
          var ids:String = null;
@@ -1175,10 +1192,9 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unionBuild,lastDataNum,lastDate,nowData))
          {
-            idstr = this.unionBuild.split("_")[1];
-            idArr = idstr.split("|");
+            idArr = this.splitPipePayload(this.unionBuild);
             i = 0;
             while(i < idArr.length)
             {
@@ -1206,8 +1222,7 @@ package gameAll.data
          var idd:int = 0;
          var normalcount:int = 0;
          var extracount:int = 0;
-         var idstr:String = this.TechBuild.split("_")[1];
-         var idArr:Array = idstr.split("|");
+         var idArr:Array = this.splitPipePayload(this.TechBuild);
          var has:Boolean = false;
          var i:int = 0;
          while(i < idArr.length)
@@ -1248,7 +1263,6 @@ package gameAll.data
       
       public function GetTechBuildByID(id:int, isnormal:Boolean) : int
       {
-         var idstr:String = null;
          var idArr:Array = null;
          var i:int = 0;
          var ids:String = null;
@@ -1261,10 +1275,9 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.TechBuild,lastDataNum,lastDate,nowData))
          {
-            idstr = this.TechBuild.split("_")[1];
-            idArr = idstr.split("|");
+            idArr = this.splitPipePayload(this.TechBuild);
             i = 0;
             while(i < idArr.length)
             {
@@ -1295,8 +1308,7 @@ package gameAll.data
          var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
          var nowData:Date = new Date(nowDataNum);
          var has:Boolean = false;
-         var unionstr:String = this.unionTask.split("_")[1];
-         var unionArr:Array = unionstr.split("|");
+         var unionArr:Array = this.splitPipePayload(this.unionTask);
          var i:int = 0;
          while(i < unionArr.length)
          {
@@ -1326,8 +1338,7 @@ package gameAll.data
          var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
          var nowData:Date = new Date(nowDataNum);
          var has:Boolean = false;
-         var unionstr:String = this.unionTask.split("_")[1];
-         var unionArr:Array = unionstr.split("|");
+         var unionArr:Array = this.splitPipePayload(this.unionTask);
          var i:int = 0;
          while(i < unionArr.length)
          {
@@ -1350,7 +1361,6 @@ package gameAll.data
       
       public function GetUnionTaskByID(id:int) : String
       {
-         var unionstr:String = null;
          var unionArr:Array = null;
          var i:int = 0;
          var oneUnion:String = null;
@@ -1363,10 +1373,9 @@ package gameAll.data
          {
             return "";
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unionTask,lastDataNum,lastDate,nowData))
          {
-            unionstr = this.unionTask.split("_")[1];
-            unionArr = unionstr.split("|");
+            unionArr = this.splitPipePayload(this.unionTask);
             i = 0;
             while(i < unionArr.length)
             {
@@ -1381,12 +1390,15 @@ package gameAll.data
             return "";
          }
          this.unionTask = nowData.getTime() + "_1:0:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+         if(id >= 1 && id <= 10)
+         {
+            return id + ":0:0";
+         }
          return "";
       }
       
       public function getNowUnionTaskID() : int
       {
-         var unionstr:String = null;
          var unionArr:Array = null;
          var i:int = 0;
          var oneUnion:String = null;
@@ -1399,16 +1411,20 @@ package gameAll.data
          {
             return -1;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unionTask,lastDataNum,lastDate,nowData))
          {
-            unionstr = this.unionTask.split("_")[1];
-            unionArr = unionstr.split("|");
+            unionArr = this.splitPipePayload(this.unionTask);
+            if(unionArr.length == 0)
+            {
+               this.unionTask = nowData.getTime() + "_1:0:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               return 1;
+            }
             i = 0;
             while(i < unionArr.length)
             {
                oneUnion = unionArr[i];
                oneUnionArr = oneUnion.split(":");
-               if(oneUnionArr[2] == 1 || oneUnionArr[2] == 0)
+               if(oneUnionArr.length >= 3 && (oneUnionArr[2] == 1 || oneUnionArr[2] == 0))
                {
                   return oneUnionArr[0];
                }
@@ -1515,7 +1531,7 @@ package gameAll.data
          {
             return 999;
          }
-         if(nowData.month == lastDate.month && nowData.date == lastDate.date)
+         if(this.isSameValidDay(this.unionTaskGeted,lastDataNum,lastDate,nowData))
          {
             return int(this.unionTaskGeted.split("_")[1]);
          }

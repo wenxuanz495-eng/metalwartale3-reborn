@@ -47,10 +47,6 @@ package gameAll.level
          {
             return true;
          }
-         if(Game.gameData.level > 0)
-         {
-            return true;
-         }
          if(Game.gameData.modUnlockPrologue || Game.gameData.modUnlockAll || Game.gameData.modAllLevelsPassed)
          {
             return true;
@@ -60,6 +56,7 @@ package gameAll.level
 
       override public function startLevel() : *
       {
+         this.resetPrologueState();
          super.startLevel();
          this.replayMode = this.checkReplayPrologue();
          Game.gameData.setValue_byLevel();
@@ -77,6 +74,26 @@ package gameAll.level
          Game.uiGroup.fleshNew();
          Game.payController2.payCtrl("getTotalRecharged",true);
       }
+
+      private function resetPrologueState() : *
+      {
+         this.state = "no";
+         this.lieu = null;
+         this.gundam = null;
+         this.magic_cube = null;
+         this.cubePoint = null;
+         this.gundamText = "";
+      }
+
+      override public function closeLevel() : *
+      {
+         if(this.magic_cube != null && this.magic_cube.parent != null)
+         {
+            this.magic_cube.parent.removeChild(this.magic_cube);
+         }
+         this.resetPrologueState();
+         super.closeLevel();
+      }
       
       private function test() : *
       {
@@ -92,7 +109,15 @@ package gameAll.level
       
       private function addCube() : *
       {
+         if(this.cubePoint == null)
+         {
+            return;
+         }
          this.magic_cube = Game.swfLoaderManager.getResource("items","magic_cube");
+         if(this.magic_cube == null)
+         {
+            return;
+         }
          this.magic_cube.x = this.cubePoint.x;
          this.magic_cube.y = this.cubePoint.y;
          Game.gameSprite.effectL.addChild(this.magic_cube);
@@ -100,28 +125,47 @@ package gameAll.level
       
       private function lieuDespise() : *
       {
-         this.lieu.ai.enabled = false;
-         this.lieu.toStop();
-         Game.dialogboxGroup.showDialog(this.lieu,"原能魔方！！");
+         if(this.lieu != null)
+         {
+            this.lieu.ai.enabled = false;
+            this.lieu.toStop();
+            Game.dialogboxGroup.showDialog(this.lieu,"原能魔方！！");
+         }
          hero.hitHurtB = 1;
          this.gundam = BG.addGundam();
-         this.gundam.plotInvincible = true;
-         this.gundam.setLevel(1000);
-         this.gundam.img.goPlayLoop_break("plane");
-         this.gundam.changeState("plane");
-         this.gundam.ai.enabled = false;
-         this.gundam.mot.x0 = 5400;
-         this.gundam.mot.y0 = this.magic_cube.y + 130;
-         this.gundam.mot.toStop();
-         this.gundam.mot.stopFollow();
+         if(this.gundam != null)
+         {
+            this.gundam.plotInvincible = true;
+            this.gundam.setLevel(1000);
+            this.gundam.img.goPlayLoop_break("plane");
+            this.gundam.changeState("plane");
+            this.gundam.ai.enabled = false;
+            this.gundam.mot.x0 = 5400;
+            if(this.magic_cube != null)
+            {
+               this.gundam.mot.y0 = this.magic_cube.y + 130;
+            }
+            this.gundam.mot.toStop();
+            this.gundam.mot.stopFollow();
+         }
       }
       
       private function gundamShow() : *
       {
+         if(this.gundam == null)
+         {
+            return;
+         }
          this.gundam.img.flipToRight();
          this.gundam.speedUp(1);
-         this.gundam.mot.followPoint(this.magic_cube.x,this.magic_cube.y + 130);
-         Game.uiGroup.gamingUI.bossBarTarget = this.gundam;
+         if(this.magic_cube != null)
+         {
+            this.gundam.mot.followPoint(this.magic_cube.x,this.magic_cube.y + 130);
+         }
+         if(this.gamingUI != null)
+         {
+            this.gamingUI.bossBarTarget = this.gundam;
+         }
          addFun(this.gundamHitCube);
       }
       
@@ -172,23 +216,40 @@ package gameAll.level
       
       private function gundamChange() : *
       {
-         this.gundam.changeState("fly");
-         this.gundam.ai.nowAttackOrder = "Gundam_fly_2";
-         this.gundam.img.flipToRight();
-         this.lieu.ai.enabled = true;
+         if(this.gundam != null)
+         {
+            this.gundam.changeState("fly");
+            this.gundam.ai.nowAttackOrder = "Gundam_fly_2";
+            this.gundam.img.flipToRight();
+         }
+         if(this.lieu != null)
+         {
+            this.lieu.ai.enabled = true;
+         }
       }
       
       private function gundamSay1() : *
       {
-         Game.dialogboxGroup.showDialog(this.gundam,"蝼蚁们！你们的力量微不足道！");
+         if(this.gundam != null)
+         {
+            Game.dialogboxGroup.showDialog(this.gundam,"蝼蚁们！你们的力量微不足道！");
+         }
       }
       
       private function gundamSay2() : *
       {
+         if(this.lieu != null)
+         {
+            this.lieu.ai.followB = false;
+            this.lieu.toStop();
+         }
+         if(this.gundam == null)
+         {
+            hero.key.enabled = true;
+            return;
+         }
          hero.key.enabled = false;
          hero.toStop();
-         this.lieu.ai.followB = false;
-         this.lieu.toStop();
          var cx:Number = hero.img.x - Game.oneScene.getPositionMiddle().x;
          var mx0:Number = 0;
          var my0:Number = 441 - 250 / Math.sqrt(3);
@@ -214,34 +275,46 @@ package gameAll.level
       
       private function gundamSay3() : *
       {
-         Game.dialogboxGroup.showDialog(this.gundam,"来吧！接受审判之光的制裁吧！",null,3);
+         if(this.gundam != null)
+         {
+            Game.dialogboxGroup.showDialog(this.gundam,"来吧！接受审判之光的制裁吧！",null,3);
+         }
       }
       
       private function gundamSay4() : *
       {
-         this.gundam.armsDefine.inData("Gundam_fly_2",0);
-         this.gundam.attack.startAttackOnce();
+         if(this.gundam != null)
+         {
+            this.gundam.armsDefine.inData("Gundam_fly_2",0);
+            this.gundam.attack.startAttackOnce();
+         }
       }
       
       private function lieuAgainst() : *
       {
-         var cx:Number = this.lieu.img.x - hero.img.x;
-         var cxt:Number = Math.abs(cx / 1000);
-         if(cx > 0)
+         if(this.lieu != null)
          {
-            this.lieu.img.flipToRight();
+            var cx:Number = this.lieu.img.x - hero.img.x;
+            var cxt:Number = Math.abs(cx / 1000);
+            if(cx > 0)
+            {
+               this.lieu.img.flipToRight();
+            }
+            else
+            {
+               this.lieu.img.flipToLeft();
+            }
+            this.lieu.speedUp(cxt);
+            this.lieu.toJump();
          }
-         else
-         {
-            this.lieu.img.flipToLeft();
-         }
-         this.lieu.speedUp(cxt);
-         this.lieu.toJump();
       }
       
       private function lieuDie() : *
       {
-         this.lieu.toDie();
+         if(this.lieu != null)
+         {
+            this.lieu.toDie();
+         }
          if(!this.replayMode)
          {
             Game.BG.clearArr(Game.BG.sub_arr);
@@ -252,7 +325,10 @@ package gameAll.level
       
       private function heroSeeLieu() : *
       {
-         Game.dialogboxGroup.showDialog(this.lieu,"想成为英雄的话， 就一定要坚持自己的正义。接下来靠你了…");
+         if(this.lieu != null)
+         {
+            Game.dialogboxGroup.showDialog(this.lieu,"想成为英雄的话， 就一定要坚持自己的正义。接下来靠你了…");
+         }
       }
       
       private function heroSay() : *
@@ -328,13 +404,16 @@ package gameAll.level
       
       private function showEnegry() : *
       {
-         var jumpicon:DisplayObject = this.gamingUI.arms2;
-         var p0:Point = jumpicon.localToGlobal(new Point());
-         p0.x += jumpicon.width / 2;
-         p0.y += jumpicon.height - 5;
-         p0.x -= 35;
-         p0.y -= 31;
-         Game.dialogboxGroup.showSkillTip("1-1-7",p0);
+         if(this.gamingUI != null && this.gamingUI.arms2 != null)
+         {
+            var jumpicon:DisplayObject = this.gamingUI.arms2;
+            var p0:Point = jumpicon.localToGlobal(new Point());
+            p0.x += jumpicon.width / 2;
+            p0.y += jumpicon.height - 5;
+            p0.x -= 35;
+            p0.y -= 31;
+            Game.dialogboxGroup.showSkillTip("1-1-7",p0);
+         }
       }
       
       private function showEnegry2() : *
@@ -349,6 +428,10 @@ package gameAll.level
       
       private function lieutenantShow() : *
       {
+         if(this.lieu != null && this.lieu.die == 0)
+         {
+            return;
+         }
          var lieu0:LieutenantBody = BG.addLieutenantBody();
          lieu0.SG.fleshByArr(["snake_lv1","protonImpact_lv1","lightningBall_lv4"]);
          lieu0.SG.fleshAllPosition();
@@ -399,14 +482,17 @@ package gameAll.level
       
       private function lieuTalk2() : *
       {
-         var cx0:Number = this.lieu.img.x - hero.img.x;
-         var xx0:Number = -70;
-         if(cx0 > 0)
+         if(this.lieu != null)
          {
-            xx0 = 70;
+            var cx0:Number = this.lieu.img.x - hero.img.x;
+            var xx0:Number = -70;
+            if(cx0 > 0)
+            {
+               xx0 = 70;
+            }
+            Game.dialogboxGroup.showDialog(this.lieu,"这些特殊功能都有冷却时间，谨慎使用！");
+            this.lieu.ai.enabled = true;
          }
-         Game.dialogboxGroup.showDialog(this.lieu,"这些特殊功能都有冷却时间，谨慎使用！");
-         this.lieu.ai.enabled = true;
       }
       
       override public function bodyDie(b0:*) : *
@@ -427,7 +513,10 @@ package gameAll.level
          if(b0 is ChargerBody)
          {
             b0.ai.bilvArr = [1,1];
-            this.lieu.ai.enabled = true;
+            if(this.lieu != null)
+            {
+               this.lieu.ai.enabled = true;
+            }
          }
       }
       
@@ -443,10 +532,13 @@ package gameAll.level
          }
          else if(id0 == "enemy4")
          {
-            Game.dialogboxGroup.showDialog(this.lieu,"快，主控室遭到攻击！我们必须抓紧时间！");
+            if(this.lieu != null)
+            {
+               Game.dialogboxGroup.showDialog(this.lieu,"快，主控室遭到攻击！我们必须抓紧时间！");
+               this.lieu.ai.enabled = false;
+               this.lieu.toStop();
+            }
             addOnceFun(this.lieuSay10,3 / 5);
-            this.lieu.ai.enabled = false;
-            this.lieu.toStop();
             Game.oneScene.showScreenEffect();
             this.state = "chargerShow";
          }
@@ -454,7 +546,10 @@ package gameAll.level
       
       public function lieuSay10() : *
       {
-         Game.dialogboxGroup.showDialog(this.lieu,"要是原能魔方被夺走，那就麻烦大了，那可是人类胜利的关键！",null,6);
+         if(this.lieu != null)
+         {
+            Game.dialogboxGroup.showDialog(this.lieu,"要是原能魔方被夺走，那就麻烦大了，那可是人类胜利的关键！",null,6);
+         }
       }
       
       override public function unlockView() : *
@@ -464,15 +559,18 @@ package gameAll.level
          if(this.state == "lieuShow")
          {
             this.state = "lieuShowing";
-            cx0 = this.lieu.img.x - hero.img.x;
-            xx0 = -70;
-            if(cx0 > 0)
+            if(this.lieu != null)
             {
-               xx0 = 70;
+               cx0 = this.lieu.img.x - hero.img.x;
+               xx0 = -70;
+               if(cx0 > 0)
+               {
+                  xx0 = 70;
+               }
+               this.lieu.ai.enabled = false;
+               this.lieu.toStop();
+               Game.dialogboxGroup.showDialog(this.lieu,"嘿！列兵！你的超合金战车拥有2种特殊功能！我来帮你激活它们！");
             }
-            this.lieu.ai.enabled = false;
-            this.lieu.toStop();
-            Game.dialogboxGroup.showDialog(this.lieu,"嘿！列兵！你的超合金战车拥有2种特殊功能！我来帮你激活它们！");
             addOnceFun(this.skillShow,4 / 5);
             addOnceFun(this.skillTeach,0.5 / 5);
             addOnceFun(this.skillTeach2,3 / 5);
@@ -503,9 +601,15 @@ package gameAll.level
                Game.gameData.subItems.bag_to_equip(items0.site,0);
             }
          }
-         this.gamingUI.showArmsBar();
-         this.gamingUI.showSkillIcon();
-         Game.uiGroup.leftUI.showBtn();
+         if(this.gamingUI != null)
+         {
+            this.gamingUI.showArmsBar();
+            this.gamingUI.showSkillIcon();
+         }
+         if(Game.uiGroup.leftUI != null)
+         {
+            Game.uiGroup.leftUI.showBtn();
+         }
          super.exitEvent();
       }
    }

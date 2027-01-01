@@ -2002,10 +2002,14 @@ package bodyGroup
       {
          var n:* = undefined;
          var b0:* = undefined;
+         if(arr0 == null)
+         {
+            return;
+         }
          for(n in arr0)
          {
             b0 = arr0[n];
-            if(b0.img != null)
+            if(b0 != null && b0.img != null)
             {
                if(!(b0.img is MovieClip))
                {
@@ -2017,9 +2021,12 @@ package bodyGroup
                }
                if(b0.img is SingleMovieclip)
                {
-                  b0.img.mc.parent.removeChild(b0.img.mc);
+                  if(b0.img.mc != null && b0.img.mc.parent != null)
+                  {
+                     b0.img.mc.parent.removeChild(b0.img.mc);
+                  }
                }
-               else
+               else if(b0.img.parent != null)
                {
                   b0.img.parent.removeChild(b0.img);
                }
@@ -2033,6 +2040,8 @@ package bodyGroup
          var n:* = undefined;
          var m:* = undefined;
          var mc0:* = undefined;
+         var otherHeroCars:Array = [];
+         var hc0:* = undefined;
          for(n in this.enemy_arr)
          {
             this.clearArr(this.enemy_arr[n]);
@@ -2040,9 +2049,20 @@ package bodyGroup
          this.clearArr(this.GundamFunnel_arr);
          this.clearArr(this.enemy_bullet);
          this.clearArr(this.we_bullet);
-         this.heroCar_arr.shift();
-         this.clearArr(this.heroCar_arr);
-         this.heroCar_arr.push(this.hero);
+         for(n in this.heroCar_arr)
+         {
+            hc0 = this.heroCar_arr[n];
+            if(hc0 != this.hero)
+            {
+               otherHeroCars.push(hc0);
+            }
+         }
+         this.clearArr(otherHeroCars);
+         this.heroCar_arr.length = 0;
+         if(this.hero != null)
+         {
+            this.heroCar_arr.push(this.hero);
+         }
          this.clearArr(this.enemyHero_arr);
          this.clearArr(this.enemySub_arr);
          this.clearArr(this.weBanshee_arr);
@@ -2051,7 +2071,10 @@ package bodyGroup
          for(m in this.supply_arr)
          {
             mc0 = this.supply_arr[m];
-            mc0.parent.removeChild(mc0);
+            if(mc0 != null && mc0.parent != null)
+            {
+               mc0.parent.removeChild(mc0);
+            }
          }
          this.supply_arr.length = 0;
          this.clearArr(this.things_arr);

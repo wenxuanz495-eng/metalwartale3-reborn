@@ -45,7 +45,14 @@ package other
             {
                for(n in this._list)
                {
-                  this._list[n]();
+                  try
+                  {
+                     this._list[n]();
+                  }
+                  catch(err:Error)
+                  {
+                     trace("[XTimer] 回调异常: " + err);
+                  }
                }
                this.n0 = 1;
             }

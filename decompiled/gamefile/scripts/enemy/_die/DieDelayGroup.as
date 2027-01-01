@@ -163,9 +163,16 @@ package enemy._die
                trace("执行命令：" + ed0);
                if(ed0.role == "die")
                {
-                  b0.define.dieDelay.lighting_mc.visible = false;
-                  b0.define.dieDelay.lighting_mc.stop();
-                  b0.define.dieDelay.toDie();
+                  this.diaArr.shift();
+                  if(b0 != null && b0.define != null && b0.define.dieDelay != null)
+                  {
+                     if(b0.define.dieDelay.lighting_mc != null)
+                     {
+                        b0.define.dieDelay.lighting_mc.visible = false;
+                        b0.define.dieDelay.lighting_mc.stop();
+                     }
+                     b0.define.dieDelay.toDie();
+                  }
                   return;
                }
                if(ed0.role == "hero")
@@ -341,27 +348,51 @@ package enemy._die
       {
          var n:* = undefined;
          var dd:DieDelay = null;
+         var target0:* = undefined;
          var arr2:Array = [];
+         var dieList:Array = [];
          for(n in this.arr)
          {
             dd = this.arr[n];
-            ++dd.tt;
-            if(dd.tt >= dd.max_t)
+            if(dd != null)
             {
-               dd.lighting_mc.stop();
-               Game.eventGroup.bodyDie(dd.b0);
-               dd.b0 = null;
-            }
-            else
-            {
-               arr2.push(dd);
-               if(dd.lighting_mc.currentFrame == 1)
+               ++dd.tt;
+               if(dd.tt >= dd.max_t)
                {
-                  dd.b0.shake.startShake(30,1,Math.random() * 10,-2,2,0.5,"random");
+                  if(dd.lighting_mc != null)
+                  {
+                     dd.lighting_mc.stop();
+                  }
+                  target0 = dd.b0;
+                  dd.b0 = null;
+                  if(target0 != null)
+                  {
+                     dieList.push(target0);
+                  }
+               }
+               else
+               {
+                  arr2.push(dd);
+                  if(dd.lighting_mc != null && dd.lighting_mc.currentFrame == 1 && dd.b0 != null && dd.b0.shake != null)
+                  {
+                     dd.b0.shake.startShake(30,1,Math.random() * 10,-2,2,0.5,"random");
+                  }
                }
             }
          }
          this.arr = arr2;
+         for(n in dieList)
+         {
+            target0 = dieList[n];
+            try
+            {
+               Game.eventGroup.bodyDie(target0);
+            }
+            catch(err:Error)
+            {
+               trace("[DieDelayGroup] bodyDie 异常: " + err);
+            }
+         }
       }
       
       public function FTimer() : *
