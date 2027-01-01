@@ -92,10 +92,12 @@ package body.lieutenant
       {
          this._die = 1;
          this.toStop();
+         this.cancelSpeedUp(true);
+         this.stopWeapons();
          this.hitHurtB = 1;
          this.animation.enabled = false;
-         this.attack.stopAttack();
          this.ai.enabled = false;
+         this.ai.cutsceneLocked = true;
          this.dieEffect = Game.EG.addEffect("car","electric_effect",this.img);
          Game.oneScene.shake.startShake(20,1.2,Math.random() * 20,-10,20,1,"random");
          this.SG.clearSub();
@@ -230,6 +232,157 @@ package body.lieutenant
          this.mot.toStop();
       }
       
+      public function stopWeapons() : void
+      {
+         var i:int = 0;
+         var sub0:SubBody = null;
+         if(this.attack != null)
+         {
+            this.attack.stopAttack();
+         }
+         if(this.SG != null)
+         {
+            this.SG.stopAll();
+            if(this.SG.arr != null)
+            {
+               for(i = 0; i < this.SG.arr.length; i++)
+               {
+                  sub0 = this.SG.arr[i] as SubBody;
+                  if(sub0 != null && sub0.attack != null)
+                  {
+                     sub0.attack.stopAttack();
+                  }
+               }
+            }
+         }
+         if(this.ai != null)
+         {
+            this.ai.attackBody = null;
+         }
+      }
+      
+      public function cancelSpeedUp(zeroHorizontalVel:Boolean = false) : void
+      {
+         if(this.speedUpSkill != null && this.speedUpSkill.speedUpTime >= 0)
+         {
+            this.speedUpSkill.speedUpTime = -1;
+            this.speedUpSkill.stopSpeedUp();
+         }
+         if(zeroHorizontalVel && this.mot != null)
+         {
+            this.mot.xAffectB = true;
+            this.mot.eVx = 0;
+            this.mot.vx0 = 0;
+            this.mot.vx = 0;
+            this.mot.ax = 0;
+            this.mot.fi = 0;
+         }
+      }
+      
+      public function haltForCutscene() : void
+      {
+         this.toStop();
+         this.cancelSpeedUp(true);
+         this.stopWeapons();
+         if(this.mot != null && this.mot.vy0 < 0)
+         {
+            this.mot.vy0 = 0;
+            if(this.mot.vy < 0)
+            {
+               this.mot.vy = 0;
+            }
+         }
+         if(this.ai != null)
+         {
+            this.ai.resetRuntimeState();
+         }
+      }
+      
+      public function teleportToSafePoint(tx:Number, ty:Number, faceRight:Boolean = true) : Boolean
+      {
+         var safeX:Number = tx;
+         var safeY:Number = ty;
+         var minX:Number = NaN;
+         var maxX:Number = NaN;
+         var floorY:Number = NaN;
+         if(this._die > 0 || this.mot == null || this.img == null)
+         {
+            return false;
+         }
+         if(Game.oneScene != null && Game.oneScene.viewRangeRect != null && Game.oneScene.viewRangeRect.width > 120)
+         {
+            minX = Game.oneScene.viewRangeRect.x + 60;
+            maxX = Game.oneScene.viewRangeRect.right - 60;
+            if(safeX < minX)
+            {
+               safeX = minX;
+            }
+            else if(safeX > maxX)
+            {
+               safeX = maxX;
+            }
+         }
+         var landedOnFloor:Boolean = false;
+         if(Game.BGHit != null)
+         {
+            floorY = Game.BGHit.getMinY(safeX);
+            if(isFinite(floorY) && floorY < 50000)
+            {
+               safeY = floorY;
+               landedOnFloor = true;
+            }
+         }
+         this.cancelSpeedUp(true);
+         this.stopWeapons();
+         this.mot.x0 = safeX;
+         this.mot.y0 = safeY;
+         this.mot.vx0 = 0;
+         this.mot.vx = 0;
+         this.mot.vy0 = 0;
+         this.mot.vy = 0;
+         this.mot.eVx = 0;
+         this.mot.eVy = 0;
+         this.mot.ax = 0;
+         this.mot.ay = 0;
+         this.mot.fi = 0;
+         if(landedOnFloor)
+         {
+            this.mot.airJumpNow = 0;
+            this.mot.jumpNow = 0;
+         }
+         this.img.x = int(safeX);
+         this.img.y = int(safeY);
+         if(faceRight)
+         {
+            this.img.flipToLeft();
+         }
+         else
+         {
+            this.img.flipToRight();
+         }
+         if(this.SG != null)
+         {
+            this.SG.inPozision(this.img.rightB,safeX,safeY);
+            this.SG.fleshAllPosition();
+         }
+         if(Game.oneScene != null && Game.oneScene.lockB && Game.oneScene.viewRangeRect2 != null)
+         {
+            if(safeX >= Game.oneScene.viewRangeRect2.x + 190 && safeX <= Game.oneScene.viewRangeRect2.right - 190)
+            {
+               this.mot.viewB = true;
+            }
+            else
+            {
+               this.mot.viewB = false;
+            }
+         }
+         else
+         {
+            this.mot.viewB = false;
+         }
+         return true;
+      }
+      
       public function get MX() : Number
       {
          var rect0:Rectangle = this.carDefine.hitRect;
@@ -245,7 +398,10 @@ package body.lieutenant
       public function bodyTimer() : *
       {
          this.SG.inPozision(this.img.rightB,this.mot.x0,this.mot.y0);
-         this.ai.aiTimer();
+         if(this._die == 0)
+         {
+            this.ai.aiTimer();
+         }
          this.skill.skillTimer();
          this.mot.motionTimer();
          this.img.imageTimer();

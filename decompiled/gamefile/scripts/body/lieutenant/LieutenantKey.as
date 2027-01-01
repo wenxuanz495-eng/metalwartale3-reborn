@@ -21,26 +21,36 @@ package body.lieutenant
          }
       }
       
-      public function openPlasma() : *
+      public function openPlasma() : Boolean
       {
+         if(this.BB == null || this.BB.die > 0 || this.BB.getPlasmaB())
+         {
+            return false;
+         }
          var s0:OneSkill = this.BB.skill.getSkill("plasma");
-         var bb1:Boolean = s0.getUseB();
-         if(bb1 && !this.BB.getPlasmaB())
+         if(s0 != null && s0.getUseB())
          {
             s0.useSkill();
             this.BB.openPlasma(s0.time_t);
+            return true;
          }
+         return false;
       }
       
-      public function speedUp() : *
+      public function speedUp() : Boolean
       {
+         if(this.BB == null || this.BB.die > 0 || this.BB.getSpeedUpB())
+         {
+            return false;
+         }
          var s0:OneSkill = this.BB.skill.getSkill("rocket");
-         var bb2:Boolean = s0.getUseB();
-         if(bb2)
+         if(s0 != null && s0.getUseB())
          {
             s0.useSkill();
             this.BB.speedUp();
+            return true;
          }
+         return false;
       }
    }
 }
