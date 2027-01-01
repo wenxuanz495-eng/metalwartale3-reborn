@@ -1134,16 +1134,23 @@ async function runTouchM7Checks(page, { consoleErrors = [], pageErrors = [] } = 
   };
 }
 
+const CAUGHT_ERROR_RE = /\[MWT_CAUGHT_ERROR\]|\[(XTimer|FunGroup|DieDelayGroup)\]\s*(回调异常|bodyDie\s*异常)/;
+
 async function runPageTest(context, { url, screenshotPath, expectedMode, captureModalShot = false }) {
   const startedAt = Date.now();
   const page = await context.newPage();
   const pageErrors = [];
   const consoleErrors = [];
+  const caughtErrors = [];
 
   page.on('pageerror', err => pageErrors.push(String(err?.message || err)));
   page.on('crash', () => pageErrors.push('页面崩溃'));
   page.on('console', msg => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
+    const text = msg.text();
+    if (msg.type() === 'error') consoleErrors.push(text);
+    if (CAUGHT_ERROR_RE.test(text)) {
+      caughtErrors.push({ type: msg.type(), text });
+    }
   });
 
   let failure = null;
@@ -1237,6 +1244,7 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     errors: Array.isArray(state?.errors) && state.errors.length === 0,
     pageErrors: pageErrors.length === 0,
     consoleErrors: consoleErrors.length === 0,
+    caughtErrors: caughtErrors.length === 0,
     fontUrl: typeof state?.fontUrl === 'string' && state.fontUrl.length > 0,
     saveM2: saveM2?.ok === true,
     stabilityM4: stabilityM4?.ok === true,
@@ -1260,6 +1268,8 @@ async function runPageTest(context, { url, screenshotPath, expectedMode, capture
     touchM7,
     pageErrors,
     consoleErrors,
+    caughtErrors,
+    caughtErrorCount: caughtErrors.length,
   };
   if (failure) result.error = String(failure?.message || failure);
   return result;
@@ -1355,7 +1365,7 @@ async function main() {
     if (test.ok) {
       console.log(
         `[通过] ${label}：${test.state?.frames} 帧，${test.state?.fps} Hz，` +
-        `缺失 ${test.state?.missing?.length ?? 0}，耗时 ${test.durationMs} ms`,
+        `缺失 ${test.state?.missing?.length ?? 0}，捕获异常 ${test.caughtErrorCount ?? 0}，耗时 ${test.durationMs} ms`,
       );
     } else {
       console.log(`[失败] ${label}：${test.error || '检查项未通过'}`);
