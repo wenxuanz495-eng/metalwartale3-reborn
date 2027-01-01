@@ -154,15 +154,35 @@ package body.lieutenant
             this.lastLockLeft = rect.x;
             this.lastLockRight = rect.right;
          }
-         if(this.isOutsideLockedZone())
+         if(this.isStrictlyOutsideLockedZone())
          {
             this.BB.mot.viewB = false;
          }
       }
       
+      public function isStrictlyOutsideLockedZone() : Boolean
+      {
+         if(this.BB == null || this.BB.mot == null || Game.oneScene == null || !Game.oneScene.lockB || Game.oneScene.viewRangeRect2 == null)
+         {
+            return false;
+         }
+         var rect:Rectangle = Game.oneScene.viewRangeRect2;
+         var x0:Number = this.BB.mot.x0;
+         return x0 < rect.x - 10 || x0 > rect.right + 10;
+      }
+      
       public function isOutsideLockedZone() : Boolean
       {
          if(this.BB == null || this.BB.mot == null || Game.oneScene == null || !Game.oneScene.lockB || Game.oneScene.viewRangeRect2 == null)
+         {
+            return false;
+         }
+         if(this.isStrictlyOutsideLockedZone())
+         {
+            return true;
+         }
+         // Once mot.viewB is already locked true inside the zone, inner-edge margin MUST NOT be treated as outside!
+         if(this.BB.mot.viewB)
          {
             return false;
          }
@@ -310,7 +330,7 @@ package body.lieutenant
          if(this.stuckTicks >= STUCK_ESCALATE_TICKS && this.moveMode != "chase")
          {
             this.moveMode = "chase";
-            if(this.isOutsideLockedZone())
+            if(this.isStrictlyOutsideLockedZone())
             {
                this.BB.mot.viewB = false;
             }
@@ -378,7 +398,7 @@ package body.lieutenant
          if(this.moveMode == "chase")
          {
             this.stopAllAttackNow();
-            if(outsideZone)
+            if(this.isStrictlyOutsideLockedZone())
             {
                this.BB.mot.viewB = false;
             }

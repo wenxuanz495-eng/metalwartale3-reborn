@@ -298,14 +298,67 @@ package body.lieutenant
          }
       }
       
+      private function isPointBlockedBySolidWall(px:Number, py:Number) : Boolean
+      {
+         if(Game.oneScene == null || Game.oneScene.hitRectArr == null)
+         {
+            return false;
+         }
+         var arr:Array = Game.oneScene.hitRectArr;
+         var i:int = 0;
+         var r:Rectangle = null;
+         for(i = 0; i < arr.length; i++)
+         {
+            r = arr[i] as Rectangle;
+            if(r != null && r.contains(px,py))
+            {
+               return true;
+            }
+         }
+         return false;
+      }
+      
+      private function findSafeGroundPoint(prefX:Number, minX:Number, maxX:Number) : Point
+      {
+         var offsets:Array = [0,-60,60,-120,120,-180,180];
+         var i:int = 0;
+         var cx:Number = NaN;
+         var fy:Number = NaN;
+         var minY:Number = -10000;
+         var maxY:Number = 10000;
+         if(Game.oneScene != null && Game.oneScene.viewRangeRect != null && Game.oneScene.viewRangeRect.height > 0)
+         {
+            minY = Game.oneScene.viewRangeRect.y - 200;
+            maxY = Game.oneScene.viewRangeRect.bottom + 200;
+         }
+         for(i = 0; i < offsets.length; i++)
+         {
+            cx = prefX + Number(offsets[i]);
+            if(isFinite(minX) && cx < minX)
+            {
+               cx = minX;
+            }
+            if(isFinite(maxX) && cx > maxX)
+            {
+               cx = maxX;
+            }
+            fy = Game.BGHit.getMinY(cx);
+            if(isFinite(fy) && fy < 50000 && fy >= minY && fy <= maxY && !this.isPointBlockedBySolidWall(cx,fy - 25) && !this.isPointBlockedBySolidWall(cx - 24,fy - 25) && !this.isPointBlockedBySolidWall(cx + 24,fy - 25))
+            {
+               return new Point(cx,fy);
+            }
+         }
+         return null;
+      }
+      
       public function teleportToSafePoint(tx:Number, ty:Number, faceRight:Boolean = true) : Boolean
       {
          var safeX:Number = tx;
          var safeY:Number = ty;
          var minX:Number = NaN;
          var maxX:Number = NaN;
-         var floorY:Number = NaN;
-         if(this._die > 0 || this.mot == null || this.img == null)
+         var groundPt:Point = null;
+         if(this._die > 0 || this.mot == null || this.img == null || !isFinite(tx))
          {
             return false;
          }
@@ -313,6 +366,17 @@ package body.lieutenant
          {
             minX = Game.oneScene.viewRangeRect.x + 60;
             maxX = Game.oneScene.viewRangeRect.right - 60;
+            if(Game.oneScene.lockB && Game.oneScene.viewRangeRect2 != null && Game.oneScene.viewRangeRect2.width > 380)
+            {
+               if(Game.oneScene.viewRangeRect2.x + 190 > minX)
+               {
+                  minX = Game.oneScene.viewRangeRect2.x + 190;
+               }
+               if(Game.oneScene.viewRangeRect2.right - 190 < maxX)
+               {
+                  maxX = Game.oneScene.viewRangeRect2.right - 190;
+               }
+            }
             if(safeX < minX)
             {
                safeX = minX;
@@ -322,15 +386,21 @@ package body.lieutenant
                safeX = maxX;
             }
          }
-         var landedOnFloor:Boolean = false;
-         if(Game.BGHit != null)
+         // Require a verified floor point when scene hit geometry is loaded (never inherit airborne hero height or land in a pit/wall!)
+         var hasHitGeom:Boolean = Game.oneScene != null && Game.oneScene.hitRectArr != null && Game.oneScene.hitRectArr.length > 0;
+         if(Game.BGHit != null && hasHitGeom)
          {
-            floorY = Game.BGHit.getMinY(safeX);
-            if(isFinite(floorY) && floorY < 50000)
+            groundPt = this.findSafeGroundPoint(safeX,minX,maxX);
+            if(groundPt == null)
             {
-               safeY = floorY;
-               landedOnFloor = true;
+               return false;
             }
+            safeX = groundPt.x;
+            safeY = groundPt.y;
+         }
+         else if(!isFinite(safeY) || safeY >= 50000)
+         {
+            return false;
          }
          this.cancelSpeedUp(true);
          this.stopWeapons();
@@ -345,11 +415,11 @@ package body.lieutenant
          this.mot.ax = 0;
          this.mot.ay = 0;
          this.mot.fi = 0;
-         if(landedOnFloor)
+         if(this.mot.BDG != null)
          {
-            this.mot.airJumpNow = 0;
-            this.mot.jumpNow = 0;
+            this.mot.BDG.initData();
          }
+         // Preserve airJumpNow: let BodyMotion.motionTimer() reset it strictly upon genuine ground contact
          this.img.x = int(safeX);
          this.img.y = int(safeY);
          if(faceRight)

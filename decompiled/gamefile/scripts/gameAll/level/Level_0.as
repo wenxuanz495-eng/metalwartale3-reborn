@@ -38,6 +38,8 @@ package gameAll.level
       private var chargerSpawned:Boolean = false;
 
       private var chargerDialogueStarted:Boolean = false;
+
+      private var chargerDefeated:Boolean = false;
       
       public function Level_0()
       {
@@ -143,6 +145,7 @@ package gameAll.level
          this.chargerRegroupTicks = 0;
          this.chargerSpawned = false;
          this.chargerDialogueStarted = false;
+         this.chargerDefeated = false;
       }
 
       override public function closeLevel() : *
@@ -657,6 +660,24 @@ package gameAll.level
          super.bodyDie(b0);
          if(b0 != null && b0.type == "boss")
          {
+            this.chargerDefeated = true;
+            removeFun(this.waitLieuForCharger);
+            if(this.state == "chargerRegroup")
+            {
+               this.chargerDialogueStarted = true;
+               this.state = "chargerOver";
+            }
+            if(this.lieu != null && this.lieu.die == 0)
+            {
+               this.lieu.ai.cutsceneLocked = true;
+               this.lieu.ai.enabled = false;
+               this.lieu.haltForCutscene();
+               if(hero != null && hero.mot != null && (this.lieu.ai.isStrictlyOutsideLockedZone() || Math.abs(this.lieu.mot.x0 - hero.mot.x0) > 460))
+               {
+                  var safeBossX:Number = this.lieu.ai.computeRelocateX(false);
+                  this.lieu.teleportToSafePoint(safeBossX,hero.mot.y0,true);
+               }
+            }
             if(this.gamingUI != null)
             {
                this.gamingUI.hideBossBar();
@@ -681,7 +702,7 @@ package gameAll.level
          {
             b0.ai.bilvArr = [1,1];
             this.chargerSpawned = true;
-            if(this.lieu != null && this.lieu.die == 0 && this.state != "chargerRegroup")
+            if(this.lieu != null && this.lieu.die == 0 && !this.chargerDefeated && !this.finaleScheduled && this.state != "chargerRegroup")
             {
                this.lieu.ai.cutsceneLocked = false;
                this.lieu.ai.enabled = true;
@@ -691,6 +712,11 @@ package gameAll.level
       
       private function waitLieuForCharger() : void
       {
+         if(this.chargerDefeated || this.finaleScheduled)
+         {
+            removeFun(this.waitLieuForCharger);
+            return;
+         }
          if(this.lieu == null || this.lieu.die > 0 || hero == null || hero.mot == null)
          {
             this.completeChargerRegroup();
@@ -753,7 +779,7 @@ package gameAll.level
       private function completeChargerRegroup() : void
       {
          removeFun(this.waitLieuForCharger);
-         if(this.chargerDialogueStarted)
+         if(this.chargerDefeated || this.finaleScheduled || this.chargerDialogueStarted)
          {
             return;
          }
@@ -796,6 +822,7 @@ package gameAll.level
             this.chargerRegroupTicks = 0;
             this.chargerSpawned = false;
             this.chargerDialogueStarted = false;
+            this.chargerDefeated = false;
             if(this.lieu != null && this.lieu.die == 0)
             {
                this.lieu.mot.viewB = false;
@@ -813,6 +840,10 @@ package gameAll.level
       
       public function lieuSay10() : *
       {
+         if(this.chargerDefeated || this.finaleScheduled)
+         {
+            return;
+         }
          if(this.lieu != null && this.lieu.die == 0)
          {
             Game.dialogboxGroup.showDialog(this.lieu,"要是原能魔方被夺走，那就麻烦大了，那可是人类胜利的关键！",null,6);
