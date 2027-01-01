@@ -158,3 +158,4 @@ UI\button\SountoScrollBar.as
 body\image\MultipleImage.as
 other\FunGroup.as
 other\XTimer.as
+UI\union\UnionTask.as

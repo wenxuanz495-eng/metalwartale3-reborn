@@ -1305,22 +1305,147 @@ package gameAll.data
          var nowDataNum:Number = this.getNowTimestamp();
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
-            return -1;
+            return -2;
          }
          var nowData:Date = new Date(nowDataNum);
          var entries:Array = this.normalizeUnionTask(nowData,false);
+         if(entries == null || entries.length != 10)
+         {
+            return -2;
+         }
          var i:int = 0;
-         while(i < entries.length)
+         while(i < 10)
          {
             var parts:Array = String(entries[i]).split(":");
+            if(parts.length != 3)
+            {
+               return -2;
+            }
             var st:int = int(parts[2]);
             if(st == 0 || st == 1)
             {
                return int(parts[0]);
             }
+            if(st != 2)
+            {
+               return -2;
+            }
             i++;
          }
          return -1;
+      }
+      
+      public function isUnionTaskTimeAnomaly() : Boolean
+      {
+         var nowDataNum:Number = this.getNowTimestamp();
+         if(this.checkIsCheat(this.extractTimestamp(this.unionTask),nowDataNum) || this.checkIsCheat(this.extractTimestamp(this.unionTaskGeted),nowDataNum))
+         {
+            return true;
+         }
+         return false;
+      }
+      
+      public function isAllUnionTasksCompleted() : Boolean
+      {
+         var nowDataNum:Number = this.getNowTimestamp();
+         if(this.checkIsCheat(this.extractTimestamp(this.unionTask),nowDataNum))
+         {
+            return false;
+         }
+         var entries:Array = this.normalizeUnionTask(new Date(nowDataNum),false);
+         if(entries == null || entries.length != 10)
+         {
+            return false;
+         }
+         var i:int = 0;
+         while(i < 10)
+         {
+            var parts:Array = String(entries[i]).split(":");
+            if(parts.length != 3 || int(parts[0]) != i + 1 || int(parts[2]) != 2)
+            {
+               return false;
+            }
+            i++;
+         }
+         return true;
+      }
+      
+      public function canClaimUnionTaskOverPrize() : Boolean
+      {
+         if(!this.isUnionTaskTimeAnomaly() && this.isAllUnionTasksCompleted() && this.GetUnionTaskGeted() < 1)
+         {
+            return true;
+         }
+         return false;
+      }
+      
+      public function tryClaimUnionTask(expectedTaskId:int, requiredGoal:int) : Boolean
+      {
+         if(expectedTaskId < 1 || expectedTaskId > 10 || requiredGoal < 0)
+         {
+            return false;
+         }
+         var nowDataNum:Number = this.getNowTimestamp();
+         if(this.isUnionTaskTimeAnomaly() || this.checkIsCheat(this.extractTimestamp(this.unionTask),nowDataNum))
+         {
+            return false;
+         }
+         var nowData:Date = new Date(nowDataNum);
+         var entries:Array = this.normalizeUnionTask(nowData,false);
+         if(entries == null || entries.length != 10)
+         {
+            return false;
+         }
+         var activeId:int = 0;
+         var i:int = 0;
+         while(i < 10)
+         {
+            var curParts:Array = String(entries[i]).split(":");
+            if(curParts.length >= 3 && (int(curParts[2]) == 0 || int(curParts[2]) == 1))
+            {
+               activeId = int(curParts[0]);
+               break;
+            }
+            i++;
+         }
+         if(activeId != expectedTaskId)
+         {
+            return false;
+         }
+         var parts:Array = String(entries[expectedTaskId - 1]).split(":");
+         if(parts.length < 3)
+         {
+            return false;
+         }
+         var curGoal:int = int(parts[1]);
+         var curState:int = int(parts[2]);
+         if(curState == 2 || curGoal < requiredGoal)
+         {
+            return false;
+         }
+         entries[expectedTaskId - 1] = expectedTaskId + ":" + curGoal + ":2";
+         this.unionTask = nowDataNum + "_" + entries.join("|");
+         var afterStr:String = this.GetUnionTaskByID(expectedTaskId);
+         var afterParts:Array = afterStr != null ? afterStr.split(":") : [];
+         if(afterParts.length >= 3 && int(afterParts[2]) == 2)
+         {
+            return true;
+         }
+         return false;
+      }
+      
+      public function tryClaimUnionTaskOverPrize() : Boolean
+      {
+         if(!this.canClaimUnionTaskOverPrize())
+         {
+            return false;
+         }
+         this.unionTaskGeted = this.incrementDailyCounter(this.unionTaskGeted);
+         if(!this.isUnionTaskTimeAnomaly() && this.GetUnionTaskGeted() >= 1)
+         {
+            return true;
+         }
+         return false;
       }
       
       public function AddUnionFightPrize(str:String) : void
@@ -1411,6 +1536,10 @@ package gameAll.data
       
       public function AddUnionTaskGeted() : void
       {
+         if(this.checkIsCheat(this.extractTimestamp(this.unionTask),this.getNowTimestamp()))
+         {
+            return;
+         }
          this.unionTaskGeted = this.incrementDailyCounter(this.unionTaskGeted);
       }
       
@@ -1420,7 +1549,7 @@ package gameAll.data
          var lastDate:Date = new Date(lastDataNum);
          var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
-         if(this.checkIsCheat(lastDataNum,nowDataNum))
+         if(this.checkIsCheat(lastDataNum,nowDataNum) || this.checkIsCheat(this.extractTimestamp(this.unionTask),nowDataNum))
          {
             return 999;
          }

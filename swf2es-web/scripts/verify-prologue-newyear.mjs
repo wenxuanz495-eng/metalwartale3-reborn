@@ -137,7 +137,16 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
     '   import enemy._die.DieDelay;',
     '   import enemy._die.EnemyDialogue;',
     '   import flash.utils.getTimer;',
-  ].join('\n');
+    '   import UI.union.UnionTask;',
+    '   import gameAll.data.GoodsItemsDataGroup;',
+    '   import data.StringDate;',
+    '   import flash.display.MovieClip;',
+    '   import flash.display.SimpleButton;',
+    '   import flash.text.TextField;',
+    '   import flash.events.MouseEvent;',
+  ]
+    .filter((imp, idx, arr) => arr.indexOf(imp) === idx && !origServerUiSrc.includes(imp))
+    .join('\n');
 
   let patched = origServerUiSrc.replace(
     '   import flash.text.TextFormat;',
@@ -194,6 +203,22 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
          return c;
       }
 
+      private function __setSaveDateFromMs(ms:Number) : void
+      {
+         var d:Date = new Date(ms);
+         Game.timeDate.getSaveDate.fullYear = d.fullYear;
+         Game.timeDate.getSaveDate.month = d.month;
+         Game.timeDate.getSaveDate.date = d.date;
+         Game.timeDate.getSaveDate.hours = d.hours;
+         Game.timeDate.getSaveDate.minutes = d.minutes;
+         Game.timeDate.getSaveDate.seconds = d.seconds;
+      }
+
+      private function __propCount(label:String) : int
+      {
+         return Game.gameData.propsItems != null ? Game.gameData.propsItems.getNumByBase(label) : 0;
+      }
+
       private function __onHarnessEnterFrame(e:Event) : void
       {
          if(this.__mwtHarnessRan)
@@ -201,7 +226,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             this.removeEventListener(Event.ENTER_FRAME,this.__onHarnessEnterFrame);
             return;
          }
-         if(Game.gameData == null || Game.timeDate == null || Game.timeDate.getSaveDate == null || Game.defineGroup == null || Game.dialogboxGroup == null || Game.eventGroup == null || Game.BG == null || Game.BG.hero == null)
+         if(Game.gameData == null || Game.timeDate == null || Game.timeDate.getSaveDate == null || Game.defineGroup == null || Game.dialogboxGroup == null || Game.eventGroup == null || Game.BG == null || Game.BG.hero == null || Game.uiGroup == null || Game.uiGroup.unionUI == null || Game.uiGroup.unionUI.CUnionTask == null || Game.itemsDefineGroup == null || Game.goodsDefineGroup == null)
          {
             return;
          }
@@ -413,7 +438,8 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             gd.AddTurntable();
             this.__assertEq("gd_cheat_rollback_write_blocked", gd.turntableflag, futureTs + "_2");
             gd.unionTask = futureTs + "_1:0:0";
-            this.__assertEq("gd_cheat_rollback_task_id", gd.getNowUnionTaskID(), -1);
+            this.__assertEq("gd_cheat_rollback_task_id", gd.getNowUnionTaskID(), -2);
+            this.__assertEq("gd_cheat_rollback_taskGeted_blocked", gd.GetUnionTaskGeted(), 999);
             this.__assertEq("gd_cheat_rollback_task_byId", gd.GetUnionTaskByID(1), "");
 
             // checkIsCheat: timezone change check preserved (via temp-only accessor on temp GiftData copy)
@@ -424,6 +450,207 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             gd.turntableflag = todayTs + "_2";
             this.__assertEq("gd_cheat_timezone_change_detected", gd.GetTurntableCount(), 999);
             gd.__testSetInitTz(origTz);
+
+            // ========== 1B. UnionTask Actual-Reward & UI Guard Tests (U1-U8) ==========
+            var origGD:GiftData = Game.gameData.giftData;
+            var origProps:GoodsItemsDataGroup = Game.gameData.propsItems;
+            var origHasUnion:Boolean = Game.uiGroup.unionUI.IsHasUnion;
+            var origSD:StringDate = Game.timeDate.getSaveDate.copy();
+            var ut:UnionTask = null;
+            var ubox:MovieClip = null;
+            try
+            {
+               Game.uiGroup.unionUI.IsHasUnion = true;
+               ut = Game.uiGroup.unionUI.CUnionTask;
+               ubox = Game.uiGroup.unionUI.mc_box;
+               var ugd:GiftData = new GiftData();
+               Game.gameData.giftData = ugd;
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               var yesterdayTs:Number = nowMs - 86400000;
+               var all10DonePayload:String = "1:80:2|2:160:2|3:10:2|4:320:2|5:8:2|6:16:2|7:240:2|8:32:2|9:640:2|10:64:2";
+
+               // U1 未完成任务拦截（真实点击 + 道具计数）
+               ugd.unionTask = todayTs + "_1:50:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               this.__assertEq("ut_u1_btn_over_disabled", (ubox["btn_over"] as SimpleButton).mouseEnabled, false);
+               this.__assertEq("ut_u1_btn_prize_disabled", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, false);
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u1_no_GCoin_card_1", this.__propCount("GCoin_card_1"), 0);
+               this.__assertEq("ut_u1_no_exp_card_1", this.__propCount("exp_card_1"), 0);
+               this.__assertEq("ut_u1_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u1_no_superalloyStone", this.__propCount("superalloyStone"), 0);
+               this.__assertEq("ut_u1_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u1_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u1_task1_unchanged", ugd.GetUnionTaskByID(1), "1:50:0");
+
+               // U2 单项任务正常领取 + 连点/重复领取防重（真实道具增量）
+               ugd.unionTask = todayTs + "_1:80:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               this.__assertEq("ut_u2_btn_over_enabled", (ubox["btn_over"] as SimpleButton).mouseEnabled, true);
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u2_GCoin_card_1_plus5", this.__propCount("GCoin_card_1"), 5);
+               this.__assertEq("ut_u2_exp_card_1_plus2", this.__propCount("exp_card_1"), 2);
+               this.__assertEq("ut_u2_justice2_badge_plus2", this.__propCount("justice2_badge"), 2);
+               this.__assertEq("ut_u2_task1_claimed", ugd.GetUnionTaskByID(1), "1:80:2");
+               this.__assertEq("ut_u2_now_task_2", ugd.getNowUnionTaskID(), 2);
+               this.__assertEq("ut_u2_btn_over_disabled_after", (ubox["btn_over"] as SimpleButton).mouseEnabled, false);
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u2_reclaim_direct_blocked", ugd.tryClaimUnionTask(1, 80), false);
+               this.__assertEq("ut_u2_reclaim_GCoin_card_1_same", this.__propCount("GCoin_card_1"), 5);
+               this.__assertEq("ut_u2_reclaim_exp_card_1_same", this.__propCount("exp_card_1"), 2);
+               this.__assertEq("ut_u2_reclaim_justice2_badge_same", this.__propCount("justice2_badge"), 2);
+
+               // U3 核心漏洞场景：任务时间异常（未来时间戳）+ unionTaskGeted 为空/正常
+               ugd.unionTask = futureTs + "_1:0:0";
+               ugd.unionTaskGeted = "";
+               this.__assertEq("ut_u3_now_task_anomaly_neg2", ugd.getNowUnionTaskID(), -2);
+               this.__assertEq("ut_u3_geted_cheat_999", ugd.GetUnionTaskGeted(), 999);
+               this.__assertEq("ut_u3_canClaim_over_false", ugd.canClaimUnionTaskOverPrize(), false);
+               ut.Init();
+               this.__assertTrue("ut_u3_title_has_system_time", (ubox["txt_title"] as TextField).text.indexOf("系统时间") >= 0);
+               this.__assertTrue("ut_u3_title_not_all_done", (ubox["txt_title"] as TextField).text.indexOf("今日公会任务已经全部完成") < 0);
+               this.__assertEq("ut_u3_btn_prize_disabled", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, false);
+               this.__assertEq("ut_u3_btn_over_hidden", (ubox["btn_over"] as SimpleButton).visible, false);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               ut.AddTaskGoal(2, 10);
+               this.__assertEq("ut_u3_no_superalloyStone", this.__propCount("superalloyStone"), 0);
+               this.__assertEq("ut_u3_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u3_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u3_justice2_badge_still2", this.__propCount("justice2_badge"), 2);
+               this.__assertEq("ut_u3_unionTaskGeted_untouched", ugd.unionTaskGeted, "");
+               this.__assertEq("ut_u3_unionTask_untouched", ugd.unionTask, futureTs + "_1:0:0");
+
+               // U4 全部 10 个任务正常完成 → 正常领取总奖励 + 已领取/连点防重（真实道具增量）
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               this.__assertEq("ut_u4_title_all_done", (ubox["txt_title"] as TextField).text, "今日公会任务已经全部完成!");
+               this.__assertEq("ut_u4_btn_prize_enabled", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, true);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u4_superalloyStone_plus5", this.__propCount("superalloyStone"), 5);
+               this.__assertEq("ut_u4_achieve_card_1_plus20", this.__propCount("achieve_card_1"), 20);
+               this.__assertEq("ut_u4_GCoin_card_2_plus20", this.__propCount("GCoin_card_2"), 20);
+               this.__assertEq("ut_u4_justice2_badge_plus20", this.__propCount("justice2_badge"), 22);
+               this.__assertEq("ut_u4_over_geted_1", ugd.GetUnionTaskGeted(), 1);
+               this.__assertEq("ut_u4_btn_prize_disabled_after", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, false);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u4_reclaim_superalloyStone_same", this.__propCount("superalloyStone"), 5);
+               this.__assertEq("ut_u4_reclaim_achieve_card_1_same", this.__propCount("achieve_card_1"), 20);
+               this.__assertEq("ut_u4_reclaim_GCoin_card_2_same", this.__propCount("GCoin_card_2"), 20);
+               this.__assertEq("ut_u4_reclaim_justice2_badge_same", this.__propCount("justice2_badge"), 22);
+               this.__assertEq("ut_u4_reclaim_geted_still1", ugd.GetUnionTaskGeted(), 1);
+
+               // U5 界面打开后系统时间回拨（总奖励 + 单项任务双测）
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               this.__assertEq("ut_u5a_btn_prize_enabled_before", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, true);
+               this.__setSaveDateFromMs(nowMs - 86400000);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               ut.Init();
+               this.__assertEq("ut_u5a_rollback_no_superalloyStone", this.__propCount("superalloyStone"), 0);
+               this.__assertEq("ut_u5a_rollback_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u5a_rollback_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u5a_rollback_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertTrue("ut_u5a_title_has_system_time", (ubox["txt_title"] as TextField).text.indexOf("系统时间") >= 0);
+               this.__assertEq("ut_u5a_btn_prize_disabled_after", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, false);
+
+               Game.timeDate.getSaveDate.inData_byObj(origSD);
+               ugd.unionTask = todayTs + "_1:80:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               this.__assertEq("ut_u5b_btn_over_enabled_before", (ubox["btn_over"] as SimpleButton).mouseEnabled, true);
+               this.__setSaveDateFromMs(nowMs - 86400000);
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               ut.Init();
+               this.__assertEq("ut_u5b_rollback_no_GCoin_card_1", this.__propCount("GCoin_card_1"), 0);
+               this.__assertEq("ut_u5b_rollback_no_exp_card_1", this.__propCount("exp_card_1"), 0);
+               this.__assertEq("ut_u5b_rollback_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertTrue("ut_u5b_title_has_system_time", (ubox["txt_title"] as TextField).text.indexOf("系统时间") >= 0);
+               Game.timeDate.getSaveDate.inData_byObj(origSD);
+
+               // U6 界面打开后跨午夜进入次日（总奖励 + 单项任务双测）
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               this.__assertEq("ut_u6a_btn_prize_enabled_before", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, true);
+               this.__setSaveDateFromMs(nowMs + 86400000);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u6a_nextday_no_superalloyStone", this.__propCount("superalloyStone"), 0);
+               this.__assertEq("ut_u6a_nextday_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u6a_nextday_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u6a_nextday_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u6a_nextday_now_task_1", ugd.getNowUnionTaskID(), 1);
+               this.__assertEq("ut_u6a_nextday_task1_reset", ugd.GetUnionTaskByID(1), "1:0:0");
+
+               Game.timeDate.getSaveDate.inData_byObj(origSD);
+               ugd.unionTask = todayTs + "_1:80:2|2:160:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+               ugd.unionTaskGeted = "";
+               ut.Init();
+               this.__assertEq("ut_u6b_btn_over_enabled_before", (ubox["btn_over"] as SimpleButton).mouseEnabled, true);
+               this.__setSaveDateFromMs(nowMs + 86400000);
+               (ubox["btn_over"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u6b_nextday_no_GCoin_card_1", this.__propCount("GCoin_card_1"), 0);
+               this.__assertEq("ut_u6b_nextday_no_exp_card_1", this.__propCount("exp_card_1"), 0);
+               this.__assertEq("ut_u6b_nextday_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+               this.__assertEq("ut_u6b_nextday_now_task_1", ugd.getNowUnionTaskID(), 1);
+               this.__assertEq("ut_u6b_nextday_task1_reset", ugd.GetUnionTaskByID(1), "1:0:0");
+               Game.timeDate.getSaveDate.inData_byObj(origSD);
+
+               // U7 unionTask 正常全完成但 unionTaskGeted 处于未来时间异常
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ugd.unionTaskGeted = futureTs + "_0";
+               ut.Init();
+               this.__assertEq("ut_u7_btn_prize_disabled", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, false);
+               this.__assertTrue("ut_u7_title_has_system_time", (ubox["txt_title"] as TextField).text.indexOf("系统时间") >= 0);
+               this.__assertTrue("ut_u7_title_not_all_done", (ubox["txt_title"] as TextField).text.indexOf("今日公会任务已经全部完成") < 0);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u7_no_superalloyStone", this.__propCount("superalloyStone"), 0);
+               this.__assertEq("ut_u7_no_achieve_card_1", this.__propCount("achieve_card_1"), 0);
+               this.__assertEq("ut_u7_no_GCoin_card_2", this.__propCount("GCoin_card_2"), 0);
+               this.__assertEq("ut_u7_no_justice2_badge", this.__propCount("justice2_badge"), 0);
+
+               // U8 跨午夜次日正常重置后可正常领取新一日总奖励（不丢失新记录、不卡死旧记录）
+               Game.gameData.propsItems = new GoodsItemsDataGroup();
+               ugd.unionTaskGeted = yesterdayTs + "_1";
+               ugd.unionTask = todayTs + "_" + all10DonePayload;
+               ut.Init();
+               this.__assertEq("ut_u8_btn_prize_enabled", (ubox["btn_getprize"] as SimpleButton).mouseEnabled, true);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u8_superalloyStone_plus5", this.__propCount("superalloyStone"), 5);
+               this.__assertEq("ut_u8_achieve_card_1_plus20", this.__propCount("achieve_card_1"), 20);
+               this.__assertEq("ut_u8_GCoin_card_2_plus20", this.__propCount("GCoin_card_2"), 20);
+               this.__assertEq("ut_u8_justice2_badge_plus20", this.__propCount("justice2_badge"), 20);
+               this.__assertEq("ut_u8_over_geted_1", ugd.GetUnionTaskGeted(), 1);
+               (ubox["btn_getprize"] as SimpleButton).dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               this.__assertEq("ut_u8_reclaim_superalloyStone_same", this.__propCount("superalloyStone"), 5);
+               this.__assertEq("ut_u8_reclaim_achieve_card_1_same", this.__propCount("achieve_card_1"), 20);
+               this.__assertEq("ut_u8_reclaim_GCoin_card_2_same", this.__propCount("GCoin_card_2"), 20);
+               this.__assertEq("ut_u8_reclaim_justice2_badge_same", this.__propCount("justice2_badge"), 20);
+               this.__assertEq("ut_u8_reclaim_geted_still1", ugd.GetUnionTaskGeted(), 1);
+            }
+            finally
+            {
+               Game.timeDate.getSaveDate.inData_byObj(origSD);
+               Game.gameData.giftData = origGD;
+               Game.gameData.propsItems = origProps;
+               Game.uiGroup.unionUI.IsHasUnion = origHasUnion;
+               if(ut != null)
+               {
+                  ut.Release();
+               }
+               if(ubox != null)
+               {
+                  ubox.gotoAndStop(1);
+               }
+            }
 
             // ========== 2. Level_0 Prologue Modified Plan B Tests ==========
             // Save original Game.gameData refs and restore after testing

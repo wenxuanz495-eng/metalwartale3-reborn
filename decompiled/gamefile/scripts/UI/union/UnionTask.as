@@ -26,6 +26,10 @@ package UI.union
       
       private var tipBox:ItemsTipbox = null;
       
+      private var shownTaskID:int = 0;
+      
+      private var isClaiming:Boolean = false;
+      
       public function UnionTask(mc0:UnionUI, mc1:MovieClip, mc3:CarItemsTip, mc4:ItemsTipbox)
       {
          super();
@@ -43,7 +47,6 @@ package UI.union
          var ntaskData:CTaskData;
          var npt:String;
          var nptArr:Array;
-         var gc:int = 0;
          var jumfun:Function = function():void
          {
             father.InitBox(1);
@@ -65,8 +68,27 @@ package UI.union
          (this.mc_box["btn_get"] as SimpleButton).addEventListener(MouseEvent.CLICK,this.onClick);
          (this.mc_box["btn_getprize"] as SimpleButton).addEventListener(MouseEvent.CLICK,this.onClick);
          taskID = Game.gameData.giftData.getNowUnionTaskID();
+         if(taskID == -2 || Game.gameData.giftData.isUnionTaskTimeAnomaly())
+         {
+            this.shownTaskID = 0;
+            (this.mc_box["btn_over"] as SimpleButton).visible = false;
+            (this.mc_box["btn_over"] as SimpleButton).mouseEnabled = false;
+            (this.mc_box["btn_over"] as SimpleButton).alpha = 0.3;
+            (this.mc_box["btn_get"] as SimpleButton).visible = false;
+            (this.mc_box["btn_get"] as SimpleButton).mouseEnabled = false;
+            (this.mc_box["btn_get"] as SimpleButton).alpha = 0.3;
+            (this.mc_box["btn_getprize"] as SimpleButton).mouseEnabled = false;
+            (this.mc_box["btn_getprize"] as SimpleButton).alpha = 0.3;
+            (this.mc_box["txt_title"] as TextField).text = "检测到系统时间异常，请检查系统时间后再试!";
+            (this.mc_box["txt_progress"] as TextField).text = "";
+            (this.mc_box["txt_progressall"] as TextField).text = "(0/" + this.taskArr.length + ")";
+            this.setIconAndText("mc_icon2_","txt_icon2_",null);
+            this.setIconAndText("mc_icon1_","txt_icon1_",this.taskOverGift);
+            return;
+         }
          if(taskID == -1)
          {
+            this.shownTaskID = 0;
             (this.mc_box["btn_over"] as SimpleButton).visible = false;
             (this.mc_box["btn_get"] as SimpleButton).visible = false;
             (this.mc_box["txt_title"] as TextField).text = "今日公会任务已经全部完成!";
@@ -74,8 +96,7 @@ package UI.union
             (this.mc_box["txt_progressall"] as TextField).text = "(" + this.taskArr.length + "/" + this.taskArr.length + ")";
             this.setIconAndText("mc_icon2_","txt_icon2_",null);
             this.setIconAndText("mc_icon1_","txt_icon1_",this.taskOverGift);
-            gc = 1 - Game.gameData.giftData.GetUnionTaskGeted();
-            if(gc > 0)
+            if(Game.gameData.giftData.canClaimUnionTaskOverPrize())
             {
                (this.mc_box["btn_getprize"] as SimpleButton).mouseEnabled = true;
                (this.mc_box["btn_getprize"] as SimpleButton).alpha = 1;
@@ -89,7 +110,21 @@ package UI.union
          }
          ntaskData = this.getTaskData(taskID);
          npt = Game.gameData.giftData.GetUnionTaskByID(taskID);
-         nptArr = npt.split(":");
+         nptArr = npt != null ? npt.split(":") : [];
+         if(ntaskData == null || nptArr.length < 3)
+         {
+            this.shownTaskID = 0;
+            (this.mc_box["btn_over"] as SimpleButton).visible = false;
+            (this.mc_box["btn_over"] as SimpleButton).mouseEnabled = false;
+            (this.mc_box["btn_over"] as SimpleButton).alpha = 0.3;
+            (this.mc_box["btn_get"] as SimpleButton).visible = false;
+            (this.mc_box["btn_get"] as SimpleButton).mouseEnabled = false;
+            (this.mc_box["btn_get"] as SimpleButton).alpha = 0.3;
+            (this.mc_box["btn_getprize"] as SimpleButton).mouseEnabled = false;
+            (this.mc_box["btn_getprize"] as SimpleButton).alpha = 0.3;
+            return;
+         }
+         this.shownTaskID = taskID;
          (this.mc_box["txt_title"] as TextField).text = ntaskData.Desc;
          (this.mc_box["txt_progress"] as TextField).text = "(" + nptArr[1] + "/" + ntaskData.GoalCount + ")";
          (this.mc_box["txt_progressall"] as TextField).text = "(" + taskID + "/" + this.taskArr.length + ")";
@@ -191,26 +226,61 @@ package UI.union
       {
          var taskID:int = 0;
          var ntaskData:CTaskData = null;
-         var btn:DisplayObject = event.currentTarget as DisplayObject;
-         var name:String = btn.name;
-         switch(name)
+         var btn:DisplayObject = null;
+         var name:String = "";
+         if(this.isClaiming)
          {
-            case "btn_over":
-               taskID = Game.gameData.giftData.getNowUnionTaskID();
-               Game.gameData.giftData.SetUnionTaskState(taskID,2);
-               ntaskData = this.getTaskData(taskID);
-               Game.uiGroup.addGift_byArr(ntaskData.PrizeArr,false,1,true);
-               this.Init();
-               break;
-            case "btn_get":
-               taskID = Game.gameData.giftData.getNowUnionTaskID();
-               Game.gameData.giftData.SetUnionTaskState(taskID,1);
-               this.Init();
-               break;
-            case "btn_getprize":
-               Game.uiGroup.addGift_byArr(this.taskOverGift,false,1,true);
-               Game.gameData.giftData.AddUnionTaskGeted();
-               this.Init();
+            return;
+         }
+         if(event == null || event.currentTarget == null)
+         {
+            return;
+         }
+         this.isClaiming = true;
+         try
+         {
+            btn = event.currentTarget as DisplayObject;
+            name = btn != null ? btn.name : "";
+            switch(name)
+            {
+               case "btn_over":
+                  taskID = Game.gameData.giftData.getNowUnionTaskID();
+                  if(taskID < 1 || taskID > 10 || (this.shownTaskID > 0 && taskID != this.shownTaskID))
+                  {
+                     this.Init();
+                     break;
+                  }
+                  ntaskData = this.getTaskData(taskID);
+                  if(ntaskData == null)
+                  {
+                     this.Init();
+                     break;
+                  }
+                  if(Game.gameData.giftData.tryClaimUnionTask(taskID,ntaskData.GoalCount))
+                  {
+                     Game.uiGroup.addGift_byArr(ntaskData.PrizeArr,false,1,true);
+                  }
+                  this.Init();
+                  break;
+               case "btn_get":
+                  taskID = Game.gameData.giftData.getNowUnionTaskID();
+                  if(taskID >= 1 && taskID <= 10 && !Game.gameData.giftData.isUnionTaskTimeAnomaly() && (this.shownTaskID == 0 || this.shownTaskID == taskID))
+                  {
+                     Game.gameData.giftData.SetUnionTaskState(taskID,1);
+                  }
+                  this.Init();
+                  break;
+               case "btn_getprize":
+                  if(Game.gameData.giftData.tryClaimUnionTaskOverPrize())
+                  {
+                     Game.uiGroup.addGift_byArr(this.taskOverGift,false,1,true);
+                  }
+                  this.Init();
+            }
+         }
+         finally
+         {
+            this.isClaiming = false;
          }
       }
       
@@ -253,6 +323,10 @@ package UI.union
       public function AddTaskGoal(type:int, num:int = 1) : void
       {
          var taskID:int = Game.gameData.giftData.getNowUnionTaskID();
+         if(taskID < 1)
+         {
+            return;
+         }
          var ntaskData:CTaskData = this.getTaskData(taskID);
          if(ntaskData == null)
          {
@@ -281,6 +355,23 @@ package UI.union
       
       public function Release() : void
       {
+         if(this.mc_box != null)
+         {
+            if(this.mc_box["btn_over"] != null)
+            {
+               (this.mc_box["btn_over"] as SimpleButton).removeEventListener(MouseEvent.CLICK,this.onClick);
+            }
+            if(this.mc_box["btn_get"] != null)
+            {
+               (this.mc_box["btn_get"] as SimpleButton).removeEventListener(MouseEvent.CLICK,this.onClick);
+            }
+            if(this.mc_box["btn_getprize"] != null)
+            {
+               (this.mc_box["btn_getprize"] as SimpleButton).removeEventListener(MouseEvent.CLICK,this.onClick);
+            }
+         }
+         this.shownTaskID = 0;
+         this.isClaiming = false;
       }
    }
 }
