@@ -8,6 +8,7 @@ package gameAll.level
    import flash.display.MovieClip;
    import flash.geom.Point;
    import gameAll.data.ArmsItemsData;
+   import gameAll.data.ArmsItemsDataGroup;
    
    public class Level_0 extends Levels
    {
@@ -27,10 +28,56 @@ package gameAll.level
       private var gamingUI:GamingUI;
       
       private var replayMode:Boolean = false;
+
+      private var finaleScheduled:Boolean = false;
+
+      private var gundamCubeTicks:int = 0;
       
       public function Level_0()
       {
          super();
+      }
+
+      private function hasPrologueClearRecord() : Boolean
+      {
+         if(Game.gameData == null || Game.gameData.newLevelData == null)
+         {
+            return false;
+         }
+         var scoreObj:Object = Game.gameData.newLevelData.scoreObj;
+         if(scoreObj == null)
+         {
+            return false;
+         }
+         var keys:Array = ["p1_0_0","p1_1_0","p1_2_0","p1_3_0"];
+         var i:int = 0;
+         while(i < keys.length)
+         {
+            var k:String = keys[i];
+            if(scoreObj.hasOwnProperty(k) && scoreObj[k] != null)
+            {
+               return true;
+            }
+            i++;
+         }
+         return false;
+      }
+
+      private function hasWeaponFamily(group:ArmsItemsDataGroup, familyId:String, exactLabel:String) : Boolean
+      {
+         if(group == null)
+         {
+            return false;
+         }
+         if(group.getItemsByBase(familyId,false) != null)
+         {
+            return true;
+         }
+         if(exactLabel != null && exactLabel != "" && group.getItemsByBase(exactLabel,true) != null)
+         {
+            return true;
+         }
+         return false;
       }
       
       private function checkReplayPrologue() : Boolean
@@ -43,7 +90,7 @@ package gameAll.level
          {
             return true;
          }
-         if(Game.gameData.newLevelData != null && Game.gameData.newLevelData.scoreObj != null && Game.gameData.newLevelData.scoreObj.hasOwnProperty("p1_0_0"))
+         if(this.hasPrologueClearRecord())
          {
             return true;
          }
@@ -83,6 +130,8 @@ package gameAll.level
          this.magic_cube = null;
          this.cubePoint = null;
          this.gundamText = "";
+         this.finaleScheduled = false;
+         this.gundamCubeTicks = 0;
       }
 
       override public function closeLevel() : *
@@ -90,6 +139,14 @@ package gameAll.level
          if(this.magic_cube != null && this.magic_cube.parent != null)
          {
             this.magic_cube.parent.removeChild(this.magic_cube);
+         }
+         if(hero != null)
+         {
+            hero.hitHurtB = 0;
+            if(hero.key != null)
+            {
+               hero.key.enabled = true;
+            }
          }
          this.resetPrologueState();
          super.closeLevel();
@@ -152,65 +209,105 @@ package gameAll.level
       
       private function gundamShow() : *
       {
-         if(this.gundam == null)
+         if(this.gundam == null || this.magic_cube == null)
          {
+            this.scheduleFinaleSequence();
             return;
          }
          this.gundam.img.flipToRight();
          this.gundam.speedUp(1);
-         if(this.magic_cube != null)
-         {
-            this.gundam.mot.followPoint(this.magic_cube.x,this.magic_cube.y + 130);
-         }
+         this.gundam.mot.followPoint(this.magic_cube.x,this.magic_cube.y + 130);
          if(this.gamingUI != null)
          {
             this.gamingUI.bossBarTarget = this.gundam;
          }
+         this.gundamCubeTicks = 0;
          addFun(this.gundamHitCube);
+      }
+
+      private function showArmsBarSafe() : void
+      {
+         if(this.gamingUI != null)
+         {
+            this.gamingUI.showArmsBar();
+         }
+      }
+
+      private function finishFinaleRecovery() : void
+      {
+         if(hero != null)
+         {
+            hero.hitHurtB = 0;
+            if(hero.key != null)
+            {
+               hero.key.enabled = true;
+            }
+         }
+         if(this.gamingUI != null)
+         {
+            this.gamingUI.bossBarTarget = null;
+            this.gamingUI.hideBossBar();
+            this.gamingUI.showArmsBar();
+         }
+         if(Game.oneScene != null)
+         {
+            Game.oneScene.unLockView();
+         }
+      }
+
+      private function scheduleFinaleSequence() : void
+      {
+         if(this.finaleScheduled)
+         {
+            return;
+         }
+         this.finaleScheduled = true;
+         removeFun(this.gundamHitCube);
+         if(this.magic_cube != null && this.magic_cube.parent != null)
+         {
+            this.magic_cube.parent.removeChild(this.magic_cube);
+         }
+         if(this.lieu != null)
+         {
+            Game.dialogboxGroup.showDialog(this.lieu,"？？？？？？？",null,3);
+         }
+         if(this.gundam != null && Game.oneScene != null && Game.oneScene.moveRectArr != null && Game.oneScene.moveRectArr.length > 1)
+         {
+            this.gundam.mot.followPoint(Game.oneScene.moveRectArr[1].x - 200,441 - 300 / Math.sqrt(3));
+         }
+         addOnceFun(this.gundamChange,3 / 5);
+         addOnceFun(this.gundamSay1,2 / 5);
+         addOnceFun(this.gundamSay2,5 / 5);
+         addOnceFun(this.gundamSay3,1 / 5);
+         addOnceFun(this.gundamSay4,2 / 5);
+         addOnceFun(this.lieuAgainst,0.5 / 5);
+         addOnceFun(this.lieuDie,0.5 / 5);
+         addOnceFun(this.heroSeeLieu,2 / 5);
+         addOnceFun(this.heroSay,4 / 5);
+         addOnceFun(this.gundamLieu,3.2 / 5);
+         addOnceFun(this.gundamChange3,4.2 / 5);
+         addOnceFun(this.gundamLeave,0.8 / 5);
+         addOnceFun(this.getItms,1.2 / 5);
+         addOnceFun(this.showArmsBarSafe,4 / 5);
+         addOnceFun(this.showArms,0.5 / 5);
+         addOnceFun(this.showEnegry,5 / 4);
+         addOnceFun(this.showEnegry2,5 / 4);
+         addOnceFun(this.finishFinaleRecovery,3 / 5);
       }
       
       private function gundamHitCube() : *
       {
          if(this.gundam == null || this.magic_cube == null)
          {
-            removeFun(this.gundamHitCube);
+            this.scheduleFinaleSequence();
             return;
          }
+         ++this.gundamCubeTicks;
          var cx:Number = this.gundam.mot.x0 - this.magic_cube.x;
          var cy:Number = this.gundam.mot.y0 - 130 - this.magic_cube.y;
-         if(Math.abs(cx) < 200 && Math.abs(cy) < 200)
+         if((Math.abs(cx) < 200 && Math.abs(cy) < 200) || this.gundamCubeTicks >= 240)
          {
-            if(this.magic_cube.parent != null)
-            {
-               this.magic_cube.parent.removeChild(this.magic_cube);
-            }
-            removeFun(this.gundamHitCube);
-            if(this.lieu != null)
-            {
-               Game.dialogboxGroup.showDialog(this.lieu,"？？？？？？？",null,3);
-            }
-            this.gundam.mot.followPoint(Game.oneScene.moveRectArr[1].x - 200,441 - 300 / Math.sqrt(3));
-            addOnceFun(this.gundamChange,3 / 5);
-            addOnceFun(this.gundamSay1,2 / 5);
-            addOnceFun(this.gundamSay2,5 / 5);
-            addOnceFun(this.gundamSay3,1 / 5);
-            addOnceFun(this.gundamSay4,2 / 5);
-            addOnceFun(this.lieuAgainst,0.5 / 5);
-            addOnceFun(this.lieuDie,0.5 / 5);
-            addOnceFun(this.heroSeeLieu,2 / 5);
-            addOnceFun(this.heroSay,4 / 5);
-            addOnceFun(this.gundamLieu,3.2 / 5);
-            addOnceFun(this.gundamChange3,4.2 / 5);
-            addOnceFun(this.gundamLeave,0.8 / 5);
-            addOnceFun(this.getItms,1.2 / 5);
-            if(this.gamingUI != null)
-            {
-               addOnceFun(this.gamingUI.showArmsBar,4 / 5);
-            }
-            addOnceFun(this.showArms,0.5 / 5);
-            addOnceFun(this.showEnegry,5 / 4);
-            addOnceFun(this.showEnegry2,5 / 4);
-            addOnceFun(Game.oneScene.unLockView,3 / 5);
+            this.scheduleFinaleSequence();
          }
       }
       
@@ -315,12 +412,15 @@ package gameAll.level
          {
             this.lieu.toDie();
          }
-         if(!this.replayMode)
+         if(!this.replayMode && (Game.gameData == null || Game.gameData.subItems == null || Game.gameData.subItems.equArr.length == 0))
          {
             Game.BG.clearArr(Game.BG.sub_arr);
             hero.SG.fleshByArr(["elecGun_lv1"]);
          }
-         hero.key.enabled = true;
+         if(hero != null && hero.key != null)
+         {
+            hero.key.enabled = true;
+         }
       }
       
       private function heroSeeLieu() : *
@@ -378,14 +478,20 @@ package gameAll.level
       private function getItms() : *
       {
          Game.dialogboxGroup.showGameTip("1-1-5");
-         if(!this.replayMode)
+         if(!this.replayMode && Game.gameData != null && Game.gameData.armsItems != null)
          {
-            var addedArms:ArmsItemsData = Game.gameData.armsItems.addItems("fireFairy_lv1");
-            if(addedArms != null)
+            if(!this.hasWeaponFamily(Game.gameData.armsItems,"fireFairy","fireFairy_lv1"))
             {
-               Game.gameData.armsItems.changeArmsByLabel("fireFairy_lv1");
+               var addedArms:ArmsItemsData = Game.gameData.armsItems.addItems("fireFairy_lv1");
+               if(addedArms != null && Game.gameData.armsItems.getEquipBySite(1) == null)
+               {
+                  Game.gameData.armsItems.bag_to_equip(addedArms.site,1);
+               }
             }
-            this.gamingUI.fleshArms();
+            if(this.gamingUI != null)
+            {
+               this.gamingUI.fleshArms();
+            }
          }
       }
       
@@ -448,8 +554,11 @@ package gameAll.level
       
       private function skillShow() : *
       {
-         this.gamingUI.showSkillIcon();
-         if(!this.replayMode)
+         if(this.gamingUI != null)
+         {
+            this.gamingUI.showSkillIcon();
+         }
+         if(!this.replayMode && Game.gameData != null && Game.gameData.playerData != null)
          {
             var curSkills:Array = Game.gameData.playerData.getFullSkillArr();
             var nextSkills:Array = [
@@ -466,6 +575,10 @@ package gameAll.level
       
       private function skillTeach() : *
       {
+         if(this.gamingUI == null || this.gamingUI.skillBox == null || this.gamingUI.skillBox.arr == null || this.gamingUI.skillBox.arr.length <= 1 || this.gamingUI.skillBox.arr[1] == null)
+         {
+            return;
+         }
          var jumpicon:DisplayObject = this.gamingUI.skillBox.arr[1];
          var p0:Point = jumpicon.localToGlobal(new Point());
          p0.x += jumpicon.width / 2;
@@ -474,6 +587,10 @@ package gameAll.level
       
       private function skillTeach2() : *
       {
+         if(this.gamingUI == null || this.gamingUI.skillBox == null || this.gamingUI.skillBox.arr == null || this.gamingUI.skillBox.arr.length <= 3 || this.gamingUI.skillBox.arr[3] == null)
+         {
+            return;
+         }
          var jumpicon:DisplayObject = this.gamingUI.skillBox.arr[3];
          var p0:Point = jumpicon.localToGlobal(new Point());
          p0.x += jumpicon.width;
@@ -498,10 +615,20 @@ package gameAll.level
       override public function bodyDie(b0:*) : *
       {
          super.bodyDie(b0);
-         if(b0.type == "boss")
+         if(b0 != null && b0.type == "boss")
          {
-            this.gamingUI.hideBossBar();
-            this.cubePoint = new Point(b0.img.x,b0.img.y - 70);
+            if(this.gamingUI != null)
+            {
+               this.gamingUI.hideBossBar();
+            }
+            if(b0.img != null)
+            {
+               this.cubePoint = new Point(b0.img.x,b0.img.y - 70);
+            }
+            else if(hero != null && hero.img != null)
+            {
+               this.cubePoint = new Point(hero.img.x + 180,hero.img.y - 70);
+            }
             addOnceFun(this.addCube,1 / 5);
             addOnceFun(this.lieuDespise,3 / 5);
             addOnceFun(this.gundamShow,3 / 5);
@@ -591,22 +718,30 @@ package gameAll.level
       {
       }
       
-      override public function exitEvent() : *
+      private function grantPrologueExitWeapon() : void
       {
-         if(!this.replayMode)
+         if(!this.replayMode && Game.gameData != null && Game.gameData.subItems != null)
          {
-            var items0:ArmsItemsData = Game.gameData.subItems.addItems("elecGun_lv1");
-            if(items0 != null)
+            if(!this.hasWeaponFamily(Game.gameData.subItems,"elecGun","elecGun_lv1"))
             {
-               Game.gameData.subItems.bag_to_equip(items0.site,0);
+               var items0:ArmsItemsData = Game.gameData.subItems.addItems("elecGun_lv1");
+               if(items0 != null && Game.gameData.subItems.getEquipBySite(0) == null)
+               {
+                  Game.gameData.subItems.bag_to_equip(items0.site,0);
+               }
             }
          }
+      }
+
+      override public function exitEvent() : *
+      {
+         this.grantPrologueExitWeapon();
          if(this.gamingUI != null)
          {
             this.gamingUI.showArmsBar();
             this.gamingUI.showSkillIcon();
          }
-         if(Game.uiGroup.leftUI != null)
+         if(Game.uiGroup != null && Game.uiGroup.leftUI != null)
          {
             Game.uiGroup.leftUI.showBtn();
          }

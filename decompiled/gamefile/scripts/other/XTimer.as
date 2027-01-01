@@ -19,6 +19,10 @@ package other
       
       public function addFun(fun:Function) : *
       {
+         if(fun == null)
+         {
+            return;
+         }
          this._list.push(fun);
       }
       
@@ -38,20 +42,32 @@ package other
       
       public function FTimer() : *
       {
-         var n:* = undefined;
+         var i:int = 0;
+         var snap:Array = null;
+         var fn:Function = null;
          if(!this.stopB)
          {
             if(this.n0 >= this.multiple)
             {
-               for(n in this._list)
+               snap = this._list.concat();
+               for(i = 0; i < snap.length; i++)
                {
+                  if(this.stopB)
+                  {
+                     break;
+                  }
+                  fn = snap[i] as Function;
+                  if(fn == null || this._list.indexOf(fn) < 0)
+                  {
+                     continue;
+                  }
                   try
                   {
-                     this._list[n]();
+                     fn();
                   }
                   catch(err:Error)
                   {
-                     trace("[XTimer] 回调异常: " + err);
+                     trace("[MWT_CAUGHT_ERROR][XTimer] 回调异常: " + err);
                   }
                }
                this.n0 = 1;

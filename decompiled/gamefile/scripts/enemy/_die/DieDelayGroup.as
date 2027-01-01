@@ -135,6 +135,10 @@ package enemy._die
          this.diaArr.length = 0;
          this.firstDiaArr.length = 0;
          this.now_t = 0;
+         if(str0 == null || str0 == "" || b0 == null)
+         {
+            return;
+         }
          var arr0:Array = str0.split(",");
          for(n in arr0)
          {
@@ -156,14 +160,20 @@ package enemy._die
          {
             ++this.now_t;
             ed0 = this.diaArr[0];
+            if(ed0 == null)
+            {
+               this.diaArr.shift();
+               this.now_t = 0;
+               return;
+            }
             if(this.now_t >= ed0.time)
             {
                this.now_t = 0;
+               this.diaArr.shift();
                b0 = ed0.b0;
                trace("执行命令：" + ed0);
                if(ed0.role == "die")
                {
-                  this.diaArr.shift();
                   if(b0 != null && b0.define != null && b0.define.dieDelay != null)
                   {
                      if(b0.define.dieDelay.lighting_mc != null)
@@ -171,18 +181,34 @@ package enemy._die
                         b0.define.dieDelay.lighting_mc.visible = false;
                         b0.define.dieDelay.lighting_mc.stop();
                      }
-                     b0.define.dieDelay.toDie();
+                     try
+                     {
+                        b0.define.dieDelay.toDie();
+                     }
+                     catch(err:Error)
+                     {
+                        trace("[MWT_CAUGHT_ERROR][DieDelayGroup] dialogueTimer toDie 异常: " + err);
+                     }
                   }
                   return;
                }
                if(ed0.role == "hero")
                {
-                  b0 = Game.BG.hero;
+                  b0 = Game.BG != null ? Game.BG.hero : null;
                }
-               str0 = Game.gameDefine.dialogue.text[ed0.label];
-               Game.dialogboxGroup.showDialog(b0,str0,null);
+               str0 = Game.gameDefine != null && Game.gameDefine.dialogue != null ? Game.gameDefine.dialogue.text[ed0.label] : "";
+               if(b0 != null && Game.dialogboxGroup != null)
+               {
+                  try
+                  {
+                     Game.dialogboxGroup.showDialog(b0,str0,null);
+                  }
+                  catch(err2:Error)
+                  {
+                     trace("[MWT_CAUGHT_ERROR][DieDelayGroup] dialogueTimer showDialog 异常: " + err2);
+                  }
+               }
                this.flipToHero(b0);
-               this.diaArr.shift();
                if(this.diaArr.length == 0)
                {
                   ed2 = new EnemyDialogue();
@@ -202,6 +228,10 @@ package enemy._die
          this.firstDiaArr.length = 0;
          this.diaArr.length = 0;
          this.now_t = 0;
+         if(b0 == null)
+         {
+            return;
+         }
          b0.ai.enabled = false;
          b0.hitHurtB = 1;
          var p0:Point = Game.oneScene.getPositionMiddle();
@@ -231,6 +261,10 @@ package enemy._die
          }
          b0.mot.followPoint(p1.x,p1.y);
          this.followBody = b0;
+         if(str0 == null || str0 == "")
+         {
+            return;
+         }
          var arr0:Array = str0.split(",");
          for(n in arr0)
          {
@@ -252,37 +286,74 @@ package enemy._die
          {
             ++this.now_t;
             ed0 = this.firstDiaArr[0];
+            if(ed0 == null)
+            {
+               this.firstDiaArr.shift();
+               this.now_t = 0;
+               return;
+            }
             if(this.now_t >= ed0.time)
             {
                this.now_t = 0;
+               this.firstDiaArr.shift();
                b0 = ed0.b0;
                if(ed0.role == "start")
                {
                   trace("start——————————");
-                  b0.ai.enabled = true;
-                  b0.hitHurtB = 0;
-                  Game.LG.level.firstDialogueOver(b0);
-                  this.firstDiaArr.shift();
+                  if(b0 != null)
+                  {
+                     if(b0.ai != null)
+                     {
+                        b0.ai.enabled = true;
+                     }
+                     b0.hitHurtB = 0;
+                  }
+                  if(Game.LG != null && Game.LG.level != null)
+                  {
+                     try
+                     {
+                        Game.LG.level.firstDialogueOver(b0);
+                     }
+                     catch(err:Error)
+                     {
+                        trace("[MWT_CAUGHT_ERROR][DieDelayGroup] firstDialogueOver 异常: " + err);
+                     }
+                  }
                   return;
                }
                if(ed0.role == "change")
                {
                   if(b0 is IntercessorBody)
                   {
-                     b0.changeState("adjudicator");
+                     try
+                     {
+                        b0.changeState("adjudicator");
+                     }
+                     catch(err2:Error)
+                     {
+                        trace("[MWT_CAUGHT_ERROR][DieDelayGroup] changeState 异常: " + err2);
+                     }
                   }
-                  this.firstDiaArr.shift();
                }
                else
                {
                   if(ed0.role == "hero")
                   {
-                     b0 = Game.BG.hero;
+                     b0 = Game.BG != null ? Game.BG.hero : null;
                   }
-                  str0 = Game.gameDefine.dialogue.text[ed0.label];
-                  Game.dialogboxGroup.showDialog(b0,str0,null);
+                  str0 = Game.gameDefine != null && Game.gameDefine.dialogue != null ? Game.gameDefine.dialogue.text[ed0.label] : "";
+                  if(b0 != null && Game.dialogboxGroup != null)
+                  {
+                     try
+                     {
+                        Game.dialogboxGroup.showDialog(b0,str0,null);
+                     }
+                     catch(err3:Error)
+                     {
+                        trace("[MWT_CAUGHT_ERROR][DieDelayGroup] firstDialogue showDialog 异常: " + err3);
+                     }
+                  }
                   this.flipToHero(b0);
-                  this.firstDiaArr.shift();
                   if(this.firstDiaArr.length == 0)
                   {
                      ed2 = new EnemyDialogue();
@@ -298,6 +369,10 @@ package enemy._die
       
       public function flipToHero(b0:*) : *
       {
+         if(b0 == null || b0.mot == null || b0.img == null || Game.BG == null || Game.BG.hero == null || Game.BG.hero.mot == null)
+         {
+            return;
+         }
          if(b0.mot.x0 - Game.BG.hero.mot.x0 > 0)
          {
             b0.img.flipToRight();
@@ -390,7 +465,7 @@ package enemy._die
             }
             catch(err:Error)
             {
-               trace("[DieDelayGroup] bodyDie 异常: " + err);
+               trace("[MWT_CAUGHT_ERROR][DieDelayGroup] bodyDie 异常: " + err);
             }
          }
       }
@@ -400,29 +475,64 @@ package enemy._die
          var cx0:int = 0;
          if(this.enabled)
          {
-            this.dieDelayTimer();
-            this.dialogueTimer();
+            try
+            {
+               this.dieDelayTimer();
+            }
+            catch(err1:Error)
+            {
+               trace("[MWT_CAUGHT_ERROR][DieDelayGroup] dieDelayTimer 异常: " + err1);
+            }
+            try
+            {
+               this.dialogueTimer();
+            }
+            catch(err2:Error)
+            {
+               trace("[MWT_CAUGHT_ERROR][DieDelayGroup] dialogueTimer 异常: " + err2);
+            }
             if(this.followBody != null)
             {
-               cx0 = 0;
-               if(this.followBody.mot is SuspendMotion)
+               if(this.followBody.mot == null)
                {
-                  cx0 = int(this.followBody.mot.getGap());
+                  this.followBody = null;
                }
                else
                {
-                  cx0 = int(this.followBody.mot.getGapX());
-               }
-               if(cx0 < 50)
-               {
-                  trace("怪物到达目标点点，此时开始进行firstDialogueTimer()");
-                  this.followBody = null;
-                  this.firstDialogueTimer();
+                  cx0 = 0;
+                  if(this.followBody.mot is SuspendMotion)
+                  {
+                     cx0 = int(this.followBody.mot.getGap());
+                  }
+                  else
+                  {
+                     cx0 = int(this.followBody.mot.getGapX());
+                  }
+                  if(cx0 < 50)
+                  {
+                     trace("怪物到达目标点点，此时开始进行firstDialogueTimer()");
+                     this.followBody = null;
+                     try
+                     {
+                        this.firstDialogueTimer();
+                     }
+                     catch(err3:Error)
+                     {
+                        trace("[MWT_CAUGHT_ERROR][DieDelayGroup] firstDialogueTimer 异常: " + err3);
+                     }
+                  }
                }
             }
             else
             {
-               this.firstDialogueTimer();
+               try
+               {
+                  this.firstDialogueTimer();
+               }
+               catch(err4:Error)
+               {
+                  trace("[MWT_CAUGHT_ERROR][DieDelayGroup] firstDialogueTimer 异常: " + err4);
+               }
             }
          }
       }
@@ -435,7 +545,10 @@ package enemy._die
          for(n in this.arr)
          {
             dd = this.arr[n];
-            dd.lighting_mc.stop();
+            if(dd != null && dd.lighting_mc != null)
+            {
+               dd.lighting_mc.stop();
+            }
          }
       }
       
@@ -447,7 +560,10 @@ package enemy._die
          for(n in this.arr)
          {
             dd = this.arr[n];
-            dd.lighting_mc.play();
+            if(dd != null && dd.lighting_mc != null)
+            {
+               dd.lighting_mc.play();
+            }
          }
       }
    }

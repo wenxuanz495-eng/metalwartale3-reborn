@@ -282,78 +282,15 @@ package gameAll.data
          {
             this.buchangB = obj.buchangB;
          }
-         if(!obj.hasOwnProperty("turntableflag"))
-         {
-            this.turntableflag = "";
-         }
-         else
-         {
-            this.turntableflag = obj.turntableflag;
-         }
-         if(!obj.hasOwnProperty("snowyuanshiflag"))
-         {
-            this.snowyuanshiflag = "";
-         }
-         else
-         {
-            this.snowyuanshiflag = obj.snowyuanshiflag;
-         }
-         if(!obj.hasOwnProperty("unioncontriG"))
-         {
-            this.unioncontriG = "";
-         }
-         else
-         {
-            this.unioncontriG = obj.unioncontriG;
-         }
-         if(!obj.hasOwnProperty("unioncontriM"))
-         {
-            this.unioncontriM = "";
-         }
-         else
-         {
-            this.unioncontriM = obj.unioncontriM;
-         }
-         if(!obj.hasOwnProperty("unionBuild"))
-         {
-            this.unionBuild = "";
-         }
-         else
-         {
-            this.unionBuild = obj.unionBuild;
-         }
-         if(!obj.hasOwnProperty("TechBuild"))
-         {
-            this.TechBuild = "";
-         }
-         else
-         {
-            this.TechBuild = obj.TechBuild;
-         }
-         if(!obj.hasOwnProperty("unioncontriGift"))
-         {
-            this.unioncontriGift = "";
-         }
-         else
-         {
-            this.unioncontriGift = obj.unioncontriGift;
-         }
-         if(!obj.hasOwnProperty("unionShoped"))
-         {
-            this.unionShoped = "";
-         }
-         else
-         {
-            this.unionShoped = obj.unionShoped;
-         }
-          if(!obj.hasOwnProperty("unionCityFighted"))
-         {
-            this.unionCityFighted = "";
-         }
-         else
-         {
-             this.unionCityFighted = obj.unionCityFighted;
-          }
+         this.turntableflag = this.readStringField(obj,"turntableflag");
+         this.snowyuanshiflag = this.readStringField(obj,"snowyuanshiflag");
+         this.unioncontriG = this.readStringField(obj,"unioncontriG");
+         this.unioncontriM = this.readStringField(obj,"unioncontriM");
+         this.unionBuild = this.readStringField(obj,"unionBuild");
+         this.TechBuild = this.readStringField(obj,"TechBuild");
+         this.unioncontriGift = this.readStringField(obj,"unioncontriGift");
+         this.unionShoped = this.readStringField(obj,"unionShoped");
+         this.unionCityFighted = this.readStringField(obj,"unionCityFighted");
           if(obj.hasOwnProperty("unionBattleDifficulty"))
           {
              this.unionBattleDifficulty = Math.max(0,Math.min(3,int(obj.unionBattleDifficulty)));
@@ -382,70 +319,14 @@ package gameAll.data
           {
              this.unionBattleCooldown = 0;
           }
-         if(!obj.hasOwnProperty("starShoped"))
-         {
-            this.starShoped = "";
-         }
-         else
-         {
-            this.starShoped = obj.starShoped;
-         }
-         if(!obj.hasOwnProperty("starMBCompensated"))
-         {
-            this.starMBCompensated = "";
-         }
-         else
-         {
-            this.starMBCompensated = obj.starMBCompensated;
-         }
-         if(!obj.hasOwnProperty("growShoped"))
-         {
-            this.growShoped = "";
-         }
-         else
-         {
-            this.growShoped = obj.growShoped;
-         }
-         if(!obj.hasOwnProperty("prize51"))
-         {
-            this.prize51 = "";
-         }
-         else
-         {
-            this.prize51 = obj.prize51;
-         }
-         if(!obj.hasOwnProperty("prize51_2"))
-         {
-            this.prize51_2 = "";
-         }
-         else
-         {
-            this.prize51_2 = obj.prize51_2;
-         }
-         if(!obj.hasOwnProperty("unionTask"))
-         {
-            this.unionTask = "";
-         }
-         else
-         {
-            this.unionTask = obj.unionTask;
-         }
-         if(!obj.hasOwnProperty("unionTaskGeted"))
-         {
-            this.unionTaskGeted = "";
-         }
-         else
-         {
-            this.unionTaskGeted = obj.unionTaskGeted;
-         }
-         if(!obj.hasOwnProperty("unionFightPrize"))
-         {
-            this.unionFightPrize = "";
-         }
-         else
-         {
-            this.unionFightPrize = obj.unionFightPrize;
-         }
+         this.starShoped = this.readStringField(obj,"starShoped");
+         this.starMBCompensated = this.readStringField(obj,"starMBCompensated");
+         this.growShoped = this.readStringField(obj,"growShoped");
+         this.prize51 = this.readStringField(obj,"prize51");
+         this.prize51_2 = this.readStringField(obj,"prize51_2");
+         this.unionTask = this.readStringField(obj,"unionTask");
+         this.unionTaskGeted = this.readStringField(obj,"unionTaskGeted");
+         this.unionFightPrize = this.readStringField(obj,"unionFightPrize");
       }
       
       public function newDayCtrl() : *
@@ -480,9 +361,71 @@ package gameAll.data
          return this.levelunlock_arr[index0];
       }
       
+      private function readStringField(obj:Object, key:String) : String
+      {
+         if(obj == null || !obj.hasOwnProperty(key) || obj[key] == null)
+         {
+            return "";
+         }
+         return String(obj[key]);
+      }
+
+      private function getNowTimestamp() : Number
+      {
+         return Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+      }
+
+      private function extractTimestamp(raw:String) : Number
+      {
+         if(raw == null || raw == "")
+         {
+            return NaN;
+         }
+         var idx:int = raw.indexOf("_");
+         if(idx <= 0)
+         {
+            return NaN;
+         }
+         var prefix:String = raw.substring(0,idx);
+         if(prefix == "")
+         {
+            return NaN;
+         }
+         var num:Number = Number(prefix);
+         if(!isFinite(num) || num <= 0)
+         {
+            return NaN;
+         }
+         return num;
+      }
+
+      private function extractIntPayload(raw:String) : int
+      {
+         if(raw == null || raw == "")
+         {
+            return 0;
+         }
+         var idx:int = raw.indexOf("_");
+         if(idx < 0 || idx >= raw.length - 1)
+         {
+            return 0;
+         }
+         var payload:String = raw.substring(idx + 1);
+         if(payload == "")
+         {
+            return 0;
+         }
+         var num:Number = Number(payload);
+         if(!isFinite(num) || num < 0)
+         {
+            return 0;
+         }
+         return int(num);
+      }
+
       private function isSameValidDay(raw:String, lastDataNum:Number, lastDate:Date, nowData:Date) : Boolean
       {
-         if(raw == null || raw.indexOf("_") <= 0 || isNaN(lastDataNum) || lastDataNum <= 0)
+         if(raw == null || raw.indexOf("_") <= 0 || !isFinite(lastDataNum) || lastDataNum <= 0)
          {
             return false;
          }
@@ -508,18 +451,339 @@ package gameAll.data
          return payload.split("|");
       }
 
+      private function splitRawPipe(raw:String) : Array
+      {
+         if(raw == null || raw == "")
+         {
+            return [];
+         }
+         return raw.split("|");
+      }
+
+      private function parseStrictInt(raw:String) : Number
+      {
+         if(raw == null || raw == "")
+         {
+            return NaN;
+         }
+         var num:Number = Number(raw);
+         if(!isFinite(num) || num != int(num))
+         {
+            return NaN;
+         }
+         return num;
+      }
+
+      private function incrementDailyCounter(raw:String) : String
+      {
+         var nowDataNum:Number = this.getNowTimestamp();
+         var nowData:Date = new Date(nowDataNum);
+         var lastDataNum:Number = this.extractTimestamp(raw);
+         if(this.checkIsCheat(lastDataNum,nowDataNum))
+         {
+            return raw != null ? raw : "";
+         }
+         var lastDate:Date = new Date(lastDataNum);
+         var lastCount:int = 0;
+         if(this.isSameValidDay(raw,lastDataNum,lastDate,nowData))
+         {
+            lastCount = this.extractIntPayload(raw);
+         }
+         return nowDataNum + "_" + (lastCount + 1);
+      }
+
+      private function addPairCountEntry(raw:String, id:int, isDaily:Boolean) : String
+      {
+         var nowDataNum:Number = this.getNowTimestamp();
+         var nowData:Date = new Date(nowDataNum);
+         var lastDataNum:Number = this.extractTimestamp(raw);
+         if(isDaily && this.checkIsCheat(lastDataNum,nowDataNum))
+         {
+            return raw != null ? raw : "";
+         }
+         var lastDate:Date = new Date(lastDataNum);
+         var idArr:Array = [];
+         if(!isDaily || this.isSameValidDay(raw,lastDataNum,lastDate,nowData))
+         {
+            idArr = this.splitPipePayload(raw);
+         }
+         var order:Array = [];
+         var map:Object = {};
+         var i:int = 0;
+         while(i < idArr.length)
+         {
+            var seg:String = String(idArr[i]);
+            if(seg != "")
+            {
+               var parts:Array = seg.split(":");
+               if(parts.length >= 2)
+               {
+                  var idNum:Number = this.parseStrictInt(parts[0]);
+                  var cntNum:Number = this.parseStrictInt(parts[1]);
+                  if(isFinite(idNum) && isFinite(cntNum) && cntNum >= 0)
+                  {
+                     var key:String = String(int(idNum));
+                     if(!map.hasOwnProperty(key))
+                     {
+                        order.push(key);
+                        map[key] = int(cntNum);
+                     }
+                     else if(int(cntNum) > int(map[key]))
+                     {
+                        map[key] = int(cntNum);
+                     }
+                  }
+               }
+            }
+            i++;
+         }
+         var targetKey:String = String(id);
+         if(map.hasOwnProperty(targetKey))
+         {
+            map[targetKey] = int(map[targetKey]) + 1;
+         }
+         else
+         {
+            order.push(targetKey);
+            map[targetKey] = 1;
+         }
+         var cleanArr:Array = [];
+         i = 0;
+         while(i < order.length)
+         {
+            var k:String = String(order[i]);
+            cleanArr.push(k + ":" + int(map[k]));
+            i++;
+         }
+         return nowDataNum + "_" + cleanArr.join("|");
+      }
+
+      private function findPairCountInArr(idArr:Array, id:int) : int
+      {
+         var best:int = 0;
+         var i:int = 0;
+         while(i < idArr.length)
+         {
+            var seg:String = String(idArr[i]);
+            if(seg != "")
+            {
+               var parts:Array = seg.split(":");
+               if(parts.length >= 2)
+               {
+                  var idNum:Number = this.parseStrictInt(parts[0]);
+                  var cntNum:Number = this.parseStrictInt(parts[1]);
+                  if(isFinite(idNum) && isFinite(cntNum) && cntNum >= 0 && int(idNum) == id)
+                  {
+                     if(int(cntNum) > best)
+                     {
+                        best = int(cntNum);
+                     }
+                  }
+               }
+            }
+            i++;
+         }
+         return best;
+      }
+
+      private function addBuildCountEntry(raw:String, id:int, isnormal:Boolean) : String
+      {
+         var nowDataNum:Number = this.getNowTimestamp();
+         var nowData:Date = new Date(nowDataNum);
+         var lastDataNum:Number = this.extractTimestamp(raw);
+         if(this.checkIsCheat(lastDataNum,nowDataNum))
+         {
+            return raw != null ? raw : "";
+         }
+         var lastDate:Date = new Date(lastDataNum);
+         var idArr:Array = [];
+         if(this.isSameValidDay(raw,lastDataNum,lastDate,nowData))
+         {
+            idArr = this.splitPipePayload(raw);
+         }
+         var order:Array = [];
+         var mapN:Object = {};
+         var mapE:Object = {};
+         var i:int = 0;
+         while(i < idArr.length)
+         {
+            var seg:String = String(idArr[i]);
+            if(seg != "")
+            {
+               var parts:Array = seg.split(":");
+               if(parts.length >= 3)
+               {
+                  var idNum:Number = this.parseStrictInt(parts[0]);
+                  var nNum:Number = this.parseStrictInt(parts[1]);
+                  var eNum:Number = this.parseStrictInt(parts[2]);
+                  if(isFinite(idNum) && isFinite(nNum) && isFinite(eNum) && nNum >= 0 && eNum >= 0)
+                  {
+                     var key:String = String(int(idNum));
+                     if(!mapN.hasOwnProperty(key))
+                     {
+                        order.push(key);
+                        mapN[key] = int(nNum);
+                        mapE[key] = int(eNum);
+                     }
+                     else
+                     {
+                        if(int(nNum) > int(mapN[key]))
+                        {
+                           mapN[key] = int(nNum);
+                        }
+                        if(int(eNum) > int(mapE[key]))
+                        {
+                           mapE[key] = int(eNum);
+                        }
+                     }
+                  }
+               }
+            }
+            i++;
+         }
+         var targetKey:String = String(id);
+         if(!mapN.hasOwnProperty(targetKey))
+         {
+            order.push(targetKey);
+            mapN[targetKey] = 0;
+            mapE[targetKey] = 0;
+         }
+         if(isnormal)
+         {
+            mapN[targetKey] = int(mapN[targetKey]) + 1;
+         }
+         else
+         {
+            mapE[targetKey] = int(mapE[targetKey]) + 1;
+         }
+         var cleanArr:Array = [];
+         i = 0;
+         while(i < order.length)
+         {
+            var k:String = String(order[i]);
+            cleanArr.push(k + ":" + int(mapN[k]) + ":" + int(mapE[k]));
+            i++;
+         }
+         return nowDataNum + "_" + cleanArr.join("|");
+      }
+
+      private function findBuildCountInArr(idArr:Array, id:int, isnormal:Boolean) : int
+      {
+         var best:int = 0;
+         var i:int = 0;
+         while(i < idArr.length)
+         {
+            var seg:String = String(idArr[i]);
+            if(seg != "")
+            {
+               var parts:Array = seg.split(":");
+               if(parts.length >= 3)
+               {
+                  var idNum:Number = this.parseStrictInt(parts[0]);
+                  var nNum:Number = this.parseStrictInt(parts[1]);
+                  var eNum:Number = this.parseStrictInt(parts[2]);
+                  if(isFinite(idNum) && isFinite(nNum) && isFinite(eNum) && nNum >= 0 && eNum >= 0 && int(idNum) == id)
+                  {
+                     var val:int = isnormal ? int(nNum) : int(eNum);
+                     if(val > best)
+                     {
+                        best = val;
+                     }
+                  }
+               }
+            }
+            i++;
+         }
+         return best;
+      }
+
+      private function normalizeUnionTask(nowData:Date, forceNowTs:Boolean = false) : Array
+      {
+         var lastDataNum:Number = this.extractTimestamp(this.unionTask);
+         var lastDate:Date = new Date(lastDataNum);
+         var found:Array = [];
+         var goals:Array = [];
+         var states:Array = [];
+         var validCount:int = 0;
+         var sameDay:Boolean = this.isSameValidDay(this.unionTask,lastDataNum,lastDate,nowData);
+         var i:int = 0;
+         if(sameDay)
+         {
+            var rawArr:Array = this.splitPipePayload(this.unionTask);
+            i = 0;
+            while(i < rawArr.length)
+            {
+               var seg:String = String(rawArr[i]);
+               if(seg != "")
+               {
+                  var parts:Array = seg.split(":");
+                  if(parts.length == 3)
+                  {
+                     var tidNum:Number = this.parseStrictInt(parts[0]);
+                     var goalNum:Number = this.parseStrictInt(parts[1]);
+                     var stNum:Number = this.parseStrictInt(parts[2]);
+                     if(isFinite(tidNum) && isFinite(goalNum) && isFinite(stNum) && tidNum >= 1 && tidNum <= 10 && goalNum >= 0 && (stNum == 0 || stNum == 1 || stNum == 2))
+                     {
+                        var tid:int = int(tidNum);
+                        var gVal:int = int(goalNum);
+                        var sVal:int = int(stNum);
+                        if(!found[tid])
+                        {
+                           found[tid] = true;
+                           goals[tid] = gVal;
+                           states[tid] = sVal;
+                           validCount++;
+                        }
+                        else
+                        {
+                           if(sVal > int(states[tid]))
+                           {
+                              states[tid] = sVal;
+                           }
+                           if(gVal > int(goals[tid]))
+                           {
+                              goals[tid] = gVal;
+                           }
+                        }
+                     }
+                  }
+               }
+               i++;
+            }
+         }
+         var entries:Array = [];
+         var k:int = 1;
+         while(k <= 10)
+         {
+            if(sameDay && validCount > 0 && found[k])
+            {
+               entries.push(k + ":" + int(goals[k]) + ":" + int(states[k]));
+            }
+            else
+            {
+               entries.push(k + ":0:0");
+            }
+            k++;
+         }
+         var useTs:Number = (!sameDay || validCount == 0 || forceNowTs) ? nowData.getTime() : lastDataNum;
+         var canonical:String = useTs + "_" + entries.join("|");
+         if(this.unionTask != canonical)
+         {
+            this.unionTask = canonical;
+         }
+         return entries;
+      }
+
       public function AddTurntable() : void
       {
-         var lastCount:int = Number(this.turntableflag.split("_")[1]);
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.turntableflag = ndate + getTimer() + "_" + ++lastCount;
+         this.turntableflag = this.incrementDailyCounter(this.turntableflag);
       }
       
       public function GetTurntableCount() : int
       {
-         var lastDataNum:Number = Number(this.turntableflag.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.turntableflag);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -527,7 +791,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.turntableflag,lastDataNum,lastDate,nowData))
          {
-            return int(this.turntableflag.split("_")[1]);
+            return this.extractIntPayload(this.turntableflag);
          }
          this.turntableflag = nowData.getTime() + "_0";
          return 0;
@@ -535,16 +799,14 @@ package gameAll.data
       
       public function AddSnowYuanshi() : void
       {
-         var lastCount:int = Number(this.snowyuanshiflag.split("_")[1]);
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.snowyuanshiflag = ndate + getTimer() + "_" + ++lastCount;
+         this.snowyuanshiflag = this.incrementDailyCounter(this.snowyuanshiflag);
       }
       
       public function GetSnowYuanshiCount() : int
       {
-         var lastDataNum:Number = Number(this.snowyuanshiflag.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.snowyuanshiflag);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -552,7 +814,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.snowyuanshiflag,lastDataNum,lastDate,nowData))
          {
-            return int(this.snowyuanshiflag.split("_")[1]);
+            return this.extractIntPayload(this.snowyuanshiflag);
          }
          this.snowyuanshiflag = nowData.getTime() + "_0";
          return 0;
@@ -560,16 +822,14 @@ package gameAll.data
       
       public function AddUnionContriG() : void
       {
-         var lastCount:int = Number(this.unioncontriG.split("_")[1]);
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.unioncontriG = ndate + getTimer() + "_" + ++lastCount;
+         this.unioncontriG = this.incrementDailyCounter(this.unioncontriG);
       }
       
       public function GetUnionContriG() : int
       {
-         var lastDataNum:Number = Number(this.unioncontriG.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.unioncontriG);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -577,7 +837,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.unioncontriG,lastDataNum,lastDate,nowData))
          {
-            return int(this.unioncontriG.split("_")[1]);
+            return this.extractIntPayload(this.unioncontriG);
          }
          this.unioncontriG = nowData.getTime() + "_0";
          return 0;
@@ -585,16 +845,14 @@ package gameAll.data
       
       public function AddUnionContriM() : void
       {
-         var lastCount:int = Number(this.unioncontriM.split("_")[1]);
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.unioncontriM = ndate + getTimer() + "_" + ++lastCount;
+         this.unioncontriM = this.incrementDailyCounter(this.unioncontriM);
       }
       
       public function GetUnionContriM() : int
       {
-         var lastDataNum:Number = Number(this.unioncontriM.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.unioncontriM);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -602,7 +860,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.unioncontriM,lastDataNum,lastDate,nowData))
          {
-            return int(this.unioncontriM.split("_")[1]);
+            return this.extractIntPayload(this.unioncontriM);
          }
          this.unioncontriM = nowData.getTime() + "_0";
          return 0;
@@ -610,42 +868,14 @@ package gameAll.data
       
       public function AddUnionCityFightId(id:int) : void
       {
-         var ids:String = null;
-         var idd:int = 0;
-         var count:int = 0;
-         var idArr:Array = this.splitPipePayload(this.unionCityFighted);
-         var has:Boolean = false;
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            count = int(ids.split(":")[1]);
-            if(idd == id)
-            {
-               count += 1;
-               has = true;
-               idArr[i] = idd + ":" + count;
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            idArr.push(id + ":1");
-         }
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.unionCityFighted = ndate + getTimer() + "_" + idArr.join("|");
+         this.unionCityFighted = this.addPairCountEntry(this.unionCityFighted,id,true);
       }
       
       public function GetUnionCityFightID(id:int) : int
       {
-         var idArr:Array = null;
-         var i:int = 0;
-         var ids:String = null;
-         var idd:int = 0;
-         var lastDataNum:Number = Number(this.unionCityFighted.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.unionCityFighted);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -653,19 +883,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.unionCityFighted,lastDataNum,lastDate,nowData))
          {
-            idArr = this.splitPipePayload(this.unionCityFighted);
-            i = 0;
-            while(i < idArr.length)
-            {
-               ids = idArr[i];
-               idd = int(ids.split(":")[0]);
-               if(idd == id)
-               {
-                  return int(ids.split(":")[1]);
-               }
-               i++;
-            }
-            return 0;
+            return this.findPairCountInArr(this.splitPipePayload(this.unionCityFighted),id);
          }
          this.unionCityFighted = nowData.getTime() + "_" + id + ":0";
          return 0;
@@ -677,9 +895,7 @@ package gameAll.data
          {
             return;
          }
-         var lastCount:int = Number(this.unioncontriGift.split("_")[1]);
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.unioncontriGift = ndate + getTimer() + "_" + ++lastCount;
+         this.unioncontriGift = this.incrementDailyCounter(this.unioncontriGift);
       }
       
       public function GetUnionContriGift() : int
@@ -688,9 +904,9 @@ package gameAll.data
          {
             return 0;
          }
-         var lastDataNum:Number = Number(this.unioncontriGift.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.unioncontriGift);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -698,7 +914,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.unioncontriGift,lastDataNum,lastDate,nowData))
          {
-            return int(this.unioncontriGift.split("_")[1]);
+            return this.extractIntPayload(this.unioncontriGift);
          }
          this.unioncontriGift = nowData.getTime() + "_0";
          return 0;
@@ -710,36 +926,7 @@ package gameAll.data
          {
             return;
          }
-         var ids:String = null;
-         var idd:int = 0;
-         var count:int = 0;
-         var idstr:String = this.starShoped.split("_")[1];
-         var idArr:Array = [];
-         if(Boolean(idstr))
-         {
-            idArr = idstr.split("|");
-         }
-         var has:Boolean = false;
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            count = int(ids.split(":")[1]);
-            if(idd == id)
-            {
-               count += 1;
-               has = true;
-               idArr[i] = idd + ":" + count;
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            idArr.push(id + ":1");
-         }
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.starShoped = ndate + getTimer() + "_" + idArr.join("|");
+         this.starShoped = this.addPairCountEntry(this.starShoped,id,false);
       }
       
       public function GetStarAdd() : AdditionalData
@@ -752,26 +939,39 @@ package gameAll.data
          var adddname:String = null;
          var adddnum:Number = Number(NaN);
          var add:AdditionalData = new AdditionalData();
-         var idstr:String = this.starShoped.split("_")[1];
-         var idArr:Array = [];
-         if(Boolean(idstr))
-         {
-            idArr = idstr.split("|");
-         }
+         var idArr:Array = this.splitPipePayload(this.starShoped);
          var i:int = 0;
          while(i < idArr.length)
          {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            sd = Game.startGiftDefineGroup.GetOneGift(idd);
-            j = 0;
-            while(j < sd.AddArr.length)
+            ids = String(idArr[i]);
+            if(ids != "")
             {
-               adddstr = sd.AddArr[j];
-               adddname = adddstr.split(",")[0];
-               adddnum = Number(adddstr.split(",")[1]);
-               add[adddname] += adddnum;
-               j++;
+               var parts:Array = ids.split(":");
+               var idNum:Number = parts.length >= 1 ? this.parseStrictInt(parts[0]) : NaN;
+               if(isFinite(idNum))
+               {
+                  idd = int(idNum);
+                  sd = Game.startGiftDefineGroup != null ? Game.startGiftDefineGroup.GetOneGift(idd) : null;
+                  if(sd != null && sd.AddArr != null)
+                  {
+                     j = 0;
+                     while(j < sd.AddArr.length)
+                     {
+                        adddstr = String(sd.AddArr[j]);
+                        var addParts:Array = adddstr.split(",");
+                        if(addParts.length >= 2)
+                        {
+                           adddname = addParts[0];
+                           adddnum = Number(addParts[1]);
+                           if(isFinite(adddnum))
+                           {
+                              add[adddname] += adddnum;
+                           }
+                        }
+                        j++;
+                     }
+                  }
+               }
             }
             i++;
          }
@@ -784,60 +984,22 @@ package gameAll.data
          {
             return 0;
          }
-         var ids:String = null;
-         var idd:int = 0;
-         var idstr:String = this.starShoped.split("_")[1];
-         var idArr:Array = [];
-         if(Boolean(idstr))
-         {
-            idArr = idstr.split("|");
-         }
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            if(idd == id)
-            {
-               return int(ids.split(":")[1]);
-            }
-            i++;
-         }
-         return 0;
+         return this.findPairCountInArr(this.splitPipePayload(this.starShoped),id);
       }
 
       public function AddStarMBCompensatedByID(id:int) : void
       {
-         var idstr:String = this.starMBCompensated.split("_")[1];
-         var idArr:Array = Boolean(idstr) ? idstr.split("|") : [];
-         var i:int = 0;
-         while(i < idArr.length)
+         var idArr:Array = this.splitPipePayload(this.starMBCompensated);
+         if(this.findPairCountInArr(idArr,id) > 0)
          {
-            if(int(String(idArr[i]).split(":")[0]) == id)
-            {
-               return;
-            }
-            i++;
+            return;
          }
-         idArr.push(id + ":1");
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.starMBCompensated = ndate + getTimer() + "_" + idArr.join("|");
+         this.starMBCompensated = this.addPairCountEntry(this.starMBCompensated,id,false);
       }
 
       public function GetStarMBCompensatedByID(id:int) : int
       {
-         var idstr:String = this.starMBCompensated.split("_")[1];
-         var idArr:Array = Boolean(idstr) ? idstr.split("|") : [];
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            if(int(String(idArr[i]).split(":")[0]) == id)
-            {
-               return int(String(idArr[i]).split(":")[1]);
-            }
-            i++;
-         }
-         return 0;
+         return this.findPairCountInArr(this.splitPipePayload(this.starMBCompensated),id);
       }
       
       public function AddGrowShopedByID(id:int) : void
@@ -846,36 +1008,7 @@ package gameAll.data
          {
             return;
          }
-         var ids:String = null;
-         var idd:int = 0;
-         var count:int = 0;
-         var idstr:String = this.growShoped.split("_")[1];
-         var idArr:Array = [];
-         if(Boolean(idstr))
-         {
-            idArr = idstr.split("|");
-         }
-         var has:Boolean = false;
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            count = int(ids.split(":")[1]);
-            if(idd == id)
-            {
-               count += 1;
-               has = true;
-               idArr[i] = idd + ":" + count;
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            idArr.push(id + ":1");
-         }
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.growShoped = ndate + getTimer() + "_" + idArr.join("|");
+         this.growShoped = this.addPairCountEntry(this.growShoped,id,false);
       }
       
       public function GetGrowAdd() : AdditionalData
@@ -888,26 +1021,39 @@ package gameAll.data
          var adddname:String = null;
          var adddnum:Number = Number(NaN);
          var add:AdditionalData = new AdditionalData();
-         var idstr:String = this.growShoped.split("_")[1];
-         var idArr:Array = [];
-         if(Boolean(idstr))
-         {
-            idArr = idstr.split("|");
-         }
+         var idArr:Array = this.splitPipePayload(this.growShoped);
          var i:int = 0;
          while(i < idArr.length)
          {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            sd = Game.growGiftDefineGroup.GetOneGift(idd);
-            j = 0;
-            while(j < sd.AddArr.length)
+            ids = String(idArr[i]);
+            if(ids != "")
             {
-               adddstr = sd.AddArr[j];
-               adddname = adddstr.split(",")[0];
-               adddnum = Number(adddstr.split(",")[1]);
-               add[adddname] += adddnum;
-               j++;
+               var parts:Array = ids.split(":");
+               var idNum:Number = parts.length >= 1 ? this.parseStrictInt(parts[0]) : NaN;
+               if(isFinite(idNum))
+               {
+                  idd = int(idNum);
+                  sd = Game.growGiftDefineGroup != null ? Game.growGiftDefineGroup.GetOneGift(idd) : null;
+                  if(sd != null && sd.AddArr != null)
+                  {
+                     j = 0;
+                     while(j < sd.AddArr.length)
+                     {
+                        adddstr = String(sd.AddArr[j]);
+                        var addParts:Array = adddstr.split(",");
+                        if(addParts.length >= 2)
+                        {
+                           adddname = addParts[0];
+                           adddnum = Number(addParts[1]);
+                           if(isFinite(adddnum))
+                           {
+                              add[adddname] += adddnum;
+                           }
+                        }
+                        j++;
+                     }
+                  }
+               }
             }
             i++;
          }
@@ -920,66 +1066,19 @@ package gameAll.data
          {
             return 0;
          }
-         var ids:String = null;
-         var idd:int = 0;
-         var idstr:String = this.growShoped.split("_")[1];
-         var idArr:Array = [];
-         if(Boolean(idstr))
-         {
-            idArr = idstr.split("|");
-         }
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            if(idd == id)
-            {
-               return int(ids.split(":")[1]);
-            }
-            i++;
-         }
-         return 0;
+         return this.findPairCountInArr(this.splitPipePayload(this.growShoped),id);
       }
       
       public function AddUnionShopedByID(id:int) : void
       {
-         var ids:String = null;
-         var idd:int = 0;
-         var count:int = 0;
-         var idArr:Array = this.splitPipePayload(this.unionShoped);
-         var has:Boolean = false;
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            count = int(ids.split(":")[1]);
-            if(idd == id)
-            {
-               count += 1;
-               has = true;
-               idArr[i] = idd + ":" + count;
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            idArr.push(id + ":1");
-         }
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.unionShoped = ndate + getTimer() + "_" + idArr.join("|");
+         this.unionShoped = this.addPairCountEntry(this.unionShoped,id,true);
       }
       
       public function GetUnionShopedByID(id:int) : int
       {
-         var idArr:Array = null;
-         var i:int = 0;
-         var ids:String = null;
-         var idd:int = 0;
-         var lastDataNum:Number = Number(this.unionShoped.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.unionShoped);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -987,19 +1086,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.unionShoped,lastDataNum,lastDate,nowData))
          {
-            idArr = this.splitPipePayload(this.unionShoped);
-            i = 0;
-            while(i < idArr.length)
-            {
-               ids = idArr[i];
-               idd = int(ids.split(":")[0]);
-               if(idd == id)
-               {
-                  return int(ids.split(":")[1]);
-               }
-               i++;
-            }
-            return 0;
+            return this.findPairCountInArr(this.splitPipePayload(this.unionShoped),id);
          }
          this.unionShoped = nowData.getTime() + "_" + id + ":0";
          return 0;
@@ -1011,31 +1098,7 @@ package gameAll.data
          {
             return;
          }
-         var ids:String = null;
-         var idd:int = 0;
-         var count:int = 0;
-         var idArr:Array = this.splitPipePayload(this.prize51);
-         var has:Boolean = false;
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            count = int(ids.split(":")[1]);
-            if(idd == id)
-            {
-               count += 1;
-               has = true;
-               idArr[i] = idd + ":" + count;
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            idArr.push(id + ":1");
-         }
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.prize51 = ndate + getTimer() + "_" + idArr.join("|");
+         this.prize51 = this.addPairCountEntry(this.prize51,id,true);
       }
       
       public function GetPrize51ByID(id:int) : int
@@ -1044,13 +1107,9 @@ package gameAll.data
          {
             return 0;
          }
-         var idArr:Array = null;
-         var i:int = 0;
-         var ids:String = null;
-         var idd:int = 0;
-         var lastDataNum:Number = Number(this.prize51.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.prize51);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -1058,19 +1117,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.prize51,lastDataNum,lastDate,nowData))
          {
-            idArr = this.splitPipePayload(this.prize51);
-            i = 0;
-            while(i < idArr.length)
-            {
-               ids = idArr[i];
-               idd = int(ids.split(":")[0]);
-               if(idd == id)
-               {
-                  return int(ids.split(":")[1]);
-               }
-               i++;
-            }
-            return 0;
+            return this.findPairCountInArr(this.splitPipePayload(this.prize51),id);
          }
          this.prize51 = nowData.getTime() + "_" + id + ":0";
          return 0;
@@ -1082,31 +1129,56 @@ package gameAll.data
          {
             return;
          }
-         var ids:String = null;
-         var idd:int = 0;
-         var count:int = 0;
-         var idstr:String = this.prize51_2;
-         var idArr:Array = idstr.split("|");
-         var has:Boolean = false;
+         var idArr:Array = this.splitRawPipe(this.prize51_2);
+         var order:Array = [];
+         var map:Object = {};
          var i:int = 0;
          while(i < idArr.length)
          {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            count = int(ids.split(":")[1]);
-            if(idd == id)
+            var seg:String = String(idArr[i]);
+            if(seg != "")
             {
-               count += 1;
-               has = true;
-               idArr[i] = idd + ":" + count;
+               var parts:Array = seg.split(":");
+               if(parts.length >= 2)
+               {
+                  var idNum:Number = this.parseStrictInt(parts[0]);
+                  var cntNum:Number = this.parseStrictInt(parts[1]);
+                  if(isFinite(idNum) && isFinite(cntNum) && cntNum >= 0)
+                  {
+                     var key:String = String(int(idNum));
+                     if(!map.hasOwnProperty(key))
+                     {
+                        order.push(key);
+                        map[key] = int(cntNum);
+                     }
+                     else if(int(cntNum) > int(map[key]))
+                     {
+                        map[key] = int(cntNum);
+                     }
+                  }
+               }
             }
             i++;
          }
-         if(has == false)
+         var targetKey:String = String(id);
+         if(map.hasOwnProperty(targetKey))
          {
-            idArr.push(id + ":1");
+            map[targetKey] = int(map[targetKey]) + 1;
          }
-         this.prize51_2 = idArr.join("|");
+         else
+         {
+            order.push(targetKey);
+            map[targetKey] = 1;
+         }
+         var cleanArr:Array = [];
+         i = 0;
+         while(i < order.length)
+         {
+            var k:String = String(order[i]);
+            cleanArr.push(k + ":" + int(map[k]));
+            i++;
+         }
+         this.prize51_2 = cleanArr.join("|");
       }
       
       public function GetPrize51_2ByID(id:int) : int
@@ -1115,78 +1187,19 @@ package gameAll.data
          {
             return 0;
          }
-         var ids:String = null;
-         var idd:int = 0;
-         var idstr:String = this.prize51_2;
-         var idArr:Array = idstr.split("|");
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            if(idd == id)
-            {
-               return int(ids.split(":")[1]);
-            }
-            i++;
-         }
-         return 0;
+         return this.findPairCountInArr(this.splitRawPipe(this.prize51_2),id);
       }
       
       public function AddUnionBuildByID(id:int, isnormal:Boolean) : void
       {
-         var ids:String = null;
-         var idd:int = 0;
-         var normalcount:int = 0;
-         var extracount:int = 0;
-         var idArr:Array = this.splitPipePayload(this.unionBuild);
-         var has:Boolean = false;
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            normalcount = int(ids.split(":")[1]);
-            extracount = int(ids.split(":")[2]);
-            if(idd == id)
-            {
-               if(isnormal)
-               {
-                  normalcount += 1;
-               }
-               else
-               {
-                  extracount += 1;
-               }
-               has = true;
-               idArr[i] = idd + ":" + normalcount + ":" + extracount;
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            if(isnormal)
-            {
-               idArr.push(id + ":1:0");
-            }
-            else
-            {
-               idArr.push(id + ":0:1");
-            }
-         }
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.unionBuild = ndate + getTimer() + "_" + idArr.join("|");
+         this.unionBuild = this.addBuildCountEntry(this.unionBuild,id,isnormal);
       }
       
       public function GetUnionBuildByID(id:int, isnormal:Boolean) : int
       {
-         var idArr:Array = null;
-         var i:int = 0;
-         var ids:String = null;
-         var idd:int = 0;
-         var lastDataNum:Number = Number(this.unionBuild.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.unionBuild);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -1194,23 +1207,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.unionBuild,lastDataNum,lastDate,nowData))
          {
-            idArr = this.splitPipePayload(this.unionBuild);
-            i = 0;
-            while(i < idArr.length)
-            {
-               ids = idArr[i];
-               idd = int(ids.split(":")[0]);
-               if(idd == id)
-               {
-                  if(isnormal)
-                  {
-                     return int(ids.split(":")[1]);
-                  }
-                  return int(ids.split(":")[2]);
-               }
-               i++;
-            }
-            return 0;
+            return this.findBuildCountInArr(this.splitPipePayload(this.unionBuild),id,isnormal);
          }
          this.unionBuild = nowData.getTime() + "_" + id + ":0:0";
          return 0;
@@ -1218,58 +1215,14 @@ package gameAll.data
       
       public function AddTechBuildByID(id:int, isnormal:Boolean) : void
       {
-         var ids:String = null;
-         var idd:int = 0;
-         var normalcount:int = 0;
-         var extracount:int = 0;
-         var idArr:Array = this.splitPipePayload(this.TechBuild);
-         var has:Boolean = false;
-         var i:int = 0;
-         while(i < idArr.length)
-         {
-            ids = idArr[i];
-            idd = int(ids.split(":")[0]);
-            normalcount = int(ids.split(":")[1]);
-            extracount = int(ids.split(":")[2]);
-            if(idd == id)
-            {
-               if(isnormal)
-               {
-                  normalcount += 1;
-               }
-               else
-               {
-                  extracount += 1;
-               }
-               has = true;
-               idArr[i] = idd + ":" + normalcount + ":" + extracount;
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            if(isnormal)
-            {
-               idArr.push(id + ":1:0");
-            }
-            else
-            {
-               idArr.push(id + ":0:1");
-            }
-         }
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.TechBuild = ndate + getTimer() + "_" + idArr.join("|");
+         this.TechBuild = this.addBuildCountEntry(this.TechBuild,id,isnormal);
       }
       
       public function GetTechBuildByID(id:int, isnormal:Boolean) : int
       {
-         var idArr:Array = null;
-         var i:int = 0;
-         var ids:String = null;
-         var idd:int = 0;
-         var lastDataNum:Number = Number(this.TechBuild.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.TechBuild);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -1277,23 +1230,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.TechBuild,lastDataNum,lastDate,nowData))
          {
-            idArr = this.splitPipePayload(this.TechBuild);
-            i = 0;
-            while(i < idArr.length)
-            {
-               ids = idArr[i];
-               idd = int(ids.split(":")[0]);
-               if(idd == id)
-               {
-                  if(isnormal)
-                  {
-                     return int(ids.split(":")[1]);
-                  }
-                  return int(ids.split(":")[2]);
-               }
-               i++;
-            }
-            return 0;
+            return this.findBuildCountInArr(this.splitPipePayload(this.TechBuild),id,isnormal);
          }
          this.TechBuild = nowData.getTime() + "_" + id + ":0:0";
          return 0;
@@ -1301,147 +1238,101 @@ package gameAll.data
       
       public function SetUnionTaskState(id:int, state:int) : void
       {
-         var oneUnion:String = null;
-         var oneUnionArr:Array = null;
-         var lastDataNum:Number = Number(this.unionTask.split("_")[0]);
-         var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         if(id < 1 || id > 10 || (state != 0 && state != 1 && state != 2))
+         {
+            return;
+         }
+         var lastDataNum:Number = this.extractTimestamp(this.unionTask);
+         var nowDataNum:Number = this.getNowTimestamp();
+         if(this.checkIsCheat(lastDataNum,nowDataNum))
+         {
+            return;
+         }
          var nowData:Date = new Date(nowDataNum);
-         var has:Boolean = false;
-         var unionArr:Array = this.splitPipePayload(this.unionTask);
-         var i:int = 0;
-         while(i < unionArr.length)
+         var entries:Array = this.normalizeUnionTask(nowData,true);
+         var parts:Array = String(entries[id - 1]).split(":");
+         var curGoal:int = int(parts[1]);
+         var curState:int = int(parts[2]);
+         if(curState == 2 && state < 2)
          {
-            oneUnion = unionArr[i];
-            oneUnionArr = oneUnion.split(":");
-            if(int(oneUnionArr[0]) == id)
-            {
-               has = true;
-               oneUnionArr[2] = state;
-               unionArr[i] = oneUnionArr.join(":");
-            }
-            i++;
+            return;
          }
-         if(has == false)
-         {
-            unionArr.push(id + ":0:" + state);
-         }
-         this.unionTask = nowData.getTime() + "_" + unionArr.join("|");
+         entries[id - 1] = id + ":" + curGoal + ":" + state;
+         this.unionTask = nowData.getTime() + "_" + entries.join("|");
       }
       
       public function AddUnionTaskGoal(id:int, num:int = 1) : void
       {
-         var oneUnion:String = null;
-         var oneUnionArr:Array = null;
-         var lastDataNum:Number = Number(this.unionTask.split("_")[0]);
-         var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         if(id < 1 || id > 10 || num <= 0)
+         {
+            return;
+         }
+         var lastDataNum:Number = this.extractTimestamp(this.unionTask);
+         var nowDataNum:Number = this.getNowTimestamp();
+         if(this.checkIsCheat(lastDataNum,nowDataNum))
+         {
+            return;
+         }
          var nowData:Date = new Date(nowDataNum);
-         var has:Boolean = false;
-         var unionArr:Array = this.splitPipePayload(this.unionTask);
-         var i:int = 0;
-         while(i < unionArr.length)
-         {
-            oneUnion = unionArr[i];
-            oneUnionArr = oneUnion.split(":");
-            if(int(oneUnionArr[0]) == id)
-            {
-               has = true;
-               oneUnionArr[1] = int(oneUnionArr[1]) + num;
-               unionArr[i] = oneUnionArr.join(":");
-            }
-            i++;
-         }
-         if(has == false)
-         {
-            unionArr.push(id + ":" + num + ":1");
-         }
-         this.unionTask = nowData.getTime() + "_" + unionArr.join("|");
+         var entries:Array = this.normalizeUnionTask(nowData,true);
+         var parts:Array = String(entries[id - 1]).split(":");
+         var curGoal:int = int(parts[1]) + num;
+         var curState:int = int(parts[2]);
+         entries[id - 1] = id + ":" + curGoal + ":" + curState;
+         this.unionTask = nowData.getTime() + "_" + entries.join("|");
       }
       
       public function GetUnionTaskByID(id:int) : String
       {
-         var unionArr:Array = null;
-         var i:int = 0;
-         var oneUnion:String = null;
-         var oneUnionArr:Array = null;
-         var lastDataNum:Number = Number(this.unionTask.split("_")[0]);
-         var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
-         var nowData:Date = new Date(nowDataNum);
+         var lastDataNum:Number = this.extractTimestamp(this.unionTask);
+         var nowDataNum:Number = this.getNowTimestamp();
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
             return "";
          }
-         if(this.isSameValidDay(this.unionTask,lastDataNum,lastDate,nowData))
-         {
-            unionArr = this.splitPipePayload(this.unionTask);
-            i = 0;
-            while(i < unionArr.length)
-            {
-               oneUnion = unionArr[i];
-               oneUnionArr = oneUnion.split(":");
-               if(int(oneUnionArr[0]) == id)
-               {
-                  return oneUnion;
-               }
-               i++;
-            }
-            return "";
-         }
-         this.unionTask = nowData.getTime() + "_1:0:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
+         var nowData:Date = new Date(nowDataNum);
+         var entries:Array = this.normalizeUnionTask(nowData,false);
          if(id >= 1 && id <= 10)
          {
-            return id + ":0:0";
+            return String(entries[id - 1]);
          }
          return "";
       }
       
       public function getNowUnionTaskID() : int
       {
-         var unionArr:Array = null;
-         var i:int = 0;
-         var oneUnion:String = null;
-         var oneUnionArr:Array = null;
-         var lastDataNum:Number = Number(this.unionTask.split("_")[0]);
-         var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
-         var nowData:Date = new Date(nowDataNum);
+         var lastDataNum:Number = this.extractTimestamp(this.unionTask);
+         var nowDataNum:Number = this.getNowTimestamp();
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
             return -1;
          }
-         if(this.isSameValidDay(this.unionTask,lastDataNum,lastDate,nowData))
+         var nowData:Date = new Date(nowDataNum);
+         var entries:Array = this.normalizeUnionTask(nowData,false);
+         var i:int = 0;
+         while(i < entries.length)
          {
-            unionArr = this.splitPipePayload(this.unionTask);
-            if(unionArr.length == 0)
+            var parts:Array = String(entries[i]).split(":");
+            var st:int = int(parts[2]);
+            if(st == 0 || st == 1)
             {
-               this.unionTask = nowData.getTime() + "_1:0:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
-               return 1;
+               return int(parts[0]);
             }
-            i = 0;
-            while(i < unionArr.length)
-            {
-               oneUnion = unionArr[i];
-               oneUnionArr = oneUnion.split(":");
-               if(oneUnionArr.length >= 3 && (oneUnionArr[2] == 1 || oneUnionArr[2] == 0))
-               {
-                  return oneUnionArr[0];
-               }
-               i++;
-            }
-            if(unionArr.length > 0)
-            {
-               return -1;
-            }
-            return 1;
+            i++;
          }
-         this.unionTask = nowData.getTime() + "_1:0:0|2:0:0|3:0:0|4:0:0|5:0:0|6:0:0|7:0:0|8:0:0|9:0:0|10:0:0";
-         return 1;
+         return -1;
       }
       
       public function AddUnionFightPrize(str:String) : void
       {
+         if(this.unionFightPrize == null)
+         {
+            this.unionFightPrize = "";
+         }
+         if(str == null || str == "")
+         {
+            return;
+         }
          this.unionFightPrize += str + "|";
       }
 
@@ -1507,6 +1398,10 @@ package gameAll.data
       
       public function GetUnionFightGeted(str:String) : Boolean
       {
+         if(this.unionFightPrize == null || str == null || str == "")
+         {
+            return false;
+         }
          if(this.unionFightPrize.indexOf(str) >= 0)
          {
             return true;
@@ -1516,16 +1411,14 @@ package gameAll.data
       
       public function AddUnionTaskGeted() : void
       {
-         var lastCount:int = Number(this.unionTaskGeted.split("_")[1]);
-         var ndate:Number = Game.timeDate.getSaveDate.getDateClass().getTime();
-         this.unionTaskGeted = ndate + getTimer() + "_" + ++lastCount;
+         this.unionTaskGeted = this.incrementDailyCounter(this.unionTaskGeted);
       }
       
       public function GetUnionTaskGeted() : int
       {
-         var lastDataNum:Number = Number(this.unionTaskGeted.split("_")[0]);
+         var lastDataNum:Number = this.extractTimestamp(this.unionTaskGeted);
          var lastDate:Date = new Date(lastDataNum);
-         var nowDataNum:Number = Game.timeDate.getSaveDate.getDateClass().getTime() + getTimer();
+         var nowDataNum:Number = this.getNowTimestamp();
          var nowData:Date = new Date(nowDataNum);
          if(this.checkIsCheat(lastDataNum,nowDataNum))
          {
@@ -1533,7 +1426,7 @@ package gameAll.data
          }
          if(this.isSameValidDay(this.unionTaskGeted,lastDataNum,lastDate,nowData))
          {
-            return int(this.unionTaskGeted.split("_")[1]);
+            return this.extractIntPayload(this.unionTaskGeted);
          }
          this.unionTaskGeted = nowData.getTime() + "_0";
          return 0;

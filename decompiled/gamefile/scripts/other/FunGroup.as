@@ -20,6 +20,10 @@ package other
       
       public function addFun(fun:Function) : *
       {
+         if(fun == null)
+         {
+            return;
+         }
          this._list.push(fun);
       }
       
@@ -34,6 +38,10 @@ package other
       
       public function addOnceFun(fun:Function, time0:Number) : *
       {
+         if(fun == null)
+         {
+            return;
+         }
          this.funArr.push(new OnceFun(fun,int(time0 * INIT.FPS)));
       }
       
@@ -69,35 +77,59 @@ package other
       
       protected function FTimer() : *
       {
-         var n:* = undefined;
+         var i:int = 0;
+         var snap:Array = null;
+         var fn:Function = null;
          var f0:OnceFun = null;
          if(this.enabled)
          {
-            for(n in this._list)
+            snap = this._list.concat();
+            for(i = 0; i < snap.length; i++)
             {
+               if(!this.enabled)
+               {
+                  return;
+               }
+               fn = snap[i] as Function;
+               if(fn == null || this._list.indexOf(fn) < 0)
+               {
+                  continue;
+               }
                try
                {
-                  this._list[n]();
+                  fn();
                }
                catch(err:Error)
                {
-                  trace("[FunGroup] 回调异常: " + err);
+                  trace("[MWT_CAUGHT_ERROR][FunGroup] 回调异常: " + err);
                }
+            }
+            if(!this.enabled)
+            {
+               return;
             }
             if(this.funArr.length > 0)
             {
                f0 = this.funArr[0];
-               if(this.t0 >= f0.t0)
+               if(f0 == null)
+               {
+                  this.funArr.shift();
+                  this.t0 = 0;
+               }
+               else if(this.t0 >= f0.t0)
                {
                   f0 = this.funArr.shift();
                   this.t0 = 0;
-                  try
+                  if(f0 != null && f0.fun != null)
                   {
-                     f0.fun();
-                  }
-                  catch(err:Error)
-                  {
-                     trace("[FunGroup] 回调异常: " + err);
+                     try
+                     {
+                        f0.fun();
+                     }
+                     catch(err:Error)
+                     {
+                        trace("[MWT_CAUGHT_ERROR][FunGroup] 回调异常: " + err);
+                     }
                   }
                }
                else
