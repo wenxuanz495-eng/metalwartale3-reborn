@@ -61,6 +61,8 @@ package body.lieutenant
       
       public var SG:SubBodyGroup = new SubBodyGroup();
       
+      private var ownedSubs:Array = [];
+      
       public var ghostingEffect:GhostingEffectBMC;
       
       private var plasmaTime:int = -1;
@@ -74,6 +76,7 @@ package body.lieutenant
       public function LieutenantBody()
       {
          super();
+         this.SG.baba = this;
          this.skill.BB = this;
          this.animation = new HeroCarAnimation(this.img.car,this.mot);
          this.key = new LieutenantKey(this);
@@ -86,6 +89,192 @@ package body.lieutenant
          this.headTitle.y = -70;
          this.headTitle.x = 0;
          this.headTitle.txt.text = "罗杰中尉";
+      }
+      
+      public function getOwnedSubCount() : int
+      {
+         return this.ownedSubs != null ? this.ownedSubs.length : 0;
+      }
+      
+      public function initOwnedSubs(arr0:Array) : void
+      {
+         var i:int = 0;
+         var sub0:SubBody = null;
+         this.destroyOwnedSubs();
+         if(this.SG == null || arr0 == null || arr0.length == 0)
+         {
+            return;
+         }
+         this.SG.baba = this;
+         if(this.mot != null)
+         {
+            this.SG.heroX = int(this.mot.x0);
+            this.SG.heroY = int(this.mot.y0);
+         }
+         this.SG.fleshByArr(arr0);
+         if(this.SG.arr != null)
+         {
+            for(i = 0; i < this.SG.arr.length; i++)
+            {
+               sub0 = this.SG.arr[i] as SubBody;
+               if(sub0 != null && this.ownedSubs.indexOf(sub0) < 0)
+               {
+                  this.ownedSubs.push(sub0);
+               }
+            }
+         }
+         this.syncOwnedSubsToBody(true);
+      }
+      
+      public function syncOwnedSubsToBody(snapImmediately:Boolean = true) : void
+      {
+         var rightB:Boolean = false;
+         var bx:Number = NaN;
+         var by:Number = NaN;
+         var list:Array = null;
+         var i:int = 0;
+         var sub0:SubBody = null;
+         var p0:Point = null;
+         var tx:Number = NaN;
+         var ty:Number = NaN;
+         if(this.SG == null || this.mot == null || this.img == null)
+         {
+            return;
+         }
+         rightB = Boolean(this.img.rightB);
+         bx = this.mot.x0;
+         by = this.mot.y0;
+         this.SG.heroX = int(bx);
+         this.SG.heroY = int(by);
+         if(!snapImmediately)
+         {
+            this.SG.inPozision(rightB,bx,by);
+            return;
+         }
+         list = this.SG.arr;
+         if(list == null)
+         {
+            return;
+         }
+         for(i = 0; i < list.length; i++)
+         {
+            sub0 = list[i] as SubBody;
+            if(sub0 == null)
+            {
+               continue;
+            }
+            p0 = sub0.subPoint;
+            if(p0 == null && this.SG.pointArr != null && sub0.index >= 0 && sub0.index < this.SG.pointArr.length)
+            {
+               p0 = this.SG.pointArr[sub0.index] as Point;
+            }
+            tx = p0 != null ? (rightB ? bx - p0.x : bx + p0.x) : bx;
+            ty = p0 != null ? by + p0.y : by;
+            if(sub0.mot != null)
+            {
+               sub0.mot.init(tx,ty);
+               sub0.mot.eVx = 0;
+               sub0.mot.eVy = 0;
+            }
+            if(sub0.img != null)
+            {
+               sub0.img.x = int(tx);
+               sub0.img.y = int(ty);
+               if(rightB)
+               {
+                  sub0.moveToLeft();
+               }
+               else
+               {
+                  sub0.moveToRight();
+               }
+            }
+         }
+      }
+      
+      public function destroyOwnedSubs() : void
+      {
+         var refs:Array = [];
+         var i:int = 0;
+         var sub0:SubBody = null;
+         var idx:int = -1;
+         if(this.ownedSubs != null)
+         {
+            for(i = 0; i < this.ownedSubs.length; i++)
+            {
+               sub0 = this.ownedSubs[i] as SubBody;
+               if(sub0 != null && refs.indexOf(sub0) < 0)
+               {
+                  refs.push(sub0);
+               }
+            }
+            this.ownedSubs.length = 0;
+         }
+         if(this.SG != null && this.SG.arr != null)
+         {
+            for(i = 0; i < this.SG.arr.length; i++)
+            {
+               sub0 = this.SG.arr[i] as SubBody;
+               if(sub0 != null && refs.indexOf(sub0) < 0)
+               {
+                  refs.push(sub0);
+               }
+            }
+            this.SG.clearSub();
+         }
+         for(i = 0; i < refs.length; i++)
+         {
+            sub0 = refs[i] as SubBody;
+            if(sub0 == null)
+            {
+               continue;
+            }
+            if(sub0.attack != null)
+            {
+               sub0.attack.stopAttack();
+               sub0.attack.stopLoop();
+            }
+            if(sub0.mot != null)
+            {
+               sub0.mot.toStopBreak();
+               sub0.mot.eVx = 0;
+               sub0.mot.eVy = 0;
+               sub0.mot.updated = false;
+            }
+            sub0.die = 1;
+            sub0.hide();
+            sub0.father = null;
+            if(Game.BG != null && Game.BG.sub_arr != null)
+            {
+               idx = Game.BG.sub_arr.indexOf(sub0);
+               while(idx >= 0)
+               {
+                  Game.BG.sub_arr.splice(idx,1);
+                  idx = Game.BG.sub_arr.indexOf(sub0);
+               }
+            }
+            if(sub0.img != null)
+            {
+               try
+               {
+                  sub0.img.stopAll();
+               }
+               catch(errStop:Error)
+               {
+               }
+               try
+               {
+                  sub0.img.clear();
+               }
+               catch(errClear:Error)
+               {
+               }
+               if(sub0.img.parent != null)
+               {
+                  sub0.img.parent.removeChild(sub0.img);
+               }
+            }
+         }
       }
       
       public function toDie() : *
@@ -104,7 +293,7 @@ package body.lieutenant
          this.ai.cutsceneLocked = true;
          this.dieEffect = Game.EG.addEffect("car","electric_effect",this.img);
          Game.oneScene.shake.startShake(20,1.2,Math.random() * 20,-10,20,1,"random");
-         this.SG.clearSub();
+         this.destroyOwnedSubs();
       }
       
       public function get die() : int
@@ -437,8 +626,7 @@ package body.lieutenant
          }
          if(this.SG != null)
          {
-            this.SG.inPozision(this.img.rightB,safeX,safeY);
-            this.SG.fleshAllPosition();
+            this.syncOwnedSubsToBody(true);
          }
          if(Game.oneScene != null && Game.oneScene.lockB && Game.oneScene.viewRangeRect2 != null)
          {

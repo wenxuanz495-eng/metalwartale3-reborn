@@ -134,9 +134,13 @@ package gameAll.level
       {
          removeFun(this.waitLieuForCharger);
          removeFun(this.gundamHitCube);
-         if(this.lieu != null && this.lieu.ai != null)
+         if(this.lieu != null)
          {
-            this.lieu.ai.stopScriptedAttack();
+            if(this.lieu.ai != null)
+            {
+               this.lieu.ai.stopScriptedAttack();
+            }
+            this.lieu.destroyOwnedSubs();
          }
          this.state = "no";
          this.lieu = null;
@@ -159,6 +163,7 @@ package gameAll.level
             this.lieu.ai.cutsceneLocked = true;
             this.lieu.ai.enabled = false;
             this.lieu.haltForCutscene();
+            this.lieu.destroyOwnedSubs();
          }
          if(this.magic_cube != null && this.magic_cube.parent != null)
          {
@@ -265,9 +270,16 @@ package gameAll.level
 
       private function finishFinaleRecovery() : void
       {
-         if(this.lieu != null && this.lieu.ai != null)
+         if(this.lieu != null)
          {
-            this.lieu.ai.stopScriptedAttack();
+            if(this.lieu.ai != null)
+            {
+               this.lieu.ai.stopScriptedAttack();
+            }
+            if(this.lieu.die > 0)
+            {
+               this.lieu.destroyOwnedSubs();
+            }
          }
          if(hero != null)
          {
@@ -469,14 +481,48 @@ package gameAll.level
       
       private function lieuDie() : *
       {
+         var hi:int = 0;
+         var hSub:* = null;
+         var hIdx:int = -1;
          if(this.lieu != null)
          {
             this.lieu.toDie();
          }
          if(!this.replayMode && (Game.gameData == null || Game.gameData.subItems == null || Game.gameData.subItems.equArr.length == 0))
          {
-            Game.BG.clearArr(Game.BG.sub_arr);
-            hero.SG.fleshByArr(["elecGun_lv1"]);
+            if(hero != null && hero.SG != null)
+            {
+               if(hero.SG.arr != null && Game.BG != null && Game.BG.sub_arr != null)
+               {
+                  for(hi = 0; hi < hero.SG.arr.length; hi++)
+                  {
+                     hSub = hero.SG.arr[hi];
+                     if(hSub != null)
+                     {
+                        if(hSub.attack != null)
+                        {
+                           hSub.attack.stopAttack();
+                           hSub.attack.stopLoop();
+                        }
+                        hIdx = Game.BG.sub_arr.indexOf(hSub);
+                        if(hIdx >= 0)
+                        {
+                           Game.BG.sub_arr.splice(hIdx,1);
+                        }
+                        if(hSub.img != null && hSub.img.parent != null)
+                        {
+                           hSub.img.parent.removeChild(hSub.img);
+                        }
+                     }
+                  }
+               }
+               if(hero.mot != null)
+               {
+                  hero.SG.heroX = int(hero.mot.x0);
+                  hero.SG.heroY = int(hero.mot.y0);
+               }
+               hero.SG.fleshByArr(["elecGun_lv1"]);
+            }
          }
          if(hero != null && hero.key != null)
          {
@@ -501,6 +547,7 @@ package gameAll.level
       {
          if(this.lieu != null)
          {
+            this.lieu.destroyOwnedSubs();
             BG.delBody_inArr(BG.heroCar_arr,this.lieu);
          }
          if(this.gundam != null)
@@ -600,11 +647,13 @@ package gameAll.level
             return;
          }
          var lieu0:LieutenantBody = BG.addLieutenantBody();
-         lieu0.SG.fleshByArr(["snake_lv1","protonImpact_lv1","lightningBall_lv4"]);
-         lieu0.SG.fleshAllPosition();
          var pp0:Point = Game.oneScene.getPositionMiddle();
          lieu0.mot.x0 = pp0.x - 500;
          lieu0.mot.y0 = pp0.y;
+         lieu0.img.x = int(lieu0.mot.x0);
+         lieu0.img.y = int(lieu0.mot.y0);
+         lieu0.img.flipToLeft();
+         lieu0.initOwnedSubs(["snake_lv1","protonImpact_lv1","lightningBall_lv4"]);
          lieu0.mot.viewB = false;
          lieu0.ai.followBody = hero;
          lieu0.ai.cutsceneLocked = false;
