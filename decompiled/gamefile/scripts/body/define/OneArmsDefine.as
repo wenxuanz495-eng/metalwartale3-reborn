@@ -119,6 +119,8 @@ package body.define
       
       public var backTime:Number = 0;
       
+      public var ignorePlayerLevelGrowth:Boolean = false;
+      
       public var followB:Number = 0;
       
       public var followDelay:Number = 0;
@@ -392,7 +394,7 @@ package body.define
          var nativeGrowth0:int = 0;
          var chipGrowth0:int = 0;
          var growthLevel0:int = this.originalCommonLevel;
-         if(this.specialType.indexOf("Level_Growth") >= 0)
+         if(!this.ignorePlayerLevelGrowth && this.specialType.indexOf("Level_Growth") >= 0)
          {
             nativeGrowth0 = int(this.specialType.split("_Growth_")[1]);
             if(this.id.indexOf("con") == 0)

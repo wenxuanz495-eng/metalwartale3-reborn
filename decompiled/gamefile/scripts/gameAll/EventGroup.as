@@ -1022,7 +1022,10 @@ package gameAll
                }
                else if(b1 is SubBody)
                {
-                  value *= this.GD.getAllSubAdd();
+                  if(!(b1.father is LieutenantBody))
+                  {
+                     value *= this.GD.getAllSubAdd();
+                  }
                }
                else if(b1 != null)
                {

@@ -133,9 +133,9 @@ package body.lieutenant
             return false;
          }
          var switched:Boolean = this.BB.equipWeaponIfDifferent(weaponId);
-         this.resetNormalSwitchTimer();
          if(switched)
          {
+            this.resetNormalSwitchTimer();
             this.lastSwitchedWeapon = weaponId;
             ++this.weaponSwitchCount;
          }
@@ -217,7 +217,6 @@ package body.lieutenant
          }
          this.stuckTicks = 0;
          this.stuckAnchorDist = -1;
-         this.change_t = 0;
          this.scriptedAttackTarget = target;
          this.scriptedAttackTicks = 0;
          this.scriptedWeaponTicks = 0;

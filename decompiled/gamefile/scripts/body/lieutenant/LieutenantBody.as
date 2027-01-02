@@ -94,6 +94,7 @@ package body.lieutenant
       public function LieutenantBody()
       {
          super();
+         this.armsDefine.ignorePlayerLevelGrowth = true;
          this.SG.baba = this;
          this.skill.BB = this;
          this.animation = new HeroCarAnimation(this.img.car,this.mot);
@@ -141,9 +142,17 @@ package body.lieutenant
             for(i = 0; i < this.SG.arr.length; i++)
             {
                sub0 = this.SG.arr[i] as SubBody;
-               if(sub0 != null && this.ownedSubs.indexOf(sub0) < 0)
+               if(sub0 != null)
                {
-                  this.ownedSubs.push(sub0);
+                  if(sub0.armsDefine != null)
+                  {
+                     sub0.armsDefine.ignorePlayerLevelGrowth = true;
+                     sub0.armsDefine.fleshData();
+                  }
+                  if(this.ownedSubs.indexOf(sub0) < 0)
+                  {
+                     this.ownedSubs.push(sub0);
+                  }
                }
             }
          }
@@ -428,7 +437,9 @@ package body.lieutenant
             id0 = arr[0];
             level0 = int(arr[1]) - 1;
          }
+         this.armsDefine.ignorePlayerLevelGrowth = true;
          this.armsDefine.inData(id0,level0);
+         this.armsDefine.ignorePlayerLevelGrowth = true;
          this.currentMainWeaponId = id0 + "_lv" + String(level0 + 1);
          this.img.arms.showMC(this.armsDefine.armsImgLabel);
          this.img.ArmsFollowCar();
