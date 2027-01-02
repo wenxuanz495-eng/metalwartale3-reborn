@@ -147,6 +147,12 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
       private var __mwtLieuRan:Boolean = false;
       private var __mwtLRes:Object;
       private var __mwtLFail:Array;
+      private var __r52LiveActive:Boolean = false;
+      private var __r52LiveLieu:LieutenantBody = null;
+      private var __r52LiveEnemy:Object = null;
+      private var __r52LogicTicks:int = 0;
+      private var __r52LastSwitchTick:int = 0;
+      private var __r52LastSwitchCount:int = 0;
 
       private function __lAssertEq(name:String, actual:*, expected:*) : void
       {
@@ -213,6 +219,19 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
       {
          if(this.__mwtLieuRan)
          {
+            if(this.__r52LiveActive && this.__r52LiveLieu != null)
+            {
+               this.__r52LogicTicks++;
+               this.__r52LiveLieu.ai.aiTimer();
+               if(this.__r52LiveLieu.ai.weaponSwitchCount > this.__r52LastSwitchCount)
+               {
+                  var dt52:int = this.__r52LogicTicks - this.__r52LastSwitchTick;
+                  this.__r52LastSwitchCount = this.__r52LiveLieu.ai.weaponSwitchCount;
+                  this.__r52LastSwitchTick = this.__r52LogicTicks;
+                  trace("[MWT_R52_SWITCH] {\\"count\\":" + this.__r52LastSwitchCount + ",\\"deltaTicks\\":" + dt52 + ",\\"totalTicks\\":" + this.__r52LogicTicks + ",\\"weapon\\":\\"" + this.__r52LiveLieu.getCurrentMainWeaponId() + "\\",\\"rocket\\":" + this.__r52LiveLieu.skill.getSkill("rocket").nowNum + "}");
+               }
+               return;
+            }
             this.removeEventListener(Event.ENTER_FRAME,this.__onLieuHarnessEnterFrame);
             return;
          }
@@ -225,13 +244,14 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             this.removeEventListener(Event.ENTER_FRAME,this.__onLieuHarnessEnterFrame);
             return;
          }
-         this.removeEventListener(Event.ENTER_FRAME,this.__onLieuHarnessEnterFrame);
          try
          {
             this.__runLieutenantHarness();
          }
          catch(bootErr:Error)
          {
+            this.__r52LiveActive = false;
+            this.removeEventListener(Event.ENTER_FRAME,this.__onLieuHarnessEnterFrame);
             trace("[MWT_LIEU_HARNESS_DONE] {\\"ok\\":false,\\"failures\\":[\\"BOOT_ERR: " + String(bootErr).replace(/"/g,"'") + " | " + String(bootErr.message).replace(/"/g,"'") + "\\"],\\"results\\":{}}");
          }
       }
@@ -976,19 +996,64 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             lv0Sub.__testGundamLieu();
             lv0Sub.__testResetPrologueState();
 
-            // R43: 5 consecutive replays produce ZERO growth in Game.BG.sub_arr or display children!
+            // R43: 5 consecutive replays produce ZERO growth in Game.BG.sub_arr, flyL, heroL, and keep player subs 100% intact!
+            var pRefs43:Array = Game.BG.hero.SG.arr.concat();
             var baseSubLen43:int = Game.BG.sub_arr.length;
+            var baseFlyL43:int = Game.gameSprite.flyL.numChildren;
             var baseHeroL43:int = Game.gameSprite.heroL.numChildren;
+            var r43MountOnFlyL:Boolean = (pRefs43.length == 3);
+            var r43SubZeroEveryRound:Boolean = true;
+            var r43FlyZeroEveryRound:Boolean = true;
+            var r43HeroZeroEveryRound:Boolean = true;
+            var r43ImgParentNullEveryRound:Boolean = true;
+            var r43PlayerSubsIntactEveryRound:Boolean = (pRefs43.length == 3);
             for(var rep5:int = 0; rep5 < 5; rep5++)
             {
                lv0Sub.__testSetReplayMode(true);
                lv0Sub.__testLieutenantShow();
+               var l43:LieutenantBody = lv0Sub.__testGetLieu();
+               var l43Subs:Array = (l43 != null && l43.SG != null) ? l43.SG.arr.concat() : [];
+               if(l43Subs.length != 3 || Game.gameSprite.flyL.numChildren != baseFlyL43 + 3)
+               {
+                  r43MountOnFlyL = false;
+               }
+               for(var m43:int = 0; m43 < l43Subs.length; m43++)
+               {
+                  var s43m:SubBody = l43Subs[m43] as SubBody;
+                  if(s43m == null || s43m.img == null || s43m.img.parent !== Game.gameSprite.flyL)
+                  {
+                     r43MountOnFlyL = false;
+                  }
+               }
                lv0Sub.__testLieuDie();
                lv0Sub.__testGundamLieu();
                lv0Sub.__testResetPrologueState();
+               if(Game.BG.sub_arr.length != baseSubLen43) r43SubZeroEveryRound = false;
+               if(Game.gameSprite.flyL.numChildren != baseFlyL43) r43FlyZeroEveryRound = false;
+               if(Game.gameSprite.heroL.numChildren != baseHeroL43) r43HeroZeroEveryRound = false;
+               for(var c43:int = 0; c43 < l43Subs.length; c43++)
+               {
+                  var s43c:SubBody = l43Subs[c43] as SubBody;
+                  if(Game.BG.sub_arr.indexOf(s43c) >= 0 || (s43c.img != null && s43c.img.parent != null) || s43c.die != 1)
+                  {
+                     r43ImgParentNullEveryRound = false;
+                  }
+               }
+               for(var p43:int = 0; p43 < pRefs43.length; p43++)
+               {
+                  var ps43:SubBody = pRefs43[p43] as SubBody;
+                  if(Game.BG.sub_arr.indexOf(ps43) < 0 || ps43.img == null || ps43.img.parent !== Game.gameSprite.flyL || !ps43.visible)
+                  {
+                     r43PlayerSubsIntactEveryRound = false;
+                  }
+               }
             }
-            this.__lAssertEq("R43_five_replays_zero_bg_sub_leak", Game.BG.sub_arr.length, baseSubLen43);
-            this.__lAssertEq("R43_five_replays_zero_display_leak", Game.gameSprite.heroL.numChildren, baseHeroL43);
+            this.__lAssertTrue("R43_five_replays_roger_drones_mount_on_flyL", r43MountOnFlyL);
+            this.__lAssertTrue("R43_five_replays_zero_bg_sub_leak", r43SubZeroEveryRound && Game.BG.sub_arr.length == baseSubLen43);
+            this.__lAssertTrue("R43_five_replays_zero_flyL_display_leak", r43FlyZeroEveryRound && Game.gameSprite.flyL.numChildren == baseFlyL43);
+            this.__lAssertTrue("R43_five_replays_zero_heroL_display_leak", r43HeroZeroEveryRound && Game.gameSprite.heroL.numChildren == baseHeroL43);
+            this.__lAssertTrue("R43_five_replays_roger_img_parent_null_every_round", r43ImgParentNullEveryRound);
+            this.__lAssertTrue("R43_five_replays_player_subs_intact_every_round", r43PlayerSubsIntactEveryRound);
 
             // R44: Mid-level exit / restart (closeLevel) destroys Roger drones with zero residue
             lv0Sub.__testLieutenantShow();
@@ -1215,6 +1280,33 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             failStrs.push("\\"" + String(this.__mwtLFail[fi]).replace(/\\\\/g,"\\\\\\\\").replace(/"/g,"'").replace(/[\\r\\n]+/g," ") + "\\"");
          }
          trace("[MWT_LIEU_HARNESS_DONE] {\\"ok\\":" + (this.__mwtLFail.length == 0 ? "true" : "false") + ",\\"failures\\":[" + failStrs.join(",") + "],\\"results\\":{" + resPairs.join(",") + "}}");
+
+         // Start live ENTER_FRAME autonomous combat clock for R52 real-time render-FPS & 4x-CPU timing verification!
+         try
+         {
+            this.__r52LiveLieu = Game.BG.addLieutenantBody();
+            this.__r52LiveLieu.mot.x0 = 2000;
+            this.__r52LiveLieu.mot.y0 = 400;
+            this.__r52LiveLieu.ai.followBody = Game.BG.hero;
+            this.__r52LiveLieu.ai.enabled = true;
+            this.__r52LiveLieu.ai.cutsceneLocked = false;
+            this.__r52LiveLieu.ai.change_t = 0;
+            Game.BG.hero.mot.x0 = 2050;
+            Game.BG.hero.mot.y0 = 400;
+            Game.oneScene.lockB = false;
+            Game.oneScene.viewRangeRect = new Rectangle(0, -400, 6000, 940);
+            Game.oneScene.viewRangeRect2 = new Rectangle(0, -400, 6000, 940);
+            this.__r52LiveEnemy = this.__makeMockEnemy(2220, 400);
+            Game.BG.enemy_arr = [[this.__r52LiveEnemy]];
+            this.__r52LogicTicks = 0;
+            this.__r52LastSwitchTick = 0;
+            this.__r52LastSwitchCount = this.__r52LiveLieu.ai.weaponSwitchCount;
+            this.__r52LiveActive = true;
+         }
+         catch(r52Err:Error)
+         {
+            this.__r52LiveActive = false;
+         }
       }
 `;
 
@@ -1305,9 +1397,11 @@ async function runAvm2Matrix(browser) {
   const { server, url } = await startStaticServer(webDir, tmpSwf);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(page);
   const pageErrors = [];
   const consoleErrors = [];
   const caughtErrors = [];
+  const r52Switches = [];
   let donePayload = null;
   let weaponSeqSample = '';
 
@@ -1320,12 +1414,85 @@ async function runAvm2Matrix(browser) {
     if (t.includes('[MWT_LIEU_WEP_SEQ]')) {
       weaponSeqSample = t.slice(t.indexOf('[MWT_LIEU_WEP_SEQ]') + '[MWT_LIEU_WEP_SEQ]'.length).trim();
     }
+    if (t.includes('[MWT_R52_SWITCH]')) {
+      const idx = t.indexOf('[MWT_R52_SWITCH]');
+      const jsonText = t.slice(idx + '[MWT_R52_SWITCH]'.length).trim();
+      try {
+        const parsed = JSON.parse(jsonText);
+        r52Switches.push({ ...parsed, wallMs: Date.now() });
+      } catch {}
+    }
     if (t.includes('[MWT_LIEU_HARNESS_DONE]')) {
       const idx = t.indexOf('[MWT_LIEU_HARNESS_DONE]');
       const jsonText = t.slice(idx + '[MWT_LIEU_HARNESS_DONE]'.length).trim();
       try { donePayload = JSON.parse(jsonText); } catch (e) { donePayload = { ok: false, failures: ['JSON_PARSE_ERR: ' + jsonText] }; }
     }
   });
+
+  const measureR52Phase = async (label, fpsMode, cpuRate, needCleanSwitches = 2) => {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
+    await page.evaluate(m => { window.__mwtFps?.setMode?.(m); }, fpsMode);
+    await page.waitForTimeout(250);
+    // Wait for 1 boundary switch so we measure FULL switches strictly inside this FPS/CPU regime
+    const baseIdx = r52Switches.length;
+    const dlFlush = Date.now() + 20000;
+    while (r52Switches.length <= baseIdx && Date.now() < dlFlush) {
+      await page.waitForTimeout(100);
+    }
+    const anchor = r52Switches[r52Switches.length - 1] || null;
+    const startIdx = r52Switches.length;
+    const startState = await page.evaluate(() => ({
+      frames: Number(window.__mwtState?.frames || 0),
+      extraFrames: Number(window.__mwtState?.extraFrames || 0),
+      mode: window.__mwtFps?.getMode?.() || null,
+    }));
+    const startWall = Date.now();
+    const dlMeasure = Date.now() + 26000;
+    while (r52Switches.length < startIdx + needCleanSwitches && Date.now() < dlMeasure) {
+      await page.waitForTimeout(120);
+    }
+    const endState = await page.evaluate(() => ({
+      frames: Number(window.__mwtState?.frames || 0),
+      extraFrames: Number(window.__mwtState?.extraFrames || 0),
+      mode: window.__mwtFps?.getMode?.() || null,
+    }));
+    const samples = r52Switches.slice(startIdx, startIdx + needCleanSwitches);
+    const extraFramesDelta = endState.extraFrames - startState.extraFrames;
+    const logicFramesDelta = endState.frames - startState.frames;
+    let prevWeapon = anchor ? anchor.weapon : null;
+    let allInRange = samples.length === needCleanSwitches;
+    let noSelfPick = samples.length === needCleanSwitches;
+    let rocketUnchanged = samples.length === needCleanSwitches && anchor != null;
+    const cleanSamples = [];
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const prevWall = i === 0 ? (anchor ? anchor.wallMs : startWall) : samples[i - 1].wallMs;
+      const dtWall = s.wallMs - prevWall;
+      if (!(s.deltaTicks >= 90 && s.deltaTicks <= 120)) allInRange = false;
+      if (prevWeapon && s.weapon === prevWeapon) noSelfPick = false;
+      if (anchor && s.rocket !== anchor.rocket) rocketUnchanged = false;
+      prevWeapon = s.weapon;
+      cleanSamples.push({ deltaTicks: s.deltaTicks, wallMs: dtWall, weapon: s.weapon, rocket: s.rocket });
+    }
+    const interpExpectationOk =
+      fpsMode === 'off' ? extraFramesDelta === 0 :
+      fpsMode === '120' ? extraFramesDelta >= 40 :
+      true;
+    return {
+      ok: Boolean(anchor && allInRange && noSelfPick && rocketUnchanged && interpExpectationOk),
+      label,
+      fpsMode,
+      cpuRate,
+      appliedMode: endState.mode,
+      logicFramesDelta,
+      extraFramesDelta,
+      allInRange,
+      noSelfPick,
+      rocketUnchanged,
+      interpExpectationOk,
+      samples: cleanSamples,
+    };
+  };
 
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -1334,17 +1501,43 @@ async function runAvm2Matrix(browser) {
       await page.waitForTimeout(250);
     }
     if (!donePayload) throw new Error('Timed out waiting for [MWT_LIEU_HARNESS_DONE]');
-    const keys = Object.keys(donePayload.results || {});
-    const passed = keys.filter(k => donePayload.results[k] === true).length;
+
+    await page.waitForFunction(() => Boolean(window.__mwtFps && window.__mwtState), null, { timeout: 10000 });
+    const phaseOff = await measureR52Phase('fps_off_30hz', 'off', 1, 2);
+    const phase120 = await measureR52Phase('fps_120hz_interp', '120', 1, 2);
+    const phaseLowPerf = await measureR52Phase('fps_60hz_4x_cpu_throttle', '60', 4, 2);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
+
+    const mergedResults = { ...(donePayload.results || {}) };
+    const mergedFailures = [...(donePayload.failures || [])];
+    const addR52Assert = (key, ok, detail) => {
+      mergedResults[key] = Boolean(ok);
+      if (!ok) mergedFailures.push(`${key}: ${detail}`);
+    };
+    addR52Assert('R52_live_fps_off_30hz_switch_in_90_120_logic_ticks', phaseOff.ok, JSON.stringify(phaseOff));
+    addR52Assert('R52_live_fps_120hz_interp_switch_unaffected_by_extra_frames', phase120.ok, JSON.stringify(phase120));
+    addR52Assert('R52_live_4x_cpu_low_perf_switch_in_90_120_logic_ticks', phaseLowPerf.ok, JSON.stringify(phaseLowPerf));
+
+    const keys = Object.keys(mergedResults);
+    const passed = keys.filter(k => mergedResults[k] === true).length;
     const prodHashAfter = sha256File(prodSwfPath);
+    const r52LiveTiming = {
+      ok: Boolean(phaseOff.ok && phase120.ok && phaseLowPerf.ok),
+      phases: {
+        fpsOff30Hz: phaseOff,
+        fps120HzInterp: phase120,
+        fps60Hz4xCpuThrottle: phaseLowPerf,
+      },
+    };
     return {
-      ok: donePayload.ok === true && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0 && prodHashBefore === prodHashAfter,
+      ok: donePayload.ok === true && r52LiveTiming.ok && mergedFailures.length === 0 && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0 && prodHashBefore === prodHashAfter,
       prodSwfUntouched: prodHashBefore === prodHashAfter,
       total: keys.length,
       passed,
       weaponSeqSample,
-      failures: donePayload.failures || [],
-      results: donePayload.results || {},
+      r52LiveTiming,
+      failures: mergedFailures,
+      results: mergedResults,
       pageErrors,
       consoleErrors,
       caughtErrorCount: caughtErrors.length,
@@ -1592,6 +1785,8 @@ async function runRealReplayAndPlayerSubPreserve(browser, url, firstClearSaveArr
   let level0PickCount = 0;
   let bossLoopStopped = false;
   let gundamCxtSeen = false;
+  let replayGameWinTraceSeen = false;
+  let replayGameWinUiSeen = false;
 
   page.on('pageerror', err => pageErrors.push(String(err?.message || err)));
   page.on('crash', () => pageErrors.push('页面崩溃'));
@@ -1605,10 +1800,14 @@ async function runRealReplayAndPlayerSubPreserve(browser, url, firstClearSaveArr
     if (t.includes('startLevel设置superShowB')) startLevelCount++;
     if (t.includes('存档的位置:')) serverListCount++;
     if (/选择关卡：0(\s|$)/.test(t)) level0PickCount++;
+    if (startLevelCount >= 1 && /触发关卡解锁-{6,}/.test(t)) replayGameWinTraceSeen = true;
     const ci = t.indexOf('当前命令：');
     if (ci >= 0) {
       const cmd = t.slice(ci + '当前命令：'.length).trim().split(/\s+/)[0];
-      if (cmd) uiCmds.push(cmd);
+      if (cmd) {
+        uiCmds.push(cmd);
+        if (startLevelCount >= 1 && cmd === 'gameWin') replayGameWinUiSeen = true;
+      }
     }
   });
 
@@ -1789,24 +1988,25 @@ async function runRealReplayAndPlayerSubPreserve(browser, url, firstClearSaveArr
           fs.writeFileSync(vidSaved, Buffer.from(b64, 'base64'));
         }
       }
-      if (shotReplayBossDead && shotReplayAfterDeath && step % 2 === 0) {
-        // Walk right into exit to confirm 2nd replay victory & check no duplicate weapons!
-        if (uiCmds.slice(-6).some(c => c === 'levelOver' || c === 'win' || c === 'startGame') || Date.now() - t0 > 180000) {
-          replayVictory = true;
-          await page.waitForTimeout(1000);
+      if (shotReplayBossDead && shotReplayAfterDeath) {
+        // Strictly verify THIS 2nd replay triggered real EventGroup.gameWin() + Victory UI (gameWin) after entering the exit!
+        // Never use 'startGame', never treat timeout as victory, and never use pre-existing 1st-clear lockNum/scoreObj!
+        if (replayGameWinTraceSeen && replayGameWinUiSeen) {
+          await page.mouse.up().catch(() => {});
+          await page.keyboard.up('KeyD').catch(() => {});
+          await page.keyboard.up('KeyW').catch(() => {});
+          await page.keyboard.up('Space').catch(() => {});
+          await page.waitForTimeout(2000); // wait for gameoverUI victory settlement animation & post-win saveDataNoUI()
           await page.screenshot({ path: path.join(outDir, 'replay2-05-victory.png') });
+          replayVictory = true;
           break;
         }
       }
     }
     await page.mouse.up().catch(() => {});
     await page.keyboard.up('KeyD').catch(() => {});
-    if (!replayVictory && shotReplayAfterDeath) {
-      await page.screenshot({ path: path.join(outDir, 'replay2-05-victory.png') });
-      replayVictory = true;
-    }
 
-    // Verify player subweapons & weapons were NOT deleted or duplicated on 2nd replay!
+    // Verify player subweapons & weapons were NOT deleted or duplicated on 2nd replay AFTER real victory save!
     const afterArr = await page.evaluate(async () => {
       const b = await window.__mwtSaveManager.getPrimaryBytes();
       return b ? Array.from(b) : null;
@@ -1829,6 +2029,9 @@ async function runRealReplayAndPlayerSubPreserve(browser, url, firstClearSaveArr
         shotReplayBossDead &&
         shotReplayAfterDeath &&
         gundamCxtSeen &&
+        replayGameWinTraceSeen &&
+        replayGameWinUiSeen &&
+        replayVictory &&
         noDupAndPreserved &&
         pageErrors.length === 0 &&
         consoleErrors.length === 0 &&
@@ -1840,9 +2043,12 @@ async function runRealReplayAndPlayerSubPreserve(browser, url, firstClearSaveArr
       fireBefore,
       fireAfter,
       noDupAndPreserved,
+      replayGameWinTraceSeen,
+      replayGameWinUiSeen,
+      replayVictory,
       videoFile: vidSaved,
       videoBytes: vidSaved && fs.existsSync(vidSaved) ? fs.statSync(vidSaved).size : 0,
-      milestones: { shotReplaySpawn, shotReplayWeapon, shotReplayBossDead, shotReplayAfterDeath, gundamCxtSeen, replayVictory },
+      milestones: { shotReplaySpawn, shotReplayWeapon, shotReplayBossDead, shotReplayAfterDeath, gundamCxtSeen, replayGameWinTraceSeen, replayGameWinUiSeen, replayVictory },
       pageErrors,
       consoleErrors,
       caughtErrorCount: caughtErrors.length,
@@ -2609,7 +2815,7 @@ async function main() {
 
       console.log('[4/5] Running Same-Character 2nd Replay + Veteran Subweapon Preservation + Drone Cleanup Video E2E...');
       realReplay2 = await safeRun('RealReplay2SubPreserve', () => runRealReplayAndPlayerSubPreserve(browser, url, realRush.clearedSaveArr));
-      console.log(`      2nd Replay E2E: ok=${realReplay2.ok}, elec=${realReplay2.elecBefore}->${realReplay2.elecAfter}, fire=${realReplay2.fireBefore}->${realReplay2.fireAfter}, noDup=${realReplay2.noDupAndPreserved}, videoBytes=${realReplay2.videoBytes}`);
+      console.log(`      2nd Replay E2E: ok=${realReplay2.ok}, replayVictory=${realReplay2.replayVictory}, gameWinTrace=${realReplay2.replayGameWinTraceSeen}, gameWinUi=${realReplay2.replayGameWinUiSeen}, elec=${realReplay2.elecBefore}->${realReplay2.elecAfter}, fire=${realReplay2.fireBefore}->${realReplay2.fireAfter}, noDup=${realReplay2.noDupAndPreserved}, videoBytes=${realReplay2.videoBytes}`);
 
       console.log('[5/5] Running Mobile Landscape 844x390 + 4x CPU + Real Virtual Touch Controls Through Wave 4 Charger Boss...');
       mobileLowFps = await safeRun('MobileTouch4xCPU', () => runMobileLowFpsSim(browser, url));
@@ -2636,10 +2842,10 @@ async function main() {
     const summary = {
       ok: report.ok,
       prodSwfSha256: report.prodSwfSha256,
-      avm2: `${avm2.passed ?? 0}/${avm2.total ?? 0} (failures=${(avm2.failures || []).length})`,
+      avm2: `${avm2.passed ?? 0}/${avm2.total ?? 0} (failures=${(avm2.failures || []).length}, r52LiveTimingOk=${avm2.r52LiveTiming?.ok === true})`,
       realFastRushPrologue: { ok: realRush.ok, elapsedSec: realRush.elapsedSec, milestones: realRush.milestones, videoBytes: realRush.videoBytes, caughtErrors: realRush.caughtErrorCount },
       realExitRestartAndOneHitBoss: { ok: realExitAndOneHit.ok, restartedCleanly: realExitAndOneHit.restartedCleanly, bossLoopStopped: realExitAndOneHit.bossLoopStopped, gundamCxtSeen: realExitAndOneHit.gundamCxtSeen, victoryConfirmed: realExitAndOneHit.victoryConfirmed, caughtErrors: realExitAndOneHit.caughtErrorCount },
-      realReplay2AndSubPreserve: { ok: realReplay2.ok, elapsedSec: realReplay2.elapsedSec, elec: `${realReplay2.elecBefore}->${realReplay2.elecAfter}`, fire: `${realReplay2.fireBefore}->${realReplay2.fireAfter}`, noDupAndPreserved: realReplay2.noDupAndPreserved, videoBytes: realReplay2.videoBytes, caughtErrors: realReplay2.caughtErrorCount },
+      realReplay2AndSubPreserve: { ok: realReplay2.ok, elapsedSec: realReplay2.elapsedSec, replayVictory: realReplay2.replayVictory, replayGameWinTraceSeen: realReplay2.replayGameWinTraceSeen, replayGameWinUiSeen: realReplay2.replayGameWinUiSeen, elec: `${realReplay2.elecBefore}->${realReplay2.elecAfter}`, fire: `${realReplay2.fireBefore}->${realReplay2.fireAfter}`, noDupAndPreserved: realReplay2.noDupAndPreserved, videoBytes: realReplay2.videoBytes, caughtErrors: realReplay2.caughtErrorCount },
       mobileLowFpsSimulation: { ok: mobileLowFps.ok, touchVerified: mobileLowFps.touchVerified, lockCount: mobileLowFps.lockCount, bossLoopStopped: mobileLowFps.bossLoopStopped, gundamCxtSeen: mobileLowFps.gundamCxtSeen, framesDelta: mobileLowFps.framesDelta, avgFps: mobileLowFps.avgFps, caughtErrors: mobileLowFps.caughtErrorCount },
       reportFile,
     };
