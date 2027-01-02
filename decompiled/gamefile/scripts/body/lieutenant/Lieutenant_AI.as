@@ -108,6 +108,33 @@ package body.lieutenant
          return WEAPON_SWITCH_MIN_TICKS + int(Math.random() * (WEAPON_SWITCH_MAX_TICKS - WEAPON_SWITCH_MIN_TICKS + 1));
       }
       
+      public function resetNormalSwitchTimer() : void
+      {
+         this.change_t = 0;
+         this.nextSwitchTicks = this.rollNextSwitchTicks();
+      }
+      
+      public function applyZoneWeapon(weaponId:String) : Boolean
+      {
+         if(this.BB == null || this.BB.die > 0 || weaponId == null || weaponId == "")
+         {
+            return false;
+         }
+         var switched:Boolean = this.BB.equipWeaponIfDifferent(weaponId);
+         this.resetNormalSwitchTimer();
+         if(switched)
+         {
+            this.lastSwitchedWeapon = weaponId;
+            ++this.weaponSwitchCount;
+         }
+         if(this.weaponsActive && this.attackBody != null && !this.cutsceneLocked && this.enabled && this.isValidEnemy(this.attackBody))
+         {
+            this.BB.inMouseXY(this.attackBody.MX,this.attackBody.MY);
+            this.BB.attack.startAttack();
+         }
+         return switched;
+      }
+      
       public function resetRuntimeState() : void
       {
          this.scriptedAttackTarget = null;

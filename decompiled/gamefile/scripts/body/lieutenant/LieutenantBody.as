@@ -247,7 +247,13 @@ package body.lieutenant
             }
             sub0.die = 1;
             sub0.hide();
-            sub0.father = null;
+            // Keep sub0.father pointing to this LieutenantBody so any in-flight or delayed
+            // bullets / Proton_Impact explosions preserve Roger attribution and never pass null
+            // into enemy thorn-reflect or get misclassified as player HeroCarBody attacks.
+            if(sub0.father == null)
+            {
+               sub0.father = this;
+            }
             if(Game.BG != null && Game.BG.sub_arr != null)
             {
                idx = Game.BG.sub_arr.indexOf(sub0);
@@ -324,6 +330,20 @@ package body.lieutenant
             return this.armsDefine.id + "_lv" + String(this.armsDefine.level + 1);
          }
          return INITIAL_MAIN_WEAPON;
+      }
+      
+      public function equipWeaponIfDifferent(weaponId:String) : Boolean
+      {
+         if(this._die > 0 || weaponId == null || weaponId == "")
+         {
+            return false;
+         }
+         if(this.getCurrentMainWeaponId() == weaponId)
+         {
+            return false;
+         }
+         this.changeArms(weaponId);
+         return true;
       }
       
       public function changeArms(id0:String, level0:int = 0) : *

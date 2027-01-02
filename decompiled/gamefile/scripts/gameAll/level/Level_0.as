@@ -40,6 +40,12 @@ package gameAll.level
       private var chargerDialogueStarted:Boolean = false;
 
       private var chargerDefeated:Boolean = false;
+
+      private var zone2WeaponApplied:Boolean = false;
+
+      private var zone3WeaponApplied:Boolean = false;
+
+      private var zone4WeaponApplied:Boolean = false;
       
       public function Level_0()
       {
@@ -154,6 +160,46 @@ package gameAll.level
          this.chargerSpawned = false;
          this.chargerDialogueStarted = false;
          this.chargerDefeated = false;
+         this.zone2WeaponApplied = false;
+         this.zone3WeaponApplied = false;
+         this.zone4WeaponApplied = false;
+      }
+
+      private function applyZoneWeaponOnce(zoneKey:String, weaponId:String) : Boolean
+      {
+         if(this.lieu == null || this.lieu.die > 0 || this.lieu.ai == null)
+         {
+            return false;
+         }
+         if(zoneKey == "enemy2")
+         {
+            if(this.zone2WeaponApplied)
+            {
+               return false;
+            }
+            this.zone2WeaponApplied = true;
+         }
+         else if(zoneKey == "enemy3")
+         {
+            if(this.zone3WeaponApplied)
+            {
+               return false;
+            }
+            this.zone3WeaponApplied = true;
+         }
+         else if(zoneKey == "enemy4")
+         {
+            if(this.zone4WeaponApplied)
+            {
+               return false;
+            }
+            this.zone4WeaponApplied = true;
+         }
+         else
+         {
+            return false;
+         }
+         return this.lieu.ai.applyZoneWeapon(weaponId);
       }
 
       override public function closeLevel() : *
@@ -664,6 +710,7 @@ package gameAll.level
          lieu0.speedUp(0.4);
          BG.allEnemyAttackHero(lieu0);
          this.lieu = lieu0;
+         this.applyZoneWeaponOnce("enemy2","soya_lv6");
          this.state = "lieuShow";
       }
       
@@ -860,6 +907,7 @@ package gameAll.level
          this.state = "chargerShow";
          if(this.lieu != null && this.lieu.die == 0)
          {
+            this.applyZoneWeaponOnce("enemy4","amplitude_lv3");
             this.lieu.haltForCutscene();
             if(Game.oneScene != null && Game.oneScene.lockB && Game.oneScene.viewRangeRect2 != null)
             {
@@ -888,6 +936,10 @@ package gameAll.level
          {
             addOnceFun(this.lieutenantShow,9 / 5);
          }
+         else if(id0 == "enemy3")
+         {
+            this.applyZoneWeaponOnce("enemy3","microwave_lv3");
+         }
          else if(id0 == "enemy4")
          {
             Game.oneScene.showScreenEffect();
@@ -898,6 +950,7 @@ package gameAll.level
             this.chargerDefeated = false;
             if(this.lieu != null && this.lieu.die == 0)
             {
+               this.applyZoneWeaponOnce("enemy4","amplitude_lv3");
                this.lieu.mot.viewB = false;
                this.lieu.ai.cutsceneLocked = true;
                this.lieu.ai.enabled = false;
