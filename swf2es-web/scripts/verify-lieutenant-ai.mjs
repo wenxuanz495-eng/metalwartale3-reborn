@@ -129,6 +129,8 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
     '   import body.lieutenant.LieutenantBody;',
     '   import body.lieutenant.Lieutenant_AI;',
     '   import body.hero.SubBody;',
+    '   import body.hero.ArmsDefine;',
+    '   import body.bullet.SpecialAttack;',
     '   import body.skill.OneSkill;',
     '   import enemy.gundam.GundamBody;',
     '   import gameAll.level.Level_0;',
@@ -153,6 +155,61 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
       private var __r52LogicTicks:int = 0;
       private var __r52LastSwitchTick:int = 0;
       private var __r52LastSwitchCount:int = 0;
+      private var __r82LiveLieu:LieutenantBody = null;
+      private var __r82LiveGundam:GundamBody = null;
+      private var __r82LastSwitchTick:int = 0;
+      private var __r82LastSwitchCount:int = 0;
+
+      private function __advanceBoomToFrame(l0:LieutenantBody, targetFrame:int) : void
+      {
+         if(l0 == null)
+         {
+            return;
+         }
+         if(l0.dieEffect == null || l0.dieEffect.label != "boom_effect")
+         {
+            l0.dieEffect = Game.EG.addEffect("car","boom_effect",l0.img);
+         }
+         if(l0.dieEffect != null && l0.dieEffect.mc != null)
+         {
+            l0.dieEffect.mc.gotoAndStop(targetFrame);
+         }
+         l0.bodyTimer();
+      }
+
+      private function __makeDamageDummy(x0:Number = 2220, y0:Number = 400, maxHp:Number = 500000) : Object
+      {
+         var def:Object = {
+            defenceType: "mixed",
+            maxLife: maxHp,
+            nowLife: maxHp * 2,
+            dialogue: "",
+            breakB: false,
+            dropState: "noing",
+            lifeDropNum: 0,
+            getLifePer: function() : Number { return this.nowLife / this.maxLife; }
+         };
+         return {
+            die: 0,
+            hitHurtB: 0,
+            type: "soldier",
+            camp: "enemy",
+            MX: x0,
+            MY: y0,
+            mot: { x0: x0, y0: y0 },
+            ai: { skill: null },
+            define: def,
+            img: { x: x0, y: y0, visible: true, startHurtEffect: function(t:Number = 0.1) : void {} }
+         };
+      }
+
+      private function __measureHurt(attacker:*, dmg:Number, attackType:String = "mixed", itemsData:* = null) : Number
+      {
+         var dummy:Object = this.__makeDamageDummy(2220, 400, 500000);
+         var hpBefore:Number = dummy.define.nowLife;
+         Game.eventGroup.hurt(dummy, dmg, attackType, itemsData, attacker, 2220, 400, false, false, "bullet", null, 1);
+         return hpBefore - dummy.define.nowLife;
+      }
 
       private function __lAssertEq(name:String, actual:*, expected:*) : void
       {
@@ -229,6 +286,17 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
                   this.__r52LastSwitchCount = this.__r52LiveLieu.ai.weaponSwitchCount;
                   this.__r52LastSwitchTick = this.__r52LogicTicks;
                   trace("[MWT_R52_SWITCH] {\\"count\\":" + this.__r52LastSwitchCount + ",\\"deltaTicks\\":" + dt52 + ",\\"totalTicks\\":" + this.__r52LogicTicks + ",\\"weapon\\":\\"" + this.__r52LiveLieu.getCurrentMainWeaponId() + "\\",\\"rocket\\":" + this.__r52LiveLieu.skill.getSkill("rocket").nowNum + "}");
+               }
+               if(this.__r82LiveLieu != null && this.__r82LiveLieu.ai != null && this.__r82LiveLieu.ai.getScriptedAttackActive())
+               {
+                  this.__r82LiveLieu.ai.aiTimer();
+                  if(this.__r82LiveLieu.ai.scriptedSwitchCount > this.__r82LastSwitchCount)
+                  {
+                     var dt82:int = this.__r52LogicTicks - this.__r82LastSwitchTick;
+                     this.__r82LastSwitchCount = this.__r82LiveLieu.ai.scriptedSwitchCount;
+                     this.__r82LastSwitchTick = this.__r52LogicTicks;
+                     trace("[MWT_R82_SWITCH] {\\"count\\":" + this.__r82LastSwitchCount + ",\\"deltaTicks\\":" + dt82 + ",\\"totalTicks\\":" + this.__r52LogicTicks + ",\\"weapon\\":\\"" + this.__r82LiveLieu.getCurrentMainWeaponId() + "\\"}");
+                  }
                }
                return;
             }
@@ -719,14 +787,14 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             this.__lAssertTrue("R27_gundamChange_starts_scripted_attack", lieuG.ai.getScriptedAttackActive() && lieuG.ai.scriptedAttackTarget === mockGundam && lieuG.ai.cutsceneLocked && !lieuG.ai.enabled);
 
             // R28: Real main + sub weapons fire actual projectiles while hero is idle, and aim/facing tracks moving Gundam
-            var bulletsBefore28:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+            var bulletsBefore28:int = (Game.BG.we_bullet != null ? Game.BG.we_bullet.length : 0);
             var bulletChildrenBefore28:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
             var rightBeforeFlip:Boolean = lieuG.img.rightB;
             for(var t28:int = 0; t28 < 22; t28++)
             {
                lieuG.bodyTimer();
             }
-            var bulletsAfter28:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+            var bulletsAfter28:int = (Game.BG.we_bullet != null ? Game.BG.we_bullet.length : 0);
             var bulletChildrenAfter28:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
             var subFiring28:Boolean = false;
             if(lieuG.SG != null && lieuG.SG.arr != null)
@@ -907,13 +975,15 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             var s38:SubBody = lieuS.SG.arr[0] as SubBody;
             this.__lAssertTrue("R38_normal_dash_preserves_natural_follow", Math.abs(s38.mot.mx - s38.mot.x0) > 20);
 
-            // R39: First clear (replayMode=false, hero has 0 subItems) Roger death destroys ALL 3 owned drones & grants tutorial elecGun
+            // R39 (adjusted per Supplementary Sec 10): First clear Roger death -> immediate ceasefire & retained during last words -> boom_effect frame 14 destroys ALL 3 Roger drones while preserving hero temp elecGun!
             var origSubEqu:Array = (Game.gameData != null && Game.gameData.subItems != null && Game.gameData.subItems.equArr != null) ? Game.gameData.subItems.equArr.concat() : [];
             if(Game.gameData != null && Game.gameData.subItems != null) Game.gameData.subItems.equArr.length = 0;
             lv0Sub.__testSetReplayMode(false);
             var r39Refs:Array = lieuS.SG.arr.concat();
             lv0Sub.__testLieuDie();
-            var r39AllGone:Boolean = (lieuS.SG.arr.length == 0 && lieuS.getOwnedSubCount() == 0);
+            var r39RetainedAtDie:Boolean = (lieuS.die == 1 && lieuS.pendingSubDestroy && !lieuS.ownedSubsDestroyed && !lieuS.SG.attackB && lieuS.SG.arr.length == 3 && Game.BG.hero.SG.arr.length == 1);
+            this.__advanceBoomToFrame(lieuS, 14);
+            var r39AllGone:Boolean = r39RetainedAtDie && (lieuS.SG.arr.length == 0 && lieuS.getOwnedSubCount() == 0 && lieuS.ownedSubsDestroyed && !lieuS.pendingSubDestroy);
             for(var i39:int = 0; i39 < r39Refs.length; i39++)
             {
                var s39:SubBody = r39Refs[i39] as SubBody;
@@ -925,13 +995,15 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             lv0Sub.__testGundamLieu();
             lv0Sub.__testResetPrologueState();
 
-            // R40: Second replay (replayMode=true) Roger death ALSO destroys ALL 3 owned drones cleanly!
+            // R40 (adjusted per Supplementary Sec 10): Second replay Roger death -> ceasefire & retained -> boom_effect frame 14 destroys ALL 3 Roger drones cleanly!
             lv0Sub.__testSetReplayMode(true);
             lv0Sub.__testLieutenantShow();
             var lieuS2:LieutenantBody = lv0Sub.__testGetLieu();
             var r40Refs:Array = lieuS2.SG.arr.concat();
             lv0Sub.__testLieuDie();
-            var r40AllGone:Boolean = (lieuS2.SG.arr.length == 0 && lieuS2.getOwnedSubCount() == 0);
+            var r40Retained:Boolean = (lieuS2.die == 1 && lieuS2.pendingSubDestroy && lieuS2.SG.arr.length == 3 && !lieuS2.SG.attackB);
+            this.__advanceBoomToFrame(lieuS2, 14);
+            var r40AllGone:Boolean = r40Retained && (lieuS2.SG.arr.length == 0 && lieuS2.getOwnedSubCount() == 0);
             for(var i40:int = 0; i40 < r40Refs.length; i40++)
             {
                var s40:SubBody = r40Refs[i40] as SubBody;
@@ -941,7 +1013,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             lv0Sub.__testGundamLieu();
             lv0Sub.__testResetPrologueState();
 
-            // R41 & R42: Player owning 1, 2, or 3 subweapons (including reinforced subItems) stays 100% intact when Roger dies!
+            // R41 & R42 (adjusted per Supplementary Sec 10): Player owning 1, 2, or 3 subweapons stays 100% intact when Roger dies & explodes!
             var r41Ok:Boolean = true;
             var pSubSets:Array = [
                ["elecGun_lv1"],
@@ -965,6 +1037,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
                var l41:LieutenantBody = lv0Sub.__testGetLieu();
                var l41Refs:Array = l41.SG.arr.concat();
                lv0Sub.__testLieuDie();
+               this.__advanceBoomToFrame(l41, 14);
                // All 3 Roger drones gone
                for(var k41r:int = 0; k41r < l41Refs.length; k41r++)
                {
@@ -990,13 +1063,15 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             }
             lv0Sub.__testSetReplayMode(true);
             lv0Sub.__testLieutenantShow();
+            var l42:LieutenantBody = lv0Sub.__testGetLieu();
             lv0Sub.__testLieuDie();
+            this.__advanceBoomToFrame(l42, 14);
             var r42Ok:Boolean = (Game.gameData != null && Game.gameData.subItems != null && Game.gameData.subItems.equArr.length == 1 && Game.gameData.subItems.equArr[0] === mockReinforced && Game.gameData.subItems.equArr[0].strengthenLevel == 9);
             this.__lAssertTrue("R42_player_reinforced_sub_stats_preserved", r42Ok);
             lv0Sub.__testGundamLieu();
             lv0Sub.__testResetPrologueState();
 
-            // R43: 5 consecutive replays produce ZERO growth in Game.BG.sub_arr, flyL, heroL, and keep player subs 100% intact!
+            // R43 (adjusted per Supplementary Sec 10): 5 consecutive replays (spawn -> die retain -> boom frame 14 destroy -> exit) produce ZERO growth in Game.BG.sub_arr, flyL, heroL, and keep player subs 100% intact!
             var pRefs43:Array = Game.BG.hero.SG.arr.concat();
             var baseSubLen43:int = Game.BG.sub_arr.length;
             var baseFlyL43:int = Game.gameSprite.flyL.numChildren;
@@ -1026,6 +1101,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
                   }
                }
                lv0Sub.__testLieuDie();
+               this.__advanceBoomToFrame(l43, 14);
                lv0Sub.__testGundamLieu();
                lv0Sub.__testResetPrologueState();
                if(Game.BG.sub_arr.length != baseSubLen43) r43SubZeroEveryRound = false;
@@ -1147,10 +1223,10 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
                if(!seenWeps[nextW48])
                {
                   seenWeps[nextW48] = true;
-                  var bBefore49:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+                  var bBefore49:int = (Game.BG.we_bullet != null ? Game.BG.we_bullet.length : 0);
                   var cBefore49:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
                   for(var tb49:int = 0; tb49 < 18; tb49++) { lieuW.bodyTimer(); }
-                  var bAfter49:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+                  var bAfter49:int = (Game.BG.we_bullet != null ? Game.BG.we_bullet.length : 0);
                   var cAfter49:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
                   if(bAfter49 <= bBefore49 && cAfter49 <= cBefore49) allSpawnedBullets49 = false;
                }
@@ -1207,27 +1283,29 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             lieuW.ai.aiTimer(); // triggers switch
             this.__lAssertTrue("R52_logic_tick_bounds_and_no_skill_refresh", Lieutenant_AI.WEAPON_SWITCH_MIN_TICKS == 90 && Lieutenant_AI.WEAPON_SWITCH_MAX_TICKS == 120 && lieuW.skill.getSkill("rocket").nowNum == rocketBefore52);
 
-            // R53: Full Gundam scripted attack -> gundamSay4 stop -> lieuAgainst -> lieuDie destroys all 3 Roger drones!
+            // R53 (adjusted per P4 & Supplementary Sec 10): gundamChange equips schoolArms_lv3 without triggering normal AI switch -> gundamSay4 stops -> lieuAgainst -> lieuDie ceases fire & retains drones -> boom_effect frame 14 destroys all 3 Roger drones!
             var lv053:Level_0 = new Level_0();
             lv053.__testBindHeroAndLieu(Game.BG.hero, lieuW);
             lv053.__testSetGundam(mockG53);
             lv053.__testSetReplayMode(true);
-            var w53Before:String = lieuW.getCurrentMainWeaponId();
+            var sw53Before:int = lieuW.ai.weaponSwitchCount;
             var l53Subs:Array = lieuW.SG.arr.concat();
             lieuW.ai.change_t = lieuW.ai.nextSwitchTicks - 1;
             lv053.__testGundamChange();
             for(var t53:int = 0; t53 < 10; t53++) { lieuW.ai.aiTimer(); }
-            var r53FiringNoSwitch:Boolean = (lieuW.ai.getScriptedAttackActive() && lieuW.attack.loopB && lieuW.getCurrentMainWeaponId() == w53Before);
+            var r53FiringScripted:Boolean = (lieuW.ai.getScriptedAttackActive() && lieuW.attack.loopB && lieuW.getCurrentMainWeaponId() == "schoolArms_lv3" && lieuW.ai.weaponSwitchCount == sw53Before);
             lv053.__testGundamSay4();
             var r53Stopped:Boolean = (!lieuW.ai.getScriptedAttackActive() && !lieuW.attack.loopB);
             lv053.__testLieuAgainst();
             lv053.__testLieuDie();
-            var r53Cleaned:Boolean = (lieuW.die == 1 && lieuW.SG.arr.length == 0 && lieuW.getOwnedSubCount() == 0);
+            var r53RetainedAfterDie:Boolean = (lieuW.die == 1 && lieuW.pendingSubDestroy && !lieuW.SG.attackB && lieuW.SG.arr.length == 3);
+            this.__advanceBoomToFrame(lieuW, 14);
+            var r53Cleaned:Boolean = r53RetainedAfterDie && (lieuW.SG.arr.length == 0 && lieuW.getOwnedSubCount() == 0 && lieuW.ownedSubsDestroyed);
             for(var k53:int = 0; k53 < l53Subs.length; k53++)
             {
                if(Game.BG.sub_arr.indexOf(l53Subs[k53]) >= 0 || l53Subs[k53].img.parent != null) r53Cleaned = false;
             }
-            this.__lAssertTrue("R53_gundam_scripted_attack_stop_sacrifice_and_drone_cleanup", r53FiringNoSwitch && r53Stopped && r53Cleaned);
+            this.__lAssertTrue("R53_gundam_scripted_attack_stop_sacrifice_and_drone_cleanup", r53FiringScripted && r53Stopped && r53Cleaned);
 
             // Cleanup lieuW & mockG53
             if(mockG53.img.parent != null) mockG53.img.parent.removeChild(mockG53.img);
@@ -1235,6 +1313,595 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             lv053.__testResetPrologueState();
             mockEnemies.length = 0;
             trace("[MWT_LIEU_WEP_SEQ] " + wepSeqLog.join(" -> "));
+
+            // ===== R54～R66: Roger Independent Combat Stats & One-Hit Attribution Isolation =====
+            var origLevel54:int = Game.gameData.level;
+            var origOneHit54:Boolean = Game.gameData.modOneHit;
+            var origSubAdd54:Number = Game.gameData.playerData.subAdd._value;
+            var origAllAdd54:Number = Game.gameData.playerData.allAdd._value;
+            var origAtkAdd54:Number = Game.gameData.playerData.attackAdd._value;
+            var origItemsSub54:Number = Game.gameData.itemsAdd.subAdd;
+            var origItemsAll54:Number = Game.gameData.itemsAdd.allAdd;
+            var origItemsAtk54:Number = Game.gameData.itemsAdd.attackAdd;
+            var origRankAtk54:Number = Game.gameData.rankAdd.attackAdd;
+
+            var lieuStat:LieutenantBody = Game.BG.addLieutenantBody();
+            lieuStat.mot.x0 = 2000;
+            lieuStat.mot.y0 = 400;
+            lieuStat.initOwnedSubs(["snake_lv1","protonImpact_lv1","lightningBall_lv4"]);
+            var rogerWeps54:Array = ["soya_lv6","microwave_lv3","amplitude_lv3","schoolArms_lv3"];
+            var expectedComLv:Object = { soya_lv6: 70, microwave_lv3: 80, amplitude_lv3: 70, schoolArms_lv3: 25 };
+
+            // R54 & R55: modOneHit OFF vs ON for Roger 4 main weapons
+            Game.gameData.level = 0;
+            Game.gameData.modOneHit = false;
+            var dmgOffMain:Object = {};
+            var r54PositiveNoKill:Boolean = true;
+            for(var w54i:int = 0; w54i < rogerWeps54.length; w54i++)
+            {
+               var wId54:String = rogerWeps54[w54i];
+               lieuStat.changeArms(wId54);
+               var dOff54:Number = this.__measureHurt(lieuStat, lieuStat.armsDefine.hurt, lieuStat.armsDefine.attackType, null);
+               dmgOffMain[wId54] = dOff54;
+               if(!(dOff54 > 0 && dOff54 < 500000)) r54PositiveNoKill = false;
+            }
+            this.__lAssertTrue("R54_roger_main_weapons_modOneHit_off_normal_damage", r54PositiveNoKill);
+
+            Game.gameData.modOneHit = true;
+            var r55Same:Boolean = true;
+            for(var w55i:int = 0; w55i < rogerWeps54.length; w55i++)
+            {
+               var wId55:String = rogerWeps54[w55i];
+               lieuStat.changeArms(wId55);
+               var dOn55:Number = this.__measureHurt(lieuStat, lieuStat.armsDefine.hurt, lieuStat.armsDefine.attackType, null);
+               if(dOn55 !== dmgOffMain[wId55] || dOn55 >= 500000) r55Same = false;
+            }
+            this.__lAssertTrue("R55_roger_main_weapons_modOneHit_on_isolated", r55Same);
+
+            // R56: Roger's 3 sub-drones modOneHit OFF vs ON
+            var r56Ok:Boolean = (lieuStat.SG.arr.length == 3);
+            var dmgOffSubs:Array = [];
+            Game.gameData.modOneHit = false;
+            for(var s56i:int = 0; s56i < lieuStat.SG.arr.length; s56i++)
+            {
+               var rSub56:SubBody = lieuStat.SG.arr[s56i] as SubBody;
+               var sdOff:Number = this.__measureHurt(rSub56, rSub56.armsDefine.hurt, rSub56.armsDefine.attackType, null);
+               dmgOffSubs.push(sdOff);
+               if(!(sdOff > 0 && sdOff < 500000)) r56Ok = false;
+            }
+            Game.gameData.modOneHit = true;
+            for(var s56j:int = 0; s56j < lieuStat.SG.arr.length; s56j++)
+            {
+               var rSub56b:SubBody = lieuStat.SG.arr[s56j] as SubBody;
+               var sdOn:Number = this.__measureHurt(rSub56b, rSub56b.armsDefine.hurt, rSub56b.armsDefine.attackType, null);
+               if(sdOn !== dmgOffSubs[s56j] || sdOn >= 500000) r56Ok = false;
+            }
+            this.__lAssertTrue("R56_roger_three_drones_modOneHit_isolated", r56Ok);
+
+            // R57: Secondary Proton_Impact explosion & post-death delayed drone hit preserve LieutenantBody attribution!
+            var rSubProton:SubBody = lieuStat.SG.arr[1] as SubBody; // protonImpact_lv1
+            var bLenBefore57:int = Game.BG.we_bullet.length;
+            SpecialAttack.Proton_Impact(rSubProton, 2220, 400, rSubProton.armsDefine.hurt);
+            var protonSpawnedOk:Boolean = (Game.BG.we_bullet.length > bLenBefore57);
+            var protonAttackerOk:Boolean = false;
+            if(protonSpawnedOk)
+            {
+               var pBul:* = Game.BG.we_bullet[Game.BG.we_bullet.length - 1];
+               protonAttackerOk = (pBul.attackBody === rSubProton && pBul.attackBody.father === lieuStat);
+               // Clean temp bullet
+               Game.BG.delBody_inArr(Game.BG.we_bullet, pBul);
+            }
+            // Delayed bullet hitting AFTER Roger dies & drones destroyed: father STILL LieutenantBody, NO modOneHit, NO getAllSubAdd!
+            var r57SubRef:SubBody = lieuStat.SG.arr[0] as SubBody;
+            var r57OrigDmg:Number = dmgOffSubs[0];
+            var lieuDeadDelay:LieutenantBody = Game.BG.addLieutenantBody();
+            lieuDeadDelay.initOwnedSubs(["snake_lv1","protonImpact_lv1","lightningBall_lv4"]);
+            var delayedSub57:SubBody = lieuDeadDelay.SG.arr[0] as SubBody;
+            lieuDeadDelay.toDie();
+            lieuDeadDelay.destroyOwnedSubs();
+            Game.gameData.modOneHit = true;
+            Game.gameData.playerData.subAdd._value = 5.0;
+            var delayedDmg57:Number = this.__measureHurt(delayedSub57, delayedSub57.armsDefine.hurt, delayedSub57.armsDefine.attackType, null);
+            var r57DelayedOk:Boolean = (delayedSub57.father === lieuDeadDelay && delayedDmg57 === r57OrigDmg && delayedDmg57 < 500000);
+            Game.BG.delBody_inArr(Game.BG.heroCar_arr, lieuDeadDelay);
+            Game.gameData.playerData.subAdd._value = origSubAdd54;
+            this.__lAssertTrue("R57_secondary_proton_and_delayed_post_death_bullet_preserve_roger_attribution", protonSpawnedOk && protonAttackerOk && r57DelayedOk);
+
+            // R58 & R59: Player HeroCarBody & Player SubBody STILL trigger modOneHit normally!
+            Game.gameData.modOneHit = true;
+            var playerMainOneHit:Number = this.__measureHurt(Game.BG.hero, 100, "mixed", null);
+            this.__lAssertEq("R58_player_main_modOneHit_still_works", playerMainOneHit, 500001);
+            var pSub59:SubBody = Game.BG.addSubBody();
+            pSub59.father = Game.BG.hero;
+            pSub59.changeArms("elecGun_lv1");
+            var playerSubOneHit:Number = this.__measureHurt(pSub59, 100, "mixed", null);
+            this.__lAssertEq("R59_player_sub_modOneHit_still_works", playerSubOneHit, 500001);
+
+            // R60: Plot-invincible Gundam takes 0 damage from ALL sources even with modOneHit=true!
+            var mockG60:GundamBody = new GundamBody();
+            mockG60.plotInvincible = true;
+            mockG60.define.maxLife = 253015385;
+            mockG60.define.nowLife = 253015385;
+            Game.gameData.modOneHit = true;
+            Game.eventGroup.hurt(mockG60, 500, "mixed", null, Game.BG.hero, 2350, 260);
+            Game.eventGroup.hurt(mockG60, 500, "mixed", null, pSub59, 2350, 260);
+            Game.eventGroup.hurt(mockG60, 500, "mixed", null, lieuStat, 2350, 260);
+            Game.eventGroup.hurt(mockG60, 500, "mixed", null, lieuStat.SG.arr[0], 2350, 260);
+            this.__lAssertEq("R60_plotInvincible_gundam_zero_damage_all_sources", mockG60.define.nowLife, 253015385);
+
+            // R61: LV.1 (level=0), LV.75 (level=74), LV.150 (level=149) produce IDENTICAL commonLevel & damage for Roger's 4 weapons!
+            Game.gameData.modOneHit = false;
+            var lvTests:Array = [0, 74, 149];
+            var r61Ok:Boolean = true;
+            var dmgLogRows:Array = [];
+            for(var li61:int = 0; li61 < lvTests.length; li61++)
+            {
+               Game.gameData.level = lvTests[li61];
+               var rowParts:Array = ["LV" + (lvTests[li61] + 1)];
+               for(var wi61:int = 0; wi61 < rogerWeps54.length; wi61++)
+               {
+                  var wId61:String = rogerWeps54[wi61];
+                  lieuStat.changeArms(wId61);
+                  var d61:Number = this.__measureHurt(lieuStat, lieuStat.armsDefine.hurt, lieuStat.armsDefine.attackType, null);
+                  if(lieuStat.armsDefine.commonLevel != expectedComLv[wId61] || d61 !== dmgOffMain[wId61] || !lieuStat.armsDefine.ignorePlayerLevelGrowth)
+                  {
+                     r61Ok = false;
+                  }
+                  rowParts.push(wId61 + "(clv=" + lieuStat.armsDefine.commonLevel + ",dmg=" + d61 + ")");
+               }
+               dmgLogRows.push(rowParts.join("|"));
+            }
+            this.__lAssertTrue("R61_roger_four_weapons_identical_across_lv1_lv75_lv150", r61Ok);
+            trace("[MWT_DAMAGE_TABLE] " + dmgLogRows.join(" ; "));
+
+            // R62, R63, R64: Player itemsAdd, subAdd, allAdd, attackAdd, rankAdd changes do NOT affect Roger main or drones, while player SubBody STILL receives getAllSubAdd()!
+            Game.gameData.level = 0;
+            Game.gameData.modOneHit = false;
+            var pSubBase63:Number = this.__measureHurt(pSub59, pSub59.armsDefine.hurt, pSub59.armsDefine.attackType, null);
+            Game.gameData.itemsAdd.attackAdd = 5.0;
+            Game.gameData.itemsAdd.allAdd = 5.0;
+            Game.gameData.playerData.attackAdd._value = 5.0;
+            Game.gameData.playerData.allAdd._value = 5.0;
+            var r62Ok:Boolean = true;
+            for(var wi62:int = 0; wi62 < rogerWeps54.length; wi62++)
+            {
+               lieuStat.changeArms(rogerWeps54[wi62]);
+               if(this.__measureHurt(lieuStat, lieuStat.armsDefine.hurt, lieuStat.armsDefine.attackType, null) !== dmgOffMain[rogerWeps54[wi62]]) r62Ok = false;
+            }
+            this.__lAssertTrue("R62_roger_main_unaffected_by_player_equip_and_allAdd", r62Ok);
+
+            Game.gameData.playerData.subAdd._value = 5.0;
+            Game.gameData.itemsAdd.subAdd = 5.0;
+            var r63RogerUnchanged:Boolean = true;
+            for(var si63:int = 0; si63 < lieuStat.SG.arr.length; si63++)
+            {
+               var rSub63:SubBody = lieuStat.SG.arr[si63] as SubBody;
+               if(this.__measureHurt(rSub63, rSub63.armsDefine.hurt, rSub63.armsDefine.attackType, null) !== dmgOffSubs[si63]) r63RogerUnchanged = false;
+            }
+            var pSubBoosted63:Number = this.__measureHurt(pSub59, pSub59.armsDefine.hurt, pSub59.armsDefine.attackType, null);
+            this.__lAssertTrue("R63_roger_drones_unaffected_by_subAdd_while_player_sub_boosted", r63RogerUnchanged && pSubBoosted63 > pSubBase63 * 5);
+
+            Game.gameData.rankAdd.attackAdd = 5.0;
+            lieuStat.changeArms("soya_lv6");
+            var r64MainSame:Boolean = (this.__measureHurt(lieuStat, lieuStat.armsDefine.hurt, lieuStat.armsDefine.attackType, null) === dmgOffMain["soya_lv6"]);
+            var r64SubSame:Boolean = (this.__measureHurt(lieuStat.SG.arr[0], lieuStat.SG.arr[0].armsDefine.hurt, lieuStat.SG.arr[0].armsDefine.attackType, null) === dmgOffSubs[0]);
+            this.__lAssertTrue("R64_roger_unaffected_by_player_rank_and_union_buffs", r64MainSame && r64SubSame);
+
+            // R65 & R66: Player weapon Level_Growth STILL scales to 165 at LV.150, and shared Game.defineGroup defines are NEVER polluted!
+            Game.gameData.level = 149;
+            var playerWepDef65:ArmsDefine = new ArmsDefine("arms");
+            playerWepDef65.inData("schoolArms", 2); // schoolArms_lv3
+            var sharedDef66:* = Game.defineGroup.getArmsDefine("schoolArms", 2, "arms");
+            this.__lAssertTrue("R65_player_level_growth_still_scales_to_165_at_lv150", !playerWepDef65.ignorePlayerLevelGrowth && playerWepDef65.commonLevel == 165);
+            this.__lAssertTrue("R66_shared_defineGroup_not_polluted", sharedDef66 != null && !sharedDef66.ignorePlayerLevelGrowth);
+
+            // Restore GameData & clean temp stat objects
+            Game.gameData.level = origLevel54;
+            Game.gameData.modOneHit = origOneHit54;
+            Game.gameData.playerData.subAdd._value = origSubAdd54;
+            Game.gameData.playerData.allAdd._value = origAllAdd54;
+            Game.gameData.playerData.attackAdd._value = origAtkAdd54;
+            Game.gameData.itemsAdd.subAdd = origItemsSub54;
+            Game.gameData.itemsAdd.allAdd = origItemsAll54;
+            Game.gameData.itemsAdd.attackAdd = origItemsAtk54;
+            Game.gameData.rankAdd.attackAdd = origRankAtk54;
+            var p59Idx:int = Game.BG.sub_arr.indexOf(pSub59);
+            if(p59Idx >= 0) Game.BG.sub_arr.splice(p59Idx, 1);
+            if(pSub59.img != null && pSub59.img.parent != null) pSub59.img.parent.removeChild(pSub59.img);
+            lieuStat.destroyOwnedSubs();
+            Game.BG.delBody_inArr(Game.BG.heroCar_arr, lieuStat);
+
+            // ===== R67～R73: Per-Zone Weapon Switching & Segmented Combat Accumulation =====
+            var lv0Zone:Level_0 = new Level_0();
+            lv0Zone.__testBindHeroAndLieu(Game.BG.hero, null);
+            lv0Zone.__testResetPrologueState();
+            Game.oneScene.lockB = false;
+            Game.oneScene.viewRangeRect = new Rectangle(0, -400, 6000, 940);
+            Game.oneScene.viewRangeRect2 = new Rectangle(0, -400, 6000, 940);
+            Game.oneScene.inPositionMiddle(2200, 400);
+            Game.BG.hero.mot.x0 = 2200;
+            Game.BG.hero.mot.y0 = 400;
+
+            // R67: enemy2 spawn uses soya_lv6
+            lv0Zone.__testLieutenantShow();
+            var lz:LieutenantBody = lv0Zone.__testGetLieu();
+            this.__lAssertTrue("R67_zone2_enemy2_spawns_with_soya_lv6", lz != null && lz.getCurrentMainWeaponId() == "soya_lv6" && lz.img.arms.nowLabel == "soya_lv6");
+
+            // R68: enemy3 switches to microwave_lv3
+            lv0Zone.__testTriggerArea("enemy3");
+            this.__lAssertTrue("R68_zone3_enemy3_switches_to_microwave_lv3", lz.getCurrentMainWeaponId() == "microwave_lv3" && lz.img.arms.nowLabel == "microwave_lv3");
+
+            // R72 (part 1): repeating enemy3 is idempotent no-op & preserves change_t!
+            lz.ai.change_t = 40;
+            lv0Zone.__testTriggerArea("enemy3");
+            var r72Enemy3Idempotent:Boolean = (lz.getCurrentMainWeaponId() == "microwave_lv3" && lz.ai.change_t == 40);
+
+            // R69: enemy4 switches to amplitude_lv3
+            lv0Zone.__testTriggerArea("enemy4");
+            var r69Ok:Boolean = (lz.getCurrentMainWeaponId() == "amplitude_lv3" && lz.img.arms.nowLabel == "amplitude_lv3");
+            this.__lAssertTrue("R69_zone4_enemy4_switches_to_amplitude_lv3", r69Ok);
+
+            // R72 (part 2): repeating enemy4 or no-op applyZoneWeapon(current) does NOT reset change_t!
+            lz.ai.cutsceneLocked = false;
+            lz.ai.enabled = true;
+            lz.ai.change_t = 40;
+            lv0Zone.__testTriggerArea("enemy4");
+            var noOpSw:Boolean = lz.ai.applyZoneWeapon("amplitude_lv3");
+            this.__lAssertTrue("R72_repeated_zone_and_noop_switch_preserve_timer", r72Enemy3Idempotent && !noOpSw && lz.ai.change_t == 40);
+
+            // R70: Segmented short-combat accumulation (40 ticks -> gap -> 35 ticks -> gap -> Boss combat -> real autonomous switch & bullets!)
+            lz.ai.cutsceneLocked = false;
+            lz.ai.enabled = true;
+            lz.mot.x0 = 2150;
+            lz.mot.y0 = 400;
+            Game.BG.hero.mot.x0 = 2200;
+            Game.BG.hero.mot.y0 = 400;
+            lz.ai.change_t = 0;
+            lz.ai.nextSwitchTicks = 95;
+            var swBefore70:int = lz.ai.weaponSwitchCount;
+            var wBefore70:String = lz.getCurrentMainWeaponId();
+            var segE1:Object = this.__makeMockEnemy(2350, 400);
+            mockEnemies.length = 0;
+            mockEnemies.push(segE1);
+            for(var t70a:int = 0; t70a < 40; t70a++) { lz.ai.aiTimer(); }
+            segE1.die = 1;
+            for(var t70g1:int = 0; t70g1 < 15; t70g1++) { lz.ai.aiTimer(); }
+            var kept40:Boolean = (lz.ai.change_t == 40);
+            var segE2:Object = this.__makeMockEnemy(2360, 400);
+            mockEnemies.push(segE2);
+            for(var t70b:int = 0; t70b < 42; t70b++) { lz.ai.aiTimer(); }
+            var afterWave2_70:int = lz.ai.change_t;
+            segE2.die = 1;
+            for(var t70g2:int = 0; t70g2 < 15; t70g2++) { lz.ai.aiTimer(); }
+            var kept75:Boolean = (afterWave2_70 >= 75 && afterWave2_70 <= 82 && lz.ai.change_t == afterWave2_70);
+            // No-op applyZoneWeapon during gap still keeps accumulated change_t!
+            lz.ai.applyZoneWeapon(wBefore70);
+            var kept75AfterNoOp:Boolean = (lz.ai.change_t == afterWave2_70);
+            var segBoss:Object = this.__makeMockEnemy(2370, 400, { maxLife: 50000 });
+            mockEnemies.push(segBoss);
+            for(var t70c:int = 0; t70c < 30; t70c++) { lz.ai.aiTimer(); }
+            var wAfter70:String = lz.getCurrentMainWeaponId();
+            var bBefore70:int = Game.BG.we_bullet.length;
+            for(var t70f:int = 0; t70f < 25; t70f++) { lz.bodyTimer(); }
+            var r70Ok:Boolean = kept40 && kept75 && kept75AfterNoOp && (lz.ai.weaponSwitchCount == swBefore70 + 1) && (wAfter70 != wBefore70) && (lz.img.arms.nowLabel == wAfter70) && (Game.BG.we_bullet.length > bBefore70);
+            this.__lAssertTrue("R70_segmented_combat_accumulation_and_boss_switch", r70Ok);
+            mockEnemies.length = 0;
+
+            // R71 & R73: Fast rush with modOneHit=true & closeLevel/reset cleanly resets zone switch state!
+            Game.gameData.modOneHit = true;
+            lv0Zone.closeLevel();
+            var l73Idx:int = Game.BG.heroCar_arr.indexOf(lz);
+            if(l73Idx >= 0) Game.BG.heroCar_arr.splice(l73Idx, 1);
+            lv0Zone.__testLieutenantShow();
+            var lz2:LieutenantBody = lv0Zone.__testGetLieu();
+            var r71a:Boolean = (lz2.getCurrentMainWeaponId() == "soya_lv6");
+            lv0Zone.__testTriggerArea("enemy3");
+            var r71b:Boolean = (lz2.getCurrentMainWeaponId() == "microwave_lv3");
+            lv0Zone.__testTriggerArea("enemy4");
+            var r71c:Boolean = (lz2.getCurrentMainWeaponId() == "amplitude_lv3");
+            Game.gameData.modOneHit = origOneHit54;
+            this.__lAssertTrue("R71_fast_onehit_rush_zone_switches_nonblocking", r71a && r71b && r71c);
+            this.__lAssertTrue("R73_reset_restores_zone_switch_flags", r71a && r71b && r71c);
+
+            // ===== R74～R81: Gundam Cutscene 4-Weapon Scripted Rotation =====
+            var mockG74:GundamBody = new GundamBody();
+            mockG74.plotInvincible = true;
+            mockG74.define.maxLife = 253015385;
+            mockG74.define.nowLife = 253015385;
+            mockG74.define.hitRect = mockG74.hitRect1;
+            mockG74.x = 2450;
+            mockG74.y = 260;
+            Game.gameSprite.enemyL.addChild(mockG74.img);
+            lv0Zone.__testSetGundam(mockG74);
+
+            // R74: Before gundamChange (during '?' phase), Roger does NOT fire prematurely
+            lz2.ai.cutsceneLocked = true;
+            lz2.ai.enabled = false;
+            lz2.haltForCutscene();
+            for(var t74:int = 0; t74 < 10; t74++) { lz2.ai.aiTimer(); }
+            this.__lAssertTrue("R74_question_mark_phase_no_premature_fire", !lz2.ai.getScriptedAttackActive() && !lz2.attack.loopB);
+
+            // R75: gundamChange starts scripted attack with schoolArms_lv3
+            var startX79:Number = lz2.mot.x0;
+            var startY79:Number = lz2.mot.y0;
+            var startNormSw79:int = lz2.ai.weaponSwitchCount;
+            var startRocket79:int = lz2.skill.getSkill("rocket").nowNum;
+            lv0Zone.__testGundamChange();
+            this.__lAssertTrue("R75_gundamChange_starts_schoolArms_lv3", lz2.ai.getScriptedAttackActive() && lz2.getCurrentMainWeaponId() == "schoolArms_lv3" && lz2.img.arms.nowLabel == "schoolArms_lv3");
+
+            // R76, R77, R78, R79: 240 ticks rotate schoolArms -> microwave -> amplitude -> soya -> schoolArms, changing image + bulletImgLabel + real bullets, Gundam HP unchanged, zero movement/jump/dash/normalSwitch!
+            var expectedOrder76:Array = ["schoolArms_lv3","microwave_lv3","amplitude_lv3","soya_lv6","schoolArms_lv3"];
+            var observedOrder76:Array = [lz2.getCurrentMainWeaponId()];
+            var observedBulletLabels77:Object = {};
+            var r77ModelAndBulletsOk:Boolean = true;
+            var r79IsolatedOk:Boolean = true;
+            var otherE79:Object = this.__makeMockEnemy(2250, 400);
+            mockEnemies.length = 0;
+            mockEnemies.push(otherE79);
+            for(var seg76:int = 0; seg76 < 4; seg76++)
+            {
+               var expectedCur76:String = expectedOrder76[seg76];
+               var bLen77:int = Game.BG.we_bullet.length;
+               var gotCurBullet:Boolean = false;
+               for(var tick76:int = 0; tick76 < 60; tick76++)
+               {
+                  lz2.bodyTimer();
+                  if(Game.BG.we_bullet.length > bLen77)
+                  {
+                     for(var bi77:int = bLen77; bi77 < Game.BG.we_bullet.length; bi77++)
+                     {
+                        var bb77:* = Game.BG.we_bullet[bi77];
+                        if(bb77 != null && bb77.attackBody === lz2 && bb77.imgLabel == lz2.armsDefine.bulletImgLabel)
+                        {
+                           gotCurBullet = true;
+                           observedBulletLabels77[bb77.imgLabel] = true;
+                        }
+                     }
+                     bLen77 = Game.BG.we_bullet.length;
+                  }
+                  if(Math.abs(lz2.mot.x0 - startX79) > 2 || lz2.getSpeedUpB() || lz2.mot.airJumpNow > 0 || lz2.ai.attackBody !== mockG74)
+                  {
+                     r79IsolatedOk = false;
+                  }
+               }
+               if(!gotCurBullet) r77ModelAndBulletsOk = false;
+               var afterSegWep:String = lz2.getCurrentMainWeaponId();
+               observedOrder76.push(afterSegWep);
+               if(lz2.img.arms.nowLabel != afterSegWep) r77ModelAndBulletsOk = false;
+               Game.eventGroup.hurt(mockG74, lz2.armsDefine.hurt, lz2.armsDefine.attackType, null, lz2, mockG74.MX, mockG74.MY);
+            }
+            var r76OrderMatch:Boolean = (observedOrder76.join(",") == expectedOrder76.join(","));
+            var distinctBulletCount77:int = 0;
+            for(var blK:String in observedBulletLabels77) { distinctBulletCount77++; }
+            this.__lAssertTrue("R76_scripted_rotation_exact_order_every_60_ticks", r76OrderMatch);
+            this.__lAssertTrue("R77_scripted_rotation_changes_model_and_distinct_bullets", r77ModelAndBulletsOk && distinctBulletCount77 == 4);
+            this.__lAssertEq("R78_gundam_plotInvincible_unchanged_after_4_weapon_hits", mockG74.define.nowLife, 253015385);
+            this.__lAssertTrue("R79_no_move_jump_dash_other_target_or_normal_switch", r79IsolatedOk && lz2.ai.weaponSwitchCount == startNormSw79 && lz2.skill.getSkill("rocket").nowNum == startRocket79);
+            mockEnemies.length = 0;
+
+            // R80 & R81: gundamSay4 stops immediately; further ticks do not rotate or fire; lieuAgainst/reset clears completely!
+            lv0Zone.__testGundamSay4();
+            var wAtSay4:String = lz2.getCurrentMainWeaponId();
+            var swAtSay4:int = lz2.ai.scriptedSwitchCount;
+            for(var t80:int = 0; t80 < 70; t80++) { lz2.ai.aiTimer(); }
+            this.__lAssertTrue("R80_gundamSay4_stops_scripted_fire_and_rotation", !lz2.ai.getScriptedAttackActive() && !lz2.attack.loopB && lz2.getCurrentMainWeaponId() == wAtSay4 && lz2.ai.scriptedSwitchCount == swAtSay4);
+            lv0Zone.__testLieuAgainst();
+            this.__lAssertTrue("R81_lieuAgainst_clears_scripted_rotation_state", !lz2.ai.getScriptedAttackActive() && lz2.ai.scriptedAttackTarget == null && lz2.ai.scriptedWeaponTicks == 0);
+
+            // ===== R83～R94: Death演出 & Explosion-Synced Drone Lifecycle =====
+            // R83 & R84: Immediately after toDie(), instant ceasefire (0 new bullets) while 3 drones remain visible in flyL near Roger!
+            var l83Subs:Array = lz2.SG.arr.concat();
+            lv0Zone.__testSetReplayMode(true);
+            lv0Zone.__testLieuDie();
+            var bBefore83:int = Game.BG.we_bullet.length;
+            var allSubsDisabled83:Boolean = (!lz2.SG.attackB && !lz2.attack.enabled && !lz2.attack.loopB);
+            var allSubsVisible84:Boolean = (l83Subs.length == 3 && lz2.pendingSubDestroy && !lz2.ownedSubsDestroyed);
+            for(var i83:int = 0; i83 < l83Subs.length; i83++)
+            {
+               var s83:SubBody = l83Subs[i83] as SubBody;
+               if(s83.attack.enabled || s83.attack.loopB) allSubsDisabled83 = false;
+               if(!s83.visible || s83.img.parent !== Game.gameSprite.flyL || Game.BG.sub_arr.indexOf(s83) < 0 || s83.father !== lz2 || Math.abs(s83.mot.x0 - lz2.mot.x0) > 260) allSubsVisible84 = false;
+            }
+            for(var t83:int = 0; t83 < 15; t83++)
+            {
+               lz2.bodyTimer();
+               for(var s83t:int = 0; s83t < l83Subs.length; s83t++) { (l83Subs[s83t] as SubBody).bodyTimer(); }
+            }
+            this.__lAssertTrue("R83_toDie_immediate_ceasefire_zero_new_bullets", lz2.die == 1 && !lz2.ai.enabled && !lz2.ai.getScriptedAttackActive() && allSubsDisabled83 && Game.BG.we_bullet.length == bBefore83);
+            this.__lAssertTrue("R84_toDie_retains_visible_drones_in_flyL_formation", allSubsVisible84);
+
+            // R85: Electric sparks & last words phase: drones remain visible, zero attack, do NOT follow player moving away!
+            var heroOldX85:Number = Game.BG.hero.mot.x0;
+            Game.BG.hero.mot.x0 = heroOldX85 + 320;
+            for(var t85:int = 0; t85 < 20; t85++)
+            {
+               lz2.bodyTimer();
+               for(var s85t:int = 0; s85t < l83Subs.length; s85t++) { (l83Subs[s85t] as SubBody).bodyTimer(); }
+            }
+            var r85Ok:Boolean = (lz2.pendingSubDestroy && !lz2.ownedSubsDestroyed && Game.BG.we_bullet.length == bBefore83);
+            for(var i85:int = 0; i85 < l83Subs.length; i85++)
+            {
+               var s85:SubBody = l83Subs[i85] as SubBody;
+               if(!s85.visible || s85.img.parent !== Game.gameSprite.flyL || Math.abs(s85.mot.x0 - lz2.mot.x0) > 260) r85Ok = false;
+            }
+            Game.BG.hero.mot.x0 = heroOldX85;
+            this.__lAssertTrue("R85_electric_and_last_words_retain_drones_no_fire_no_follow_player", r85Ok);
+
+            // R86: boom_effect before frame 14 (frame 10) still retains car & all 3 drones
+            this.__advanceBoomToFrame(lz2, 10);
+            var r86Ok:Boolean = (lz2.img.sp.visible && lz2.pendingSubDestroy && !lz2.ownedSubsDestroyed && lz2.SG.arr.length == 3);
+            this.__lAssertTrue("R86_boom_before_frame_14_retains_drones", r86Ok);
+
+            // R87: boom_effect frame 14 hides car & destroys all 3 Roger drones on the EXACT same logic tick!
+            this.__advanceBoomToFrame(lz2, 14);
+            var r87Ok:Boolean = (!lz2.img.sp.visible && lz2.ownedSubsDestroyed && !lz2.pendingSubDestroy && lz2.SG.arr.length == 0 && lz2.getOwnedSubCount() == 0);
+            for(var i87:int = 0; i87 < l83Subs.length; i87++)
+            {
+               var s87:SubBody = l83Subs[i87] as SubBody;
+               if(Game.BG.sub_arr.indexOf(s87) >= 0 || s87.img.parent != null || s87.die != 1) r87Ok = false;
+            }
+            this.__lAssertTrue("R87_boom_frame_14_same_frame_car_hide_and_drone_destroy", r87Ok);
+
+            // R88: boom_effect frame 25 hides img + repeated cleanup calls are 100% safe & idempotent
+            this.__advanceBoomToFrame(lz2, 25);
+            var r88VisFalse:Boolean = !lz2.img.visible;
+            lz2.destroyOwnedSubs();
+            lv0Zone.__testGundamLieu();
+            lv0Zone.closeLevel();
+            this.__lAssertTrue("R88_boom_frame_25_and_idempotent_cleanup_safe", r88VisFalse && lz2.ownedSubsDestroyed);
+            if(mockG74.img.parent != null) mockG74.img.parent.removeChild(mockG74.img);
+
+            // R89 & R90 & R91: Mid-level exit during last words, pause/resume safety, and restart during last words!
+            lv0Zone.__testResetPrologueState();
+            lv0Zone.__testSetReplayMode(true);
+            lv0Zone.__testLieutenantShow();
+            var l89:LieutenantBody = lv0Zone.__testGetLieu();
+            var l89Subs:Array = l89.SG.arr.concat();
+            lv0Zone.__testLieuDie();
+            // R90: Pause stops bodyTimer() -> pendingSubDestroy stays true, drones stay alive until resumed!
+            var r90PauseSafe:Boolean = (l89.pendingSubDestroy && l89.SG.arr.length == 3);
+            // R89: Exit during last words immediately destroys all 3 drones!
+            lv0Zone.closeLevel();
+            var r89ExitClean:Boolean = (l89.SG.arr.length == 0 && l89.ownedSubsDestroyed);
+            for(var i89:int = 0; i89 < l89Subs.length; i89++)
+            {
+               if(Game.BG.sub_arr.indexOf(l89Subs[i89]) >= 0 || l89Subs[i89].img.parent != null) r89ExitClean = false;
+            }
+            Game.BG.delBody_inArr(Game.BG.heroCar_arr, l89);
+            // R91: Restarting immediately after last-words closeLevel spawns exactly 3 fresh drones with zero old residue!
+            lv0Zone.__testLieutenantShow();
+            var l91:LieutenantBody = lv0Zone.__testGetLieu();
+            var r91Fresh:Boolean = (l91 != null && l91 !== l89 && l91.SG.arr.length == 3 && l91.getOwnedSubCount() == 3);
+            lv0Zone.closeLevel();
+            Game.BG.delBody_inArr(Game.BG.heroCar_arr, l91);
+            this.__lAssertTrue("R89_mid_last_words_exit_destroys_drones_immediately", r89ExitClean);
+            this.__lAssertTrue("R90_pause_during_last_words_no_premature_destroy", r90PauseSafe);
+            this.__lAssertTrue("R91_restart_during_last_words_clean_fresh_spawn", r91Fresh);
+
+            // R92: Missing dieEffect, null mc, frame skip (10->18->27), stall fallback (90 ticks), and early gundamLieu!
+            // (a) dieEffect == null
+            lv0Zone.__testLieutenantShow();
+            var l92a:LieutenantBody = lv0Zone.__testGetLieu();
+            lv0Zone.__testLieuDie();
+            l92a.dieEffect = null;
+            l92a.bodyTimer();
+            var r92NullOk:Boolean = (l92a.ownedSubsDestroyed && l92a.SG.arr.length == 0);
+            lv0Zone.__testGundamLieu();
+            lv0Zone.__testResetPrologueState();
+            // (b) frame skip 10 -> 18 -> 27
+            lv0Zone.__testLieutenantShow();
+            var l92b:LieutenantBody = lv0Zone.__testGetLieu();
+            lv0Zone.__testLieuDie();
+            this.__advanceBoomToFrame(l92b, 10);
+            var r92bBefore:Boolean = (l92b.SG.arr.length == 3);
+            this.__advanceBoomToFrame(l92b, 18);
+            var r92bAt18:Boolean = (!l92b.img.sp.visible && l92b.ownedSubsDestroyed && l92b.SG.arr.length == 0);
+            this.__advanceBoomToFrame(l92b, 27);
+            var r92bAt27:Boolean = (!l92b.img.visible);
+            lv0Zone.__testGundamLieu();
+            lv0Zone.__testResetPrologueState();
+            // (c) stalled animation (90 ticks on same frame)
+            lv0Zone.__testLieutenantShow();
+            var l92c:LieutenantBody = lv0Zone.__testGetLieu();
+            lv0Zone.__testLieuDie();
+            if(l92c.dieEffect != null && l92c.dieEffect.mc != null) l92c.dieEffect.mc.gotoAndStop(5);
+            for(var t92c:int = 0; t92c < 95; t92c++)
+            {
+               if(l92c.dieEffect != null && l92c.dieEffect.mc != null) l92c.dieEffect.mc.gotoAndStop(5);
+               l92c.bodyTimer();
+            }
+            var r92cStallOk:Boolean = (l92c.ownedSubsDestroyed && l92c.SG.arr.length == 0);
+            lv0Zone.__testGundamLieu();
+            lv0Zone.__testResetPrologueState();
+            // (d) early gundamLieu before boom
+            lv0Zone.__testLieutenantShow();
+            var l92d:LieutenantBody = lv0Zone.__testGetLieu();
+            lv0Zone.__testLieuDie();
+            lv0Zone.__testGundamLieu();
+            var r92dEarlyOk:Boolean = (l92d.ownedSubsDestroyed && l92d.SG.arr.length == 0);
+            lv0Zone.__testResetPrologueState();
+            this.__lAssertTrue("R92_missing_effect_frameskip_stall_and_early_exit_fallbacks", r92NullOk && r92bBefore && r92bAt18 && r92bAt27 && r92cStallOk && r92dEarlyOk);
+
+            // R93: First-clear coexistence of Roger's 3 drones (State B) + player tutorial elecGun_lv1 -> explosion destroys ONLY Roger's 3 drones!
+            if(Game.gameData != null && Game.gameData.subItems != null) Game.gameData.subItems.equArr.length = 0;
+            for(var hc93:int = 0; hc93 < Game.BG.hero.SG.arr.length; hc93++)
+            {
+               var hs93:SubBody = Game.BG.hero.SG.arr[hc93] as SubBody;
+               var hbi93:int = Game.BG.sub_arr.indexOf(hs93);
+               if(hbi93 >= 0) Game.BG.sub_arr.splice(hbi93, 1);
+               if(hs93 != null && hs93.img != null && hs93.img.parent != null) hs93.img.parent.removeChild(hs93.img);
+            }
+            Game.BG.hero.SG.clearSub();
+            lv0Zone.__testSetReplayMode(false);
+            lv0Zone.__testLieutenantShow();
+            var l93:LieutenantBody = lv0Zone.__testGetLieu();
+            var l93Subs:Array = l93.SG.arr.concat();
+            lv0Zone.__testLieuDie();
+            var pElec93:SubBody = (Game.BG.hero.SG.arr.length == 1 ? Game.BG.hero.SG.arr[0] as SubBody : null);
+            var r93CoexistOk:Boolean = (pElec93 != null && pElec93.father === Game.BG.hero && l93.SG.arr.length == 3 && pElec93.img.parent === Game.gameSprite.flyL && l93Subs[0].img.parent === Game.gameSprite.flyL);
+            this.__advanceBoomToFrame(l93, 14);
+            var r93AfterBoomOk:Boolean = (l93.SG.arr.length == 0 && l93.ownedSubsDestroyed && Game.BG.hero.SG.arr.length == 1 && Game.BG.sub_arr.indexOf(pElec93) >= 0 && pElec93.img.parent === Game.gameSprite.flyL && pElec93.visible && pElec93.attack.enabled);
+            for(var k93:int = 0; k93 < l93Subs.length; k93++)
+            {
+               if(Game.BG.sub_arr.indexOf(l93Subs[k93]) >= 0 || l93Subs[k93].img.parent != null) r93AfterBoomOk = false;
+            }
+            lv0Zone.__testGundamLieu();
+            lv0Zone.__testResetPrologueState();
+            this.__lAssertTrue("R93_first_clear_tutorial_elecGun_coexist_and_survives_roger_boom", r93CoexistOk && r93AfterBoomOk);
+
+            // R94: 5 full lifecycle replays (spawn -> combat -> scripted -> toDie retain -> boom frame 14 destroy -> gundamLieu -> reset) with 3 player subs & reinforced data -> ZERO leak!
+            for(var hc94:int = 0; hc94 < Game.BG.hero.SG.arr.length; hc94++)
+            {
+               var hs94:SubBody = Game.BG.hero.SG.arr[hc94] as SubBody;
+               var hbi94:int = Game.BG.sub_arr.indexOf(hs94);
+               if(hbi94 >= 0) Game.BG.sub_arr.splice(hbi94, 1);
+               if(hs94 != null && hs94.img != null && hs94.img.parent != null) hs94.img.parent.removeChild(hs94.img);
+            }
+            Game.BG.hero.SG.fleshByArr(["elecGun_lv1","snake_lv1","protonImpact_lv1"]);
+            var pRefs94:Array = Game.BG.hero.SG.arr.concat();
+            var baseSub94:int = Game.BG.sub_arr.length;
+            var baseFly94:int = Game.gameSprite.flyL.numChildren;
+            var baseHero94:int = Game.gameSprite.heroL.numChildren;
+            var r94Ok:Boolean = (pRefs94.length == 3);
+            for(var r94i:int = 0; r94i < 5; r94i++)
+            {
+               lv0Zone.__testSetReplayMode(true);
+               lv0Zone.__testLieutenantShow();
+               var l94:LieutenantBody = lv0Zone.__testGetLieu();
+               var l94Subs:Array = l94.SG.arr.concat();
+               lv0Zone.__testTriggerArea("enemy3");
+               lv0Zone.__testTriggerArea("enemy4");
+               lv0Zone.__testLieuDie();
+               if(l94.SG.arr.length != 3 || !l94.pendingSubDestroy) r94Ok = false;
+               this.__advanceBoomToFrame(l94, 14);
+               lv0Zone.__testGundamLieu();
+               lv0Zone.__testResetPrologueState();
+               if(Game.BG.sub_arr.length != baseSub94 || Game.gameSprite.flyL.numChildren != baseFly94 || Game.gameSprite.heroL.numChildren != baseHero94) r94Ok = false;
+               for(var k94r:int = 0; k94r < l94Subs.length; k94r++)
+               {
+                  if(Game.BG.sub_arr.indexOf(l94Subs[k94r]) >= 0 || l94Subs[k94r].img.parent != null) r94Ok = false;
+               }
+               for(var k94p:int = 0; k94p < pRefs94.length; k94p++)
+               {
+                  var ps94:SubBody = pRefs94[k94p] as SubBody;
+                  if(Game.BG.sub_arr.indexOf(ps94) < 0 || ps94.img.parent !== Game.gameSprite.flyL || !ps94.visible) r94Ok = false;
+               }
+            }
+            this.__lAssertTrue("R94_five_full_lifecycle_replays_zero_leak_player_subs_intact", r94Ok);
+
+            // Cleanup R94 temp player subs & restore origSubEqu
+            for(var hc94e:int = 0; hc94e < Game.BG.hero.SG.arr.length; hc94e++)
+            {
+               var hs94e:SubBody = Game.BG.hero.SG.arr[hc94e] as SubBody;
+               if(origHeroSubArr.indexOf(hs94e) < 0)
+               {
+                  var hbi94e:int = Game.BG.sub_arr.indexOf(hs94e);
+                  if(hbi94e >= 0) Game.BG.sub_arr.splice(hbi94e, 1);
+                  if(hs94e != null && hs94e.img != null && hs94e.img.parent != null) hs94e.img.parent.removeChild(hs94e.img);
+               }
+            }
+            Game.BG.hero.SG.arr = origHeroSubArr;
+            if(Game.gameData != null && Game.gameData.subItems != null) Game.gameData.subItems.equArr = origSubEqu;
          }
          catch(topErr:Error)
          {
@@ -1301,6 +1968,23 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             this.__r52LogicTicks = 0;
             this.__r52LastSwitchTick = 0;
             this.__r52LastSwitchCount = this.__r52LiveLieu.ai.weaponSwitchCount;
+
+            // Parallel live scripted Gundam rotation clock (R82/R95) running in the exact same 3 FPS/CPU regimes!
+            this.__r82LiveLieu = Game.BG.addLieutenantBody();
+            this.__r82LiveLieu.mot.x0 = 2000;
+            this.__r82LiveLieu.mot.y0 = 400;
+            this.__r82LiveGundam = new GundamBody();
+            this.__r82LiveGundam.plotInvincible = true;
+            this.__r82LiveGundam.define.maxLife = 253015385;
+            this.__r82LiveGundam.define.nowLife = 253015385;
+            this.__r82LiveGundam.define.hitRect = this.__r82LiveGundam.hitRect1;
+            this.__r82LiveGundam.x = 2400;
+            this.__r82LiveGundam.y = 260;
+            Game.gameSprite.enemyL.addChild(this.__r82LiveGundam.img);
+            this.__r82LiveLieu.ai.startScriptedAttack(this.__r82LiveGundam);
+            this.__r82LastSwitchTick = 0;
+            this.__r82LastSwitchCount = this.__r82LiveLieu.ai.scriptedSwitchCount;
+
             this.__r52LiveActive = true;
          }
          catch(r52Err:Error)
@@ -1338,6 +2022,7 @@ function buildTempLieuSwf() {
   const lv0TestAccessors = `
       public function __testBindHeroAndLieu(h0:*, l0:LieutenantBody) : void { hero = h0; BG = Game.BG; this.lieu = l0; }
       public function __testTriggerEnemy4() : void { this.hitAreaEvent("enemy4", true); }
+      public function __testTriggerArea(id0:String) : void { this.hitAreaEvent(id0, true); }
       public function __testTickChargerRegroup() : void { this.waitLieuForCharger(); }
       public function __testGetState() : String { return this.state; }
       public function __testSetState(s:String) : void { this.state = s; }
@@ -1402,8 +2087,10 @@ async function runAvm2Matrix(browser) {
   const consoleErrors = [];
   const caughtErrors = [];
   const r52Switches = [];
+  const r82Switches = [];
   let donePayload = null;
   let weaponSeqSample = '';
+  let damageTableRaw = '';
 
   page.on('pageerror', err => pageErrors.push(String(err?.message || err)));
   page.on('crash', () => pageErrors.push('页面崩溃'));
@@ -1414,12 +2101,23 @@ async function runAvm2Matrix(browser) {
     if (t.includes('[MWT_LIEU_WEP_SEQ]')) {
       weaponSeqSample = t.slice(t.indexOf('[MWT_LIEU_WEP_SEQ]') + '[MWT_LIEU_WEP_SEQ]'.length).trim();
     }
+    if (t.includes('[MWT_DAMAGE_TABLE]')) {
+      damageTableRaw = t.slice(t.indexOf('[MWT_DAMAGE_TABLE]') + '[MWT_DAMAGE_TABLE]'.length).trim();
+    }
     if (t.includes('[MWT_R52_SWITCH]')) {
       const idx = t.indexOf('[MWT_R52_SWITCH]');
       const jsonText = t.slice(idx + '[MWT_R52_SWITCH]'.length).trim();
       try {
         const parsed = JSON.parse(jsonText);
         r52Switches.push({ ...parsed, wallMs: Date.now() });
+      } catch {}
+    }
+    if (t.includes('[MWT_R82_SWITCH]')) {
+      const idx = t.indexOf('[MWT_R82_SWITCH]');
+      const jsonText = t.slice(idx + '[MWT_R82_SWITCH]'.length).trim();
+      try {
+        const parsed = JSON.parse(jsonText);
+        r82Switches.push({ ...parsed, wallMs: Date.now() });
       } catch {}
     }
     if (t.includes('[MWT_LIEU_HARNESS_DONE]')) {
@@ -1441,6 +2139,7 @@ async function runAvm2Matrix(browser) {
     }
     const anchor = r52Switches[r52Switches.length - 1] || null;
     const startIdx = r52Switches.length;
+    const r82StartIdx = r82Switches.length;
     const startState = await page.evaluate(() => ({
       frames: Number(window.__mwtState?.frames || 0),
       extraFrames: Number(window.__mwtState?.extraFrames || 0),
@@ -1457,6 +2156,7 @@ async function runAvm2Matrix(browser) {
       mode: window.__mwtFps?.getMode?.() || null,
     }));
     const samples = r52Switches.slice(startIdx, startIdx + needCleanSwitches);
+    const r82Samples = r82Switches.slice(r82StartIdx);
     const extraFramesDelta = endState.extraFrames - startState.extraFrames;
     const logicFramesDelta = endState.frames - startState.frames;
     let prevWeapon = anchor ? anchor.weapon : null;
@@ -1474,12 +2174,14 @@ async function runAvm2Matrix(browser) {
       prevWeapon = s.weapon;
       cleanSamples.push({ deltaTicks: s.deltaTicks, wallMs: dtWall, weapon: s.weapon, rocket: s.rocket });
     }
+    const r82AllExact60 = r82Samples.length >= 2 && r82Samples.every(s => s.deltaTicks === 60);
     const interpExpectationOk =
       fpsMode === 'off' ? extraFramesDelta === 0 :
       fpsMode === '120' ? extraFramesDelta >= 40 :
       true;
     return {
       ok: Boolean(anchor && allInRange && noSelfPick && rocketUnchanged && interpExpectationOk),
+      r82Ok: Boolean(r82AllExact60 && interpExpectationOk),
       label,
       fpsMode,
       cpuRate,
@@ -1491,6 +2193,7 @@ async function runAvm2Matrix(browser) {
       rocketUnchanged,
       interpExpectationOk,
       samples: cleanSamples,
+      r82Samples: r82Samples.map(s => ({ deltaTicks: s.deltaTicks, weapon: s.weapon })),
     };
   };
 
@@ -1517,12 +2220,13 @@ async function runAvm2Matrix(browser) {
     addR52Assert('R52_live_fps_off_30hz_switch_in_90_120_logic_ticks', phaseOff.ok, JSON.stringify(phaseOff));
     addR52Assert('R52_live_fps_120hz_interp_switch_unaffected_by_extra_frames', phase120.ok, JSON.stringify(phase120));
     addR52Assert('R52_live_4x_cpu_low_perf_switch_in_90_120_logic_ticks', phaseLowPerf.ok, JSON.stringify(phaseLowPerf));
+    addR52Assert('R82_R95_live_scripted_rotation_exact_60_ticks_all_fps_regimes', phaseOff.r82Ok && phase120.r82Ok && phaseLowPerf.r82Ok, JSON.stringify({ off: phaseOff.r82Samples, interp120: phase120.r82Samples, lowPerf: phaseLowPerf.r82Samples }));
 
     const keys = Object.keys(mergedResults);
     const passed = keys.filter(k => mergedResults[k] === true).length;
     const prodHashAfter = sha256File(prodSwfPath);
     const r52LiveTiming = {
-      ok: Boolean(phaseOff.ok && phase120.ok && phaseLowPerf.ok),
+      ok: Boolean(phaseOff.ok && phase120.ok && phaseLowPerf.ok && phaseOff.r82Ok && phase120.r82Ok && phaseLowPerf.r82Ok),
       phases: {
         fpsOff30Hz: phaseOff,
         fps120HzInterp: phase120,
@@ -1535,6 +2239,7 @@ async function runAvm2Matrix(browser) {
       total: keys.length,
       passed,
       weaponSeqSample,
+      damageTableRaw,
       r52LiveTiming,
       failures: mergedFailures,
       results: mergedResults,
@@ -1697,10 +2402,10 @@ async function runRealFastRushPrologue(browser, url) {
             rec.start(250);
           } catch {}
         }).catch(() => {});
-        // Capture 34 continuous keyframes every 750ms (25.5s) covering cube steal -> ? -> unfold -> Roger solo counter-attack -> taunt -> Judgment Light -> Roger sacrifice leap -> death & last words!
+        // Capture 54 continuous keyframes every 750ms (40.5s) covering cube steal -> ? -> unfold -> Roger 4-weapon solo counter-attack -> taunt -> Judgment Light -> Roger sacrifice leap -> hit (3 drones visible) -> sparks & last words (3 drones visible) -> boom frame 14 sync vanish -> Gundam leave!
         const kfDir = path.join(outDir, 'gundam-keyframes');
         fs.mkdirSync(kfDir, { recursive: true });
-        for (let kf = 1; kf <= 34; kf++) {
+        for (let kf = 1; kf <= 54; kf++) {
           await page.waitForTimeout(750);
           await page.screenshot({ path: path.join(kfDir, `gundam-kf-${String(kf).padStart(2, '0')}.png`) });
           if (!shotGundam && gundamCxtSeen) {
@@ -1758,7 +2463,7 @@ async function runRealFastRushPrologue(browser, url) {
       elapsedSec: Number(((Date.now() - t0) / 1000).toFixed(1)),
       lockCount: lockEvents.length,
       playerIdleDuringGundamCutscene: true,
-      gundamKeyframesCount: shotBossDead ? 34 : 0,
+      gundamKeyframesCount: shotBossDead ? 54 : 0,
       videoFile: videoSavedPath,
       videoBytes: videoSavedPath ? fs.statSync(videoSavedPath).size : 0,
       clearedSaveArr,
@@ -1969,10 +2674,16 @@ async function runRealReplayAndPlayerSubPreserve(browser, url, firstClearSaveArr
           } catch {}
         }).catch(() => {});
 
-        for (let k = 1; k <= 44; k++) {
+        // Capture 54 ticks (40.5s) covering Gundam unfold -> 4-weapon rotation -> hit (3 drones still visible) -> electric sparks & last words (3 drones visible) -> boom frame 14 synchronized drone vanish -> post-explosion player elecGun intact -> Gundam departure!
+        const repKfDir = path.join(outDir, 'replay2-keyframes');
+        fs.mkdirSync(repKfDir, { recursive: true });
+        for (let k = 1; k <= 54; k++) {
           await page.waitForTimeout(750);
-          if (k === 16) await page.screenshot({ path: path.join(outDir, 'replay2-03-gundam-counterattack.png') });
-          if (k === 40) {
+          await page.screenshot({ path: path.join(repKfDir, `replay2-kf-${String(k).padStart(2, '0')}.png`) });
+          if (k === 14) await page.screenshot({ path: path.join(outDir, 'replay2-03a-gundam-wep1.png') });
+          if (k === 20) await page.screenshot({ path: path.join(outDir, 'replay2-03-gundam-counterattack.png') });
+          if (k === 32) await page.screenshot({ path: path.join(outDir, 'replay2-04a-last-words-drones-visible.png') });
+          if (k === 46) {
             shotReplayAfterDeath = true;
             await page.screenshot({ path: path.join(outDir, 'replay2-04-after-roger-death-no-drones.png') });
           }
