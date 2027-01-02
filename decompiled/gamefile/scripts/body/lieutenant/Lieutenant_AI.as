@@ -28,6 +28,10 @@ package body.lieutenant
       
       public static const WEAPON_SWITCH_MAX_TICKS:int = 120;
       
+      public static const SCRIPTED_WEAPON_ROTATION:Array = ["schoolArms_lv3","microwave_lv3","amplitude_lv3","soya_lv6"];
+      
+      public static const SCRIPTED_WEAPON_SWITCH_TICKS:int = 60;
+      
       internal var BB:LieutenantBody;
       
       public var followBody:*;
@@ -73,6 +77,14 @@ package body.lieutenant
       public var cutsceneLocked:Boolean = false;
       
       public var scriptedAttackTarget:* = null;
+      
+      public var scriptedAttackTicks:int = 0;
+      
+      public var scriptedWeaponTicks:int = 0;
+      
+      public var scriptedWeaponIndex:int = 0;
+      
+      public var scriptedSwitchCount:int = 0;
       
       private var weaponsActive:Boolean = false;
       
@@ -138,6 +150,9 @@ package body.lieutenant
       public function resetRuntimeState() : void
       {
          this.scriptedAttackTarget = null;
+         this.scriptedAttackTicks = 0;
+         this.scriptedWeaponTicks = 0;
+         this.scriptedWeaponIndex = 0;
          this.moveMode = "normal";
          this.weaponsActive = false;
          this.stuckTicks = 0;
@@ -202,15 +217,29 @@ package body.lieutenant
          }
          this.stuckTicks = 0;
          this.stuckAnchorDist = -1;
+         this.change_t = 0;
          this.scriptedAttackTarget = target;
+         this.scriptedAttackTicks = 0;
+         this.scriptedWeaponTicks = 0;
+         this.scriptedWeaponIndex = 0;
+         this.scriptedSwitchCount = 0;
          this.attackBody = target;
-         this.tickScriptedAttack();
+         var initScriptedWep:String = String(SCRIPTED_WEAPON_ROTATION[0]);
+         if(this.BB.equipWeaponIfDifferent(initScriptedWep))
+         {
+            ++this.scriptedSwitchCount;
+            this.lastSwitchedWeapon = initScriptedWep;
+         }
+         this.aimAndFireScriptedTarget();
          return this.scriptedAttackTarget != null;
       }
       
       public function stopScriptedAttack() : void
       {
          this.scriptedAttackTarget = null;
+         this.scriptedAttackTicks = 0;
+         this.scriptedWeaponTicks = 0;
+         this.scriptedWeaponIndex = 0;
          if(this.BB != null)
          {
             this.stopAllAttackNow();
@@ -227,7 +256,7 @@ package body.lieutenant
          return this.scriptedAttackTarget != null && this.isValidScriptedTarget(this.scriptedAttackTarget);
       }
       
-      private function tickScriptedAttack() : void
+      private function aimAndFireScriptedTarget() : void
       {
          if(this.BB == null || this.BB.die > 0 || !this.isValidScriptedTarget(this.scriptedAttackTarget))
          {
@@ -253,6 +282,29 @@ package body.lieutenant
          this.BB.attack.startAttack();
          this.BB.SG.attackAll();
          this.weaponsActive = true;
+      }
+      
+      private function tickScriptedAttack() : void
+      {
+         if(this.BB == null || this.BB.die > 0 || !this.isValidScriptedTarget(this.scriptedAttackTarget))
+         {
+            this.stopScriptedAttack();
+            return;
+         }
+         ++this.scriptedAttackTicks;
+         ++this.scriptedWeaponTicks;
+         if(this.scriptedWeaponTicks >= SCRIPTED_WEAPON_SWITCH_TICKS)
+         {
+            this.scriptedWeaponTicks = 0;
+            this.scriptedWeaponIndex = (this.scriptedWeaponIndex + 1) % SCRIPTED_WEAPON_ROTATION.length;
+            var nextWep:String = String(SCRIPTED_WEAPON_ROTATION[this.scriptedWeaponIndex]);
+            if(this.BB.equipWeaponIfDifferent(nextWep))
+            {
+               ++this.scriptedSwitchCount;
+               this.lastSwitchedWeapon = nextWep;
+            }
+         }
+         this.aimAndFireScriptedTarget();
       }
       
       public function aiPan() : *
