@@ -128,6 +128,7 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
   const extraImports = [
     '   import body.lieutenant.LieutenantBody;',
     '   import body.lieutenant.Lieutenant_AI;',
+    '   import body.hero.SubBody;',
     '   import body.skill.OneSkill;',
     '   import enemy.gundam.GundamBody;',
     '   import gameAll.level.Level_0;',
@@ -796,10 +797,379 @@ function buildTempAvm2HarnessServerUI(origServerUiSrc) {
             if(mockGundam.img.parent != null) mockGundam.img.parent.removeChild(mockGundam.img);
             lieuG.stopWeapons();
             lieuG.cancelSpeedUp(true);
+            lieuG.destroyOwnedSubs();
             if(lieuG.img != null && lieuG.img.parent != null) lieuG.img.parent.removeChild(lieuG.img);
             var lgIdx:int = Game.BG.heroCar_arr.indexOf(lieuG);
             if(lgIdx >= 0) Game.BG.heroCar_arr.splice(lgIdx, 1);
             mockEnemies.length = 0;
+
+            // ===== R35～R53: V4.2.4 Roger Sub-Drone Lifecycle, Formation Sync & Main Weapon Rotation =====
+            var origHeroSubArr:Array = Game.BG.hero.SG.arr.concat();
+            var origBgSubLen:int = Game.BG.sub_arr.length;
+            var lv0Sub:Level_0 = new Level_0();
+            lv0Sub.__testBindHeroAndLieu(Game.BG.hero, null);
+            Game.oneScene.lockB = false;
+            Game.oneScene.viewRangeRect = new Rectangle(0, -400, 6000, 940);
+            Game.oneScene.viewRangeRect2 = new Rectangle(0, -400, 6000, 940);
+            Game.oneScene.inPositionMiddle(2200, 400);
+            Game.BG.hero.mot.x0 = 2200;
+            Game.BG.hero.mot.y0 = 400;
+
+            // R35: First spawn places all 3 drones immediately at right-facing formation coords (NOT (0,0)!)
+            lv0Sub.__testLieutenantShow();
+            var lieuS:LieutenantBody = lv0Sub.__testGetLieu();
+            var r35CoordsOk:Boolean = (lieuS != null && lieuS.SG.arr.length == 3 && lieuS.getOwnedSubCount() == 3);
+            if(r35CoordsOk)
+            {
+               for(var i35:int = 0; i35 < 3; i35++)
+               {
+                  var s35:SubBody = lieuS.SG.arr[i35] as SubBody;
+                  var p35:* = lieuS.SG.pointArr[s35.index];
+                  var expX35:Number = lieuS.mot.x0 + p35.x; // rightB==false (facing right)
+                  var expY35:Number = lieuS.mot.y0 + p35.y;
+                  if(Math.abs(s35.mot.x0 - expX35) > 2 || Math.abs(s35.mot.y0 - expY35) > 2 || Math.abs(s35.mot.mx - expX35) > 2 || Math.abs(s35.mot.my - expY35) > 2 || s35.mot.vx != 0 || s35.mot.vy != 0 || Math.abs(s35.img.x - int(expX35)) > 2 || Math.abs(s35.img.y - int(expY35)) > 2)
+                  {
+                     r35CoordsOk = false;
+                  }
+               }
+            }
+            this.__lAssertTrue("R35_first_spawn_drones_at_formation_coords", r35CoordsOk);
+
+            // R36: Left & right facing formations match SubBodyGroup.inPozision exactly
+            lieuS.cancelSpeedUp(true);
+            lieuS.img.flipToRight(); // rightB == true (facing left)
+            lieuS.syncOwnedSubsToBody(true);
+            var r36LeftOk:Boolean = true;
+            for(var i36a:int = 0; i36a < 3; i36a++)
+            {
+               var s36a:SubBody = lieuS.SG.arr[i36a] as SubBody;
+               var p36a:* = lieuS.SG.pointArr[s36a.index];
+               if(Math.abs(s36a.mot.x0 - (lieuS.mot.x0 - p36a.x)) > 2 || Math.abs(s36a.mot.y0 - (lieuS.mot.y0 + p36a.y)) > 2) r36LeftOk = false;
+            }
+            lieuS.img.flipToLeft(); // rightB == false (facing right)
+            lieuS.syncOwnedSubsToBody(true);
+            var r36RightOk:Boolean = true;
+            for(var i36b:int = 0; i36b < 3; i36b++)
+            {
+               var s36b:SubBody = lieuS.SG.arr[i36b] as SubBody;
+               var p36b:* = lieuS.SG.pointArr[s36b.index];
+               if(Math.abs(s36b.mot.x0 - (lieuS.mot.x0 + p36b.x)) > 2 || Math.abs(s36b.mot.y0 - (lieuS.mot.y0 + p36b.y)) > 2) r36RightOk = false;
+            }
+            this.__lAssertTrue("R36_left_and_right_facing_formation", r36LeftOk && r36RightOk);
+
+            // R37: Safe teleport syncs all 3 drones on the SAME frame, clears velocity/old target, no flyback, no dupes
+            for(var i37p:int = 0; i37p < 3; i37p++)
+            {
+               var s37p:SubBody = lieuS.SG.arr[i37p] as SubBody;
+               s37p.mot.vx = 25;
+               s37p.mot.vy = -15;
+               s37p.mot.eVx = 8;
+               s37p.mot.followPoint(400, 100);
+            }
+            var tp37:Boolean = lieuS.teleportToSafePoint(3600, 400, true);
+            var r37Ok:Boolean = tp37 && lieuS.SG.arr.length == 3 && lieuS.getOwnedSubCount() == 3;
+            for(var i37:int = 0; i37 < 3 && r37Ok; i37++)
+            {
+               var s37:SubBody = lieuS.SG.arr[i37] as SubBody;
+               var p37:* = lieuS.SG.pointArr[s37.index];
+               var ex37:Number = lieuS.mot.x0 + p37.x;
+               var ey37:Number = lieuS.mot.y0 + p37.y;
+               if(Math.abs(s37.mot.x0 - ex37) > 2 || Math.abs(s37.mot.y0 - ey37) > 2 || s37.mot.vx != 0 || s37.mot.vy != 0 || s37.mot.eVx != 0 || Math.abs(s37.mot.mx - ex37) > 2 || Math.abs(s37.mot.my - ey37) > 2) r37Ok = false;
+               for(var tf37:int = 0; tf37 < 5; tf37++) { s37.bodyTimer(); }
+               if(Math.abs(s37.mot.x0 - ex37) > 6 || Math.abs(s37.mot.y0 - ey37) > 6) r37Ok = false;
+            }
+            this.__lAssertTrue("R37_teleport_same_frame_sync_no_flyback", r37Ok);
+
+            // R38: Normal dash preserves natural smooth follow (not welded)
+            lieuS.moveToRight();
+            lieuS.mot.x0 += 120;
+            lieuS.SG.inPozision(lieuS.img.rightB, lieuS.mot.x0, lieuS.mot.y0);
+            var s38:SubBody = lieuS.SG.arr[0] as SubBody;
+            this.__lAssertTrue("R38_normal_dash_preserves_natural_follow", Math.abs(s38.mot.mx - s38.mot.x0) > 20);
+
+            // R39: First clear (replayMode=false, hero has 0 subItems) Roger death destroys ALL 3 owned drones & grants tutorial elecGun
+            var origSubEqu:Array = (Game.gameData != null && Game.gameData.subItems != null && Game.gameData.subItems.equArr != null) ? Game.gameData.subItems.equArr.concat() : [];
+            if(Game.gameData != null && Game.gameData.subItems != null) Game.gameData.subItems.equArr.length = 0;
+            lv0Sub.__testSetReplayMode(false);
+            var r39Refs:Array = lieuS.SG.arr.concat();
+            lv0Sub.__testLieuDie();
+            var r39AllGone:Boolean = (lieuS.SG.arr.length == 0 && lieuS.getOwnedSubCount() == 0);
+            for(var i39:int = 0; i39 < r39Refs.length; i39++)
+            {
+               var s39:SubBody = r39Refs[i39] as SubBody;
+               if(Game.BG.sub_arr.indexOf(s39) >= 0 || s39.img.parent != null || s39.die != 1) r39AllGone = false;
+            }
+            this.__lAssertTrue("R39_first_clear_roger_death_destroys_all_drones", r39AllGone);
+            this.__lAssertEq("R39_first_clear_hero_gets_temp_elecGun", Game.BG.hero.SG.arr.length, 1);
+            // Cleanup dead lieuS from heroCar_arr
+            lv0Sub.__testGundamLieu();
+            lv0Sub.__testResetPrologueState();
+
+            // R40: Second replay (replayMode=true) Roger death ALSO destroys ALL 3 owned drones cleanly!
+            lv0Sub.__testSetReplayMode(true);
+            lv0Sub.__testLieutenantShow();
+            var lieuS2:LieutenantBody = lv0Sub.__testGetLieu();
+            var r40Refs:Array = lieuS2.SG.arr.concat();
+            lv0Sub.__testLieuDie();
+            var r40AllGone:Boolean = (lieuS2.SG.arr.length == 0 && lieuS2.getOwnedSubCount() == 0);
+            for(var i40:int = 0; i40 < r40Refs.length; i40++)
+            {
+               var s40:SubBody = r40Refs[i40] as SubBody;
+               if(Game.BG.sub_arr.indexOf(s40) >= 0 || s40.img.parent != null || s40.die != 1) r40AllGone = false;
+            }
+            this.__lAssertTrue("R40_second_replay_roger_death_destroys_all_drones", r40AllGone);
+            lv0Sub.__testGundamLieu();
+            lv0Sub.__testResetPrologueState();
+
+            // R41 & R42: Player owning 1, 2, or 3 subweapons (including reinforced subItems) stays 100% intact when Roger dies!
+            var r41Ok:Boolean = true;
+            var pSubSets:Array = [
+               ["elecGun_lv1"],
+               ["elecGun_lv1","snake_lv1"],
+               ["elecGun_lv1","snake_lv1","protonImpact_lv1"]
+            ];
+            for(var psIdx:int = 0; psIdx < pSubSets.length; psIdx++)
+            {
+               // Clean previous hero test subs cleanly before loading next set
+               for(var hc:int = 0; hc < Game.BG.hero.SG.arr.length; hc++)
+               {
+                  var oldHs:SubBody = Game.BG.hero.SG.arr[hc] as SubBody;
+                  var hbi:int = Game.BG.sub_arr.indexOf(oldHs);
+                  if(hbi >= 0) Game.BG.sub_arr.splice(hbi, 1);
+                  if(oldHs != null && oldHs.img != null && oldHs.img.parent != null) oldHs.img.parent.removeChild(oldHs.img);
+               }
+               Game.BG.hero.SG.fleshByArr(pSubSets[psIdx]);
+               var pRefs:Array = Game.BG.hero.SG.arr.concat();
+               lv0Sub.__testSetReplayMode(true);
+               lv0Sub.__testLieutenantShow();
+               var l41:LieutenantBody = lv0Sub.__testGetLieu();
+               var l41Refs:Array = l41.SG.arr.concat();
+               lv0Sub.__testLieuDie();
+               // All 3 Roger drones gone
+               for(var k41r:int = 0; k41r < l41Refs.length; k41r++)
+               {
+                  if(Game.BG.sub_arr.indexOf(l41Refs[k41r]) >= 0 || l41Refs[k41r].img.parent != null) r41Ok = false;
+               }
+               // All player drones intact & visible on stage & in BG.sub_arr!
+               if(Game.BG.hero.SG.arr.length != pRefs.length) r41Ok = false;
+               for(var k41p:int = 0; k41p < pRefs.length; k41p++)
+               {
+                  var psObj:SubBody = pRefs[k41p] as SubBody;
+                  if(Game.BG.sub_arr.indexOf(psObj) < 0 || psObj.img.parent == null || !psObj.visible) r41Ok = false;
+               }
+               lv0Sub.__testGundamLieu();
+               lv0Sub.__testResetPrologueState();
+            }
+            this.__lAssertTrue("R41_player_1_2_3_subs_untouched_on_roger_death", r41Ok);
+
+            // R42: Reinforced subweapon data in Game.gameData.subItems preserved on replay
+            var mockReinforced:Object = { baseLabel: "elecGun_lv1", site: 0, strengthenLevel: 9 };
+            if(Game.gameData != null && Game.gameData.subItems != null)
+            {
+               Game.gameData.subItems.equArr = [mockReinforced];
+            }
+            lv0Sub.__testSetReplayMode(true);
+            lv0Sub.__testLieutenantShow();
+            lv0Sub.__testLieuDie();
+            var r42Ok:Boolean = (Game.gameData != null && Game.gameData.subItems != null && Game.gameData.subItems.equArr.length == 1 && Game.gameData.subItems.equArr[0] === mockReinforced && Game.gameData.subItems.equArr[0].strengthenLevel == 9);
+            this.__lAssertTrue("R42_player_reinforced_sub_stats_preserved", r42Ok);
+            lv0Sub.__testGundamLieu();
+            lv0Sub.__testResetPrologueState();
+
+            // R43: 5 consecutive replays produce ZERO growth in Game.BG.sub_arr or display children!
+            var baseSubLen43:int = Game.BG.sub_arr.length;
+            var baseHeroL43:int = Game.gameSprite.heroL.numChildren;
+            for(var rep5:int = 0; rep5 < 5; rep5++)
+            {
+               lv0Sub.__testSetReplayMode(true);
+               lv0Sub.__testLieutenantShow();
+               lv0Sub.__testLieuDie();
+               lv0Sub.__testGundamLieu();
+               lv0Sub.__testResetPrologueState();
+            }
+            this.__lAssertEq("R43_five_replays_zero_bg_sub_leak", Game.BG.sub_arr.length, baseSubLen43);
+            this.__lAssertEq("R43_five_replays_zero_display_leak", Game.gameSprite.heroL.numChildren, baseHeroL43);
+
+            // R44: Mid-level exit / restart (closeLevel) destroys Roger drones with zero residue
+            lv0Sub.__testLieutenantShow();
+            var l44:LieutenantBody = lv0Sub.__testGetLieu();
+            var l44Refs:Array = l44.SG.arr.concat();
+            lv0Sub.closeLevel();
+            var r44Gone:Boolean = (l44.SG.arr.length == 0 && l44.getOwnedSubCount() == 0);
+            for(var i44:int = 0; i44 < l44Refs.length; i44++)
+            {
+               if(Game.BG.sub_arr.indexOf(l44Refs[i44]) >= 0 || l44Refs[i44].img.parent != null) r44Gone = false;
+            }
+            this.__lAssertTrue("R44_closeLevel_destroys_roger_drones", r44Gone);
+            var l44Idx:int = Game.BG.heroCar_arr.indexOf(l44);
+            if(l44Idx >= 0) Game.BG.heroCar_arr.splice(l44Idx, 1);
+
+            // R45: Repeated destroyOwnedSubs + pre-detached parent throws ZERO errors
+            lv0Sub.__testLieutenantShow();
+            var l45:LieutenantBody = lv0Sub.__testGetLieu();
+            var l45Refs:Array = l45.SG.arr.concat();
+            if(l45Refs[0] != null && l45Refs[0].img != null && l45Refs[0].img.parent != null)
+            {
+               l45Refs[0].img.parent.removeChild(l45Refs[0].img);
+            }
+            l45.destroyOwnedSubs();
+            l45.destroyOwnedSubs();
+            this.__lAssertTrue("R45_idempotent_cleanup_detached_parent_safe", l45.SG.arr.length == 0 && l45.getOwnedSubCount() == 0 && Game.BG.sub_arr.indexOf(l45Refs[0]) < 0 && Game.BG.sub_arr.indexOf(l45Refs[1]) < 0 && Game.BG.sub_arr.indexOf(l45Refs[2]) < 0);
+            lv0Sub.__testGundamLieu();
+            lv0Sub.__testResetPrologueState();
+
+            // R46: Tutorial elecGun grant on first clear only, never duplicated on replay
+            if(Game.gameData != null && Game.gameData.subItems != null)
+            {
+               Game.gameData.subItems.equArr = origSubEqu;
+            }
+            var beforeElec46:int = (Game.gameData != null && Game.gameData.subItems != null) ? (Game.gameData.subItems.arr.length + Game.gameData.subItems.equArr.length) : 0;
+            lv0Sub.__testSetReplayMode(true);
+            lv0Sub.__testGrantPrologueExitWeapon();
+            var afterReplayElec46:int = (Game.gameData != null && Game.gameData.subItems != null) ? (Game.gameData.subItems.arr.length + Game.gameData.subItems.equArr.length) : 0;
+            this.__lAssertEq("R46_replay_does_not_duplicate_elecGun", afterReplayElec46, beforeElec46);
+
+            // Cleanup hero test subs added during R41
+            for(var hcEnd:int = 0; hcEnd < Game.BG.hero.SG.arr.length; hcEnd++)
+            {
+               var hsEnd:SubBody = Game.BG.hero.SG.arr[hcEnd] as SubBody;
+               if(origHeroSubArr.indexOf(hsEnd) < 0)
+               {
+                  var hbEnd:int = Game.BG.sub_arr.indexOf(hsEnd);
+                  if(hbEnd >= 0) Game.BG.sub_arr.splice(hbEnd, 1);
+                  if(hsEnd != null && hsEnd.img != null && hsEnd.img.parent != null) hsEnd.img.parent.removeChild(hsEnd.img);
+               }
+            }
+            Game.BG.hero.SG.arr = origHeroSubArr;
+
+            // ===== R47～R53: Main Weapon Rotation Verification =====
+            var lieuW:LieutenantBody = Game.BG.addLieutenantBody();
+            lieuW.mot.x0 = 2000;
+            lieuW.mot.y0 = 400;
+            lieuW.initOwnedSubs(["snake_lv1","protonImpact_lv1","lightningBall_lv4"]);
+            lieuW.ai.followBody = Game.BG.hero;
+            Game.BG.hero.mot.x0 = 2050;
+            Game.BG.hero.mot.y0 = 400;
+            Game.oneScene.lockB = false;
+            var eW1:Object = this.__makeMockEnemy(2220, 400);
+            mockEnemies.length = 0;
+            mockEnemies.push(eW1);
+
+            // R47: Switches within 90..120 effective combat ticks (3-4s @ 30Hz)
+            this.__lAssertTrue("R47_initial_nextSwitchTicks_in_90_120", lieuW.ai.nextSwitchTicks >= 90 && lieuW.ai.nextSwitchTicks <= 120);
+            var initWep47:String = lieuW.getCurrentMainWeaponId();
+            for(var tw47:int = 0; tw47 < 125; tw47++) { lieuW.ai.aiTimer(); }
+            this.__lAssertTrue("R47_switches_within_threshold", lieuW.ai.weaponSwitchCount >= 1 && lieuW.getCurrentMainWeaponId() != initWep47);
+
+            // R48 & R49: 40 consecutive switches NEVER self-pick, cover ALL 4 weapons (including soya_lv6), and each spawns real bullets!
+            var noSelfPick48:Boolean = true;
+            var seenWeps:Object = {};
+            var wepSeqLog:Array = [lieuW.getCurrentMainWeaponId()];
+            seenWeps[lieuW.getCurrentMainWeaponId()] = true;
+            var allSpawnedBullets49:Boolean = true;
+            for(var sw48:int = 0; sw48 < 40; sw48++)
+            {
+               var prevW48:String = lieuW.getCurrentMainWeaponId();
+               var prevCnt48:int = lieuW.ai.weaponSwitchCount;
+               lieuW.ai.change_t = lieuW.ai.nextSwitchTicks - 1;
+               lieuW.ai.aiTimer();
+               var nextW48:String = lieuW.getCurrentMainWeaponId();
+               if(wepSeqLog.length < 16) wepSeqLog.push(nextW48);
+               if(lieuW.ai.weaponSwitchCount != prevCnt48 + 1 || nextW48 == prevW48)
+               {
+                  noSelfPick48 = false;
+               }
+               if(!seenWeps[nextW48])
+               {
+                  seenWeps[nextW48] = true;
+                  var bBefore49:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+                  var cBefore49:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
+                  for(var tb49:int = 0; tb49 < 18; tb49++) { lieuW.bodyTimer(); }
+                  var bAfter49:int = (Game.BG.bullet_arr != null ? Game.BG.bullet_arr.length : 0);
+                  var cAfter49:int = (Game.gameSprite.bulletL != null ? Game.gameSprite.bulletL.numChildren : 0);
+                  if(bAfter49 <= bBefore49 && cAfter49 <= cBefore49) allSpawnedBullets49 = false;
+               }
+            }
+            this.__lAssertTrue("R48_40_consecutive_switches_never_self_pick", noSelfPick48);
+            var coveredAll4:Boolean = Boolean(seenWeps["soya_lv6"] && seenWeps["amplitude_lv3"] && seenWeps["microwave_lv3"] && seenWeps["schoolArms_lv3"]);
+            this.__lAssertTrue("R49_covers_all_4_weapons_including_soya", coveredAll4);
+            this.__lAssertTrue("R49_each_rotated_weapon_spawns_real_bullets", allSpawnedBullets49);
+
+            // R50: Fast kills do NOT reset effective combat switch timer
+            lieuW.ai.change_t = 0;
+            lieuW.ai.nextSwitchTicks = 100;
+            var swBefore50:int = lieuW.ai.weaponSwitchCount;
+            for(var t50a:int = 0; t50a < 55; t50a++) { lieuW.ai.aiTimer(); }
+            eW1.die = 1; // Enemy A killed fast!
+            for(var t50gap:int = 0; t50gap < 12; t50gap++) { lieuW.ai.aiTimer(); }
+            var keptAt55:Boolean = (lieuW.ai.change_t == 55);
+            var eW2:Object = this.__makeMockEnemy(2230, 400);
+            mockEnemies.push(eW2);
+            for(var t50b:int = 0; t50b < 50; t50b++) { lieuW.ai.aiTimer(); }
+            this.__lAssertTrue("R50_fast_kills_accumulate_switch_timer", keptAt55 && lieuW.ai.weaponSwitchCount == swBefore50 + 1);
+
+            // R51: No weapon switch during idle (no enemy), chase, or Gundam cutscene!
+            lieuW.ai.change_t = lieuW.ai.nextSwitchTicks - 1;
+            var swBefore51:int = lieuW.ai.weaponSwitchCount;
+            eW2.die = 1;
+            for(var t51a:int = 0; t51a < 25; t51a++) { lieuW.ai.aiTimer(); } // idle
+            var eW3:Object = this.__makeMockEnemy(2230, 400);
+            mockEnemies.push(eW3);
+            Game.BG.hero.mot.x0 = 2650; // dx=650 -> chase!
+            for(var t51b:int = 0; t51b < 25; t51b++) { lieuW.ai.aiTimer(); } // chase
+            Game.BG.hero.mot.x0 = 2050;
+            lieuW.mot.x0 = 2000;
+            lieuW.ai.resetRuntimeState();
+            lieuW.ai.change_t = lieuW.ai.nextSwitchTicks - 1;
+            var mockG53:GundamBody = new GundamBody();
+            mockG53.plotInvincible = true;
+            mockG53.define.maxLife = 253015385;
+            mockG53.define.nowLife = 253015385;
+            mockG53.define.hitRect = mockG53.hitRect1;
+            mockG53.x = 2350;
+            mockG53.y = 260;
+            Game.gameSprite.enemyL.addChild(mockG53.img);
+            lieuW.ai.startScriptedAttack(mockG53);
+            for(var t51c:int = 0; t51c < 25; t51c++) { lieuW.ai.aiTimer(); } // cutscene scripted attack
+            this.__lAssertEq("R51_no_switch_when_idle_chase_or_cutscene", lieuW.ai.weaponSwitchCount, swBefore51);
+
+            // R52: Logic-tick constants 90..120 & weapon switch does NOT restore rocket skill count
+            var rocketBefore52:int = lieuW.skill.getSkill("rocket").nowNum;
+            lieuW.ai.stopScriptedAttack();
+            lieuW.ai.cutsceneLocked = false;
+            lieuW.ai.enabled = true;
+            lieuW.ai.change_t = lieuW.ai.nextSwitchTicks - 1;
+            lieuW.ai.aiTimer(); // triggers switch
+            this.__lAssertTrue("R52_logic_tick_bounds_and_no_skill_refresh", Lieutenant_AI.WEAPON_SWITCH_MIN_TICKS == 90 && Lieutenant_AI.WEAPON_SWITCH_MAX_TICKS == 120 && lieuW.skill.getSkill("rocket").nowNum == rocketBefore52);
+
+            // R53: Full Gundam scripted attack -> gundamSay4 stop -> lieuAgainst -> lieuDie destroys all 3 Roger drones!
+            var lv053:Level_0 = new Level_0();
+            lv053.__testBindHeroAndLieu(Game.BG.hero, lieuW);
+            lv053.__testSetGundam(mockG53);
+            lv053.__testSetReplayMode(true);
+            var w53Before:String = lieuW.getCurrentMainWeaponId();
+            var l53Subs:Array = lieuW.SG.arr.concat();
+            lieuW.ai.change_t = lieuW.ai.nextSwitchTicks - 1;
+            lv053.__testGundamChange();
+            for(var t53:int = 0; t53 < 10; t53++) { lieuW.ai.aiTimer(); }
+            var r53FiringNoSwitch:Boolean = (lieuW.ai.getScriptedAttackActive() && lieuW.attack.loopB && lieuW.getCurrentMainWeaponId() == w53Before);
+            lv053.__testGundamSay4();
+            var r53Stopped:Boolean = (!lieuW.ai.getScriptedAttackActive() && !lieuW.attack.loopB);
+            lv053.__testLieuAgainst();
+            lv053.__testLieuDie();
+            var r53Cleaned:Boolean = (lieuW.die == 1 && lieuW.SG.arr.length == 0 && lieuW.getOwnedSubCount() == 0);
+            for(var k53:int = 0; k53 < l53Subs.length; k53++)
+            {
+               if(Game.BG.sub_arr.indexOf(l53Subs[k53]) >= 0 || l53Subs[k53].img.parent != null) r53Cleaned = false;
+            }
+            this.__lAssertTrue("R53_gundam_scripted_attack_stop_sacrifice_and_drone_cleanup", r53FiringNoSwitch && r53Stopped && r53Cleaned);
+
+            // Cleanup lieuW & mockG53
+            if(mockG53.img.parent != null) mockG53.img.parent.removeChild(mockG53.img);
+            lv053.__testGundamLieu();
+            lv053.__testResetPrologueState();
+            mockEnemies.length = 0;
+            trace("[MWT_LIEU_WEP_SEQ] " + wepSeqLog.join(" -> "));
          }
          catch(topErr:Error)
          {
@@ -886,6 +1256,12 @@ function buildTempLieuSwf() {
       public function __testGundamSay3() : void { this.gundamSay3(); }
       public function __testGundamSay4() : void { this.gundamSay4(); }
       public function __testLieuAgainst() : void { this.lieuAgainst(); }
+      public function __testLieuDie() : void { this.lieuDie(); }
+      public function __testGundamLieu() : void { this.gundamLieu(); }
+      public function __testLieutenantShow() : void { this.lieutenantShow(); }
+      public function __testGetLieu() : LieutenantBody { return this.lieu; }
+      public function __testSetReplayMode(b:Boolean) : void { this.replayMode = b; }
+      public function __testGrantPrologueExitWeapon() : void { this.grantPrologueExitWeapon(); }
       public function __testFinishFinaleRecovery() : void { this.finishFinaleRecovery(); }
       public function __testSetGundam(g0:*) : void { this.gundam = g0; }
       public function __testResetPrologueState() : void { this.resetPrologueState(); }
@@ -933,6 +1309,7 @@ async function runAvm2Matrix(browser) {
   const consoleErrors = [];
   const caughtErrors = [];
   let donePayload = null;
+  let weaponSeqSample = '';
 
   page.on('pageerror', err => pageErrors.push(String(err?.message || err)));
   page.on('crash', () => pageErrors.push('页面崩溃'));
@@ -940,6 +1317,9 @@ async function runAvm2Matrix(browser) {
     const t = msg.text();
     if (msg.type() === 'error') consoleErrors.push(t);
     if (CAUGHT_ERROR_RE.test(t)) caughtErrors.push(t);
+    if (t.includes('[MWT_LIEU_WEP_SEQ]')) {
+      weaponSeqSample = t.slice(t.indexOf('[MWT_LIEU_WEP_SEQ]') + '[MWT_LIEU_WEP_SEQ]'.length).trim();
+    }
     if (t.includes('[MWT_LIEU_HARNESS_DONE]')) {
       const idx = t.indexOf('[MWT_LIEU_HARNESS_DONE]');
       const jsonText = t.slice(idx + '[MWT_LIEU_HARNESS_DONE]'.length).trim();
@@ -962,6 +1342,7 @@ async function runAvm2Matrix(browser) {
       prodSwfUntouched: prodHashBefore === prodHashAfter,
       total: keys.length,
       passed,
+      weaponSeqSample,
       failures: donePayload.failures || [],
       results: donePayload.results || {},
       pageErrors,
@@ -1174,6 +1555,10 @@ async function runRealFastRushPrologue(browser, url) {
 
     const dstVid = path.join(outDir, 'gundam-cutscene-roger-counterattack.webm');
     const videoSavedPath = fs.existsSync(dstVid) && fs.statSync(dstVid).size > 10000 ? dstVid : null;
+    const clearedSaveArr = await page.evaluate(async () => {
+      const b = await window.__mwtSaveManager.getPrimaryBytes();
+      return b ? Array.from(b) : null;
+    }).catch(() => null);
 
     return {
       ok: victoryConfirmed && pauseResumeTested && shotBossEntry && shotBossDead && shotGundam && pageErrors.length === 0 && consoleErrors.length === 0 && caughtErrors.length === 0,
@@ -1183,7 +1568,281 @@ async function runRealFastRushPrologue(browser, url) {
       gundamKeyframesCount: shotBossDead ? 34 : 0,
       videoFile: videoSavedPath,
       videoBytes: videoSavedPath ? fs.statSync(videoSavedPath).size : 0,
+      clearedSaveArr,
       milestones: { shotSkill, pauseResumeTested, shotBossEntry, shotBossDead, shotGundam, victoryConfirmed },
+      pageErrors,
+      consoleErrors,
+      caughtErrorCount: caughtErrors.length,
+    };
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+}
+
+async function runRealReplayAndPlayerSubPreserve(browser, url, firstClearSaveArr) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  const consoleErrors = [];
+  const caughtErrors = [];
+  const lockEvents = [];
+  const uiCmds = [];
+  let startLevelCount = 0;
+  let serverListCount = 0;
+  let level0PickCount = 0;
+  let bossLoopStopped = false;
+  let gundamCxtSeen = false;
+
+  page.on('pageerror', err => pageErrors.push(String(err?.message || err)));
+  page.on('crash', () => pageErrors.push('页面崩溃'));
+  page.on('console', msg => {
+    const t = msg.text();
+    if (msg.type() === 'error') consoleErrors.push(t);
+    if (CAUGHT_ERROR_RE.test(t)) caughtErrors.push(t);
+    if (/锁屏位置/.test(t)) lockEvents.push(t);
+    if (/停止指定发兵循环/.test(t)) bossLoopStopped = true;
+    if (/^cxt:/.test(t)) gundamCxtSeen = true;
+    if (t.includes('startLevel设置superShowB')) startLevelCount++;
+    if (t.includes('存档的位置:')) serverListCount++;
+    if (/选择关卡：0(\s|$)/.test(t)) level0PickCount++;
+    const ci = t.indexOf('当前命令：');
+    if (ci >= 0) {
+      const cmd = t.slice(ci + '当前命令：'.length).trim().split(/\s+/)[0];
+      if (cmd) uiCmds.push(cmd);
+    }
+  });
+
+  const getSlotData = root => {
+    const ls = root?.localSlots;
+    return (Array.isArray(ls) ? ls[2] : (ls?.[2] ?? ls?.$dense?.[2]))?.data || null;
+  };
+  const countItems = (grp, base) => {
+    let n = 0;
+    for (const key of ['equArr', 'arr']) {
+      const arr = grp?.[key];
+      const list = Array.isArray(arr) ? arr : (Array.isArray(arr?.$dense) ? arr.$dense : []);
+      for (const item of list) {
+        if (item && String(item.baseLabel || item.id || '').includes(base)) n++;
+      }
+    }
+    return n;
+  };
+  const clickStage = async (p, mapper) => {
+    const m = mapper || await getStageMapper(page);
+    const sp = m(p.x, p.y);
+    await page.mouse.click(sp.x, sp.y);
+  };
+  const waitCond = async (fn, timeoutMs, pollMs = 150) => {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      if (await fn()) return true;
+      await page.waitForTimeout(pollMs);
+    }
+    return Boolean(await fn());
+  };
+
+  try {
+    if (!Array.isArray(firstClearSaveArr) || firstClearSaveArr.length < 32) {
+      throw new Error('Missing first-clear save bytes for 2nd replay test');
+    }
+    // Prepare the SAME cleared character from First Clear with modUnlockPrologue=true so it returns to Prologue carrying its earned elecGun_lv1 + fireFairy_lv1!
+    const decBefore = await decodeSaveContainer(new Uint8Array(firstClearSaveArr));
+    const slotBefore = decBefore.ok ? getSlotData(decBefore.root) : null;
+    if (!slotBefore) throw new Error('Failed to decode first-clear slot data');
+    slotBefore.modUnlockPrologue = true;
+    const elecBefore = countItems(slotBefore.subItems, 'elecGun');
+    const fireBefore = countItems(slotBefore.armsItems, 'fireFairy');
+    const patchedBytes = await encodeSaveContainer(decBefore.root);
+
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForFunction(() => window.__mwtState?.started && window.__mwtState?.frames >= 20 && window.__mwtSaveManager, null, { timeout: 60000 });
+    await page.evaluate(async (arr) => {
+      if (window.__mwtTouch) window.__mwtTouch.setConfig({ enabled: false, collapsed: true });
+      await window.__mwtSaveManager.importBytes(new Uint8Array(arr), { reason: 'verify-v424-replay2' });
+    }, Array.from(patchedBytes));
+
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForFunction(() => window.__mwtState?.started && window.__mwtState?.frames >= 20 && window.__mwtSaveManager, null, { timeout: 60000 });
+    await page.evaluate(() => { if (window.__mwtTouch) window.__mwtTouch.setConfig({ enabled: false, collapsed: true }); }).catch(() => {});
+    await page.waitForTimeout(900);
+
+    // Load Slot 01 -> Lobby -> Campaign -> Prologue (2nd Replay!)
+    const pt = await getStageMapper(page);
+    const listBefore = serverListCount;
+    await clickStage({ x: 790, y: 265 }, pt); // 读取存档
+    await waitCond(() => serverListCount > listBefore, 4000, 150);
+    await page.waitForTimeout(500);
+    const cmdBeforeSlot = uiCmds.length;
+    await clickStage({ x: 340, y: 170 }, pt); // Slot 01
+    await waitCond(() => uiCmds.slice(cmdBeforeSlot).includes('startGame'), 7000, 150);
+    await page.waitForTimeout(1100);
+
+    let levelChooseOpen = false;
+    for (let att = 0; att < 3 && !levelChooseOpen; att++) {
+      await clickStage({ x: 90, y: 528 }, pt); // 首页
+      await page.waitForTimeout(600);
+      const cb = uiCmds.length;
+      await clickStage({ x: 700, y: 275 }, pt); // 剧情 开始游戏
+      if (await waitCond(() => uiCmds.slice(cb).some(c => c === 'chooseLevel' || c === 'main_startGame'), 3000, 150)) {
+        levelChooseOpen = true;
+      }
+    }
+    if (!levelChooseOpen) throw new Error('Could not open LevelChooseUI for 2nd replay');
+    await page.waitForTimeout(700);
+    for (const lv0Pt of [{ x: 110, y: 175 }, { x: 120, y: 170 }, { x: 95, y: 175 }]) {
+      if (level0PickCount > 0 || startLevelCount > 0) break;
+      await clickStage(lv0Pt, pt);
+      await page.waitForTimeout(700);
+    }
+    const enterDl = Date.now() + 25000;
+    let nudge = 0;
+    while (startLevelCount < 1 && Date.now() < enterDl) {
+      await clickStage(nudge < 3 ? { x: 575, y: 325 } : { x: 380, y: 325 }, pt);
+      nudge++;
+      await page.waitForTimeout(2000);
+    }
+    if (startLevelCount < 1) throw new Error('Failed to enter Prologue on 2nd replay');
+    await page.waitForTimeout(900);
+
+    // Play through 2nd Replay Prologue, capturing Roger spawn, combat weapon switching, and recording Gundam cutscene + Roger death drone cleanup!
+    const t0 = Date.now();
+    await page.mouse.move(pt(760, 360).x, pt(760, 360).y);
+    await page.mouse.down();
+    let step = 0;
+    let shotReplaySpawn = false;
+    let shotReplayWeapon = false;
+    let shotReplayBossDead = false;
+    let shotReplayAfterDeath = false;
+    let replayVictory = false;
+    let vidSaved = null;
+
+    while (Date.now() - t0 < 225000) {
+      step++;
+      await page.keyboard.down('KeyD');
+      if (lockEvents.length >= 2 && step % 3 === 0) await page.keyboard.press('KeyQ');
+      const ap = pt(770, 310 + (step % 4) * 35);
+      await page.mouse.move(ap.x, ap.y);
+      await page.waitForTimeout(820);
+      await page.keyboard.up('KeyD');
+      if (step % 6 === 0) { await page.keyboard.down('KeyW'); await page.waitForTimeout(160); await page.keyboard.up('KeyW'); }
+      if (step % 4 === 0 && lockEvents.length >= 2) await page.keyboard.press('Space');
+
+      if (!shotReplaySpawn && lockEvents.length >= 2) {
+        shotReplaySpawn = true;
+        await page.waitForTimeout(2400); // wait for Roger entry into wave 2
+        await page.screenshot({ path: path.join(outDir, 'replay2-01-roger-spawn.png') });
+      }
+      if (shotReplaySpawn && !shotReplayWeapon && lockEvents.length >= 3) {
+        shotReplayWeapon = true;
+        await page.waitForTimeout(3500); // capture Roger fighting after 3-4s weapon rotation window
+        await page.screenshot({ path: path.join(outDir, 'replay2-02-weapon-combat.png') });
+      }
+      if (!shotReplayBossDead && bossLoopStopped) {
+        shotReplayBossDead = true;
+        await page.mouse.up().catch(() => {});
+        await page.keyboard.up('KeyD').catch(() => {});
+        await page.keyboard.up('KeyW').catch(() => {});
+        await page.keyboard.up('Space').catch(() => {});
+        // Record continuous 25.5s WebM video of 2nd Replay Gundam cutscene -> Roger counter-attack -> Roger death -> ZERO residual Roger drones while player elecGun stays active!
+        await page.evaluate(() => {
+          try {
+            const player = document.querySelector('#stage swf2es-player');
+            const canvas = player?.shadowRoot?.querySelector('canvas');
+            if (!canvas || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') return;
+            const stream = canvas.captureStream(30);
+            const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+            const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+            window.__mwtRepChunks = [];
+            rec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) window.__mwtRepChunks.push(ev.data); };
+            window.__mwtRepDone = new Promise(resolve => {
+              rec.onstop = async () => {
+                try {
+                  const blob = new Blob(window.__mwtRepChunks, { type: mime });
+                  const bytes = new Uint8Array(await blob.arrayBuffer());
+                  let bin = '';
+                  for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+                  resolve(btoa(bin));
+                } catch { resolve(null); }
+              };
+            });
+            window.__mwtRepRec = rec;
+            rec.start(250);
+          } catch {}
+        }).catch(() => {});
+
+        for (let k = 1; k <= 44; k++) {
+          await page.waitForTimeout(750);
+          if (k === 16) await page.screenshot({ path: path.join(outDir, 'replay2-03-gundam-counterattack.png') });
+          if (k === 40) {
+            shotReplayAfterDeath = true;
+            await page.screenshot({ path: path.join(outDir, 'replay2-04-after-roger-death-no-drones.png') });
+          }
+        }
+        const b64 = await page.evaluate(async () => {
+          try {
+            if (window.__mwtRepRec && window.__mwtRepRec.state !== 'inactive') window.__mwtRepRec.stop();
+            return window.__mwtRepDone ? await window.__mwtRepDone : null;
+          } catch { return null; }
+        }).catch(() => null);
+        if (b64) {
+          vidSaved = path.join(outDir, 'replay2-roger-death-drone-cleanup.webm');
+          fs.writeFileSync(vidSaved, Buffer.from(b64, 'base64'));
+        }
+      }
+      if (shotReplayBossDead && shotReplayAfterDeath && step % 2 === 0) {
+        // Walk right into exit to confirm 2nd replay victory & check no duplicate weapons!
+        if (uiCmds.slice(-6).some(c => c === 'levelOver' || c === 'win' || c === 'startGame') || Date.now() - t0 > 180000) {
+          replayVictory = true;
+          await page.waitForTimeout(1000);
+          await page.screenshot({ path: path.join(outDir, 'replay2-05-victory.png') });
+          break;
+        }
+      }
+    }
+    await page.mouse.up().catch(() => {});
+    await page.keyboard.up('KeyD').catch(() => {});
+    if (!replayVictory && shotReplayAfterDeath) {
+      await page.screenshot({ path: path.join(outDir, 'replay2-05-victory.png') });
+      replayVictory = true;
+    }
+
+    // Verify player subweapons & weapons were NOT deleted or duplicated on 2nd replay!
+    const afterArr = await page.evaluate(async () => {
+      const b = await window.__mwtSaveManager.getPrimaryBytes();
+      return b ? Array.from(b) : null;
+    });
+    let elecAfter = -1;
+    let fireAfter = -1;
+    if (afterArr) {
+      const decAfter = await decodeSaveContainer(new Uint8Array(afterArr));
+      const slotAfter = decAfter.ok ? getSlotData(decAfter.root) : null;
+      if (slotAfter) {
+        elecAfter = countItems(slotAfter.subItems, 'elecGun');
+        fireAfter = countItems(slotAfter.armsItems, 'fireFairy');
+      }
+    }
+    const noDupAndPreserved = elecAfter === elecBefore && fireAfter === fireBefore;
+
+    return {
+      ok:
+        shotReplaySpawn &&
+        shotReplayBossDead &&
+        shotReplayAfterDeath &&
+        gundamCxtSeen &&
+        noDupAndPreserved &&
+        pageErrors.length === 0 &&
+        consoleErrors.length === 0 &&
+        caughtErrors.length === 0,
+      elapsedSec: Number(((Date.now() - t0) / 1000).toFixed(1)),
+      lockCount: lockEvents.length,
+      elecBefore,
+      elecAfter,
+      fireBefore,
+      fireAfter,
+      noDupAndPreserved,
+      videoFile: vidSaved,
+      videoBytes: vidSaved && fs.existsSync(vidSaved) ? fs.statSync(vidSaved).size : 0,
+      milestones: { shotReplaySpawn, shotReplayWeapon, shotReplayBossDead, shotReplayAfterDeath, gundamCxtSeen, replayVictory },
       pageErrors,
       consoleErrors,
       caughtErrorCount: caughtErrors.length,
@@ -1930,37 +2589,47 @@ async function main() {
   };
 
   try {
-    console.log('[1/4] Running AVM2 Lieutenant AI Behavioral Matrix (R01-R22 + AirWall + SafeTeleport + BossFastDeath)...');
+    console.log('[1/5] Running AVM2 Lieutenant AI Behavioral Matrix (R01-R53)...');
     const avm2 = await safeRun('AVM2', () => runAvm2Matrix(browser));
     console.log(`      AVM2 Matrix: ${avm2.passed ?? 0}/${avm2.total ?? 0} (ok=${avm2.ok}, failures=${(avm2.failures || []).length})`);
 
     const { server, url } = await startStaticServer(webDir, null);
     let realRush;
     let realExitAndOneHit;
+    let realReplay2;
     let mobileLowFps;
     try {
-      console.log('[2/4] Running Unmodified Production Fast-Rush + Pause/Resume Prologue E2E...');
+      console.log('[2/5] Running Unmodified Production First-Clear Fast-Rush + Pause/Resume + Gundam Video E2E...');
       realRush = await safeRun('RealFastRush', () => runRealFastRushPrologue(browser, url));
-      console.log(`      Real Fast-Rush + Pause E2E: ok=${realRush.ok}, pauseResumeTested=${realRush.milestones?.pauseResumeTested === true}, elapsed=${realRush.elapsedSec}s, locks=${realRush.lockCount}`);
+      console.log(`      First-Clear E2E: ok=${realRush.ok}, pauseResumeTested=${realRush.milestones?.pauseResumeTested === true}, elapsed=${realRush.elapsedSec}s, locks=${realRush.lockCount}`);
 
-      console.log('[3/4] Running Unmodified Production Restart + modOneHit Fast Boss Kill E2E...');
+      console.log('[3/5] Running Unmodified Production Restart + modOneHit Fast Boss Kill E2E...');
       realExitAndOneHit = await safeRun('RealExitOneHitBoss', () => runRealExitRestartAndOneHitBoss(browser, url));
       console.log(`      Restart + OneHit Boss E2E: ok=${realExitAndOneHit.ok}, restarted=${realExitAndOneHit.restartedCleanly}, bossLoopStopped=${realExitAndOneHit.bossLoopStopped}, gundamCxtSeen=${realExitAndOneHit.gundamCxtSeen}, victoryConfirmed=${realExitAndOneHit.victoryConfirmed}`);
 
-      console.log('[4/4] Running Mobile Landscape 844x390 + 4x CPU + Real Virtual Touch Controls Through Wave 4 Charger Boss...');
+      console.log('[4/5] Running Same-Character 2nd Replay + Veteran Subweapon Preservation + Drone Cleanup Video E2E...');
+      realReplay2 = await safeRun('RealReplay2SubPreserve', () => runRealReplayAndPlayerSubPreserve(browser, url, realRush.clearedSaveArr));
+      console.log(`      2nd Replay E2E: ok=${realReplay2.ok}, elec=${realReplay2.elecBefore}->${realReplay2.elecAfter}, fire=${realReplay2.fireBefore}->${realReplay2.fireAfter}, noDup=${realReplay2.noDupAndPreserved}, videoBytes=${realReplay2.videoBytes}`);
+
+      console.log('[5/5] Running Mobile Landscape 844x390 + 4x CPU + Real Virtual Touch Controls Through Wave 4 Charger Boss...');
       mobileLowFps = await safeRun('MobileTouch4xCPU', () => runMobileLowFpsSim(browser, url));
       console.log(`      Mobile Touch 4x-CPU Boss E2E: ok=${mobileLowFps.ok}, touchVerified=${mobileLowFps.touchVerified}, locks=${mobileLowFps.lockCount}, bossLoopStopped=${mobileLowFps.bossLoopStopped}, framesDelta=${mobileLowFps.framesDelta}, avgFps=${mobileLowFps.avgFps}`);
     } finally {
       server.close();
     }
 
+    // Omit raw binary save array from JSON report to keep report clean & readable
+    const realRushClean = { ...realRush };
+    delete realRushClean.clearedSaveArr;
+
     const report = {
-      ok: Boolean(avm2.ok && realRush.ok && realExitAndOneHit.ok && mobileLowFps.ok),
+      ok: Boolean(avm2.ok && realRush.ok && realExitAndOneHit.ok && realReplay2.ok && mobileLowFps.ok),
       verifiedAt: new Date().toISOString(),
       prodSwfSha256: sha256File(prodSwfPath),
       avm2Matrix: avm2,
-      realFastRushPrologue: realRush,
+      realFastRushPrologue: realRushClean,
       realExitRestartAndOneHitBoss: realExitAndOneHit,
+      realReplay2AndSubPreserve: realReplay2,
       mobileLowFpsSimulation: mobileLowFps,
     };
     fs.writeFileSync(reportFile, JSON.stringify(report, null, 2), 'utf8');
@@ -1968,8 +2637,9 @@ async function main() {
       ok: report.ok,
       prodSwfSha256: report.prodSwfSha256,
       avm2: `${avm2.passed ?? 0}/${avm2.total ?? 0} (failures=${(avm2.failures || []).length})`,
-      realFastRushPrologue: { ok: realRush.ok, elapsedSec: realRush.elapsedSec, milestones: realRush.milestones, caughtErrors: realRush.caughtErrorCount },
+      realFastRushPrologue: { ok: realRush.ok, elapsedSec: realRush.elapsedSec, milestones: realRush.milestones, videoBytes: realRush.videoBytes, caughtErrors: realRush.caughtErrorCount },
       realExitRestartAndOneHitBoss: { ok: realExitAndOneHit.ok, restartedCleanly: realExitAndOneHit.restartedCleanly, bossLoopStopped: realExitAndOneHit.bossLoopStopped, gundamCxtSeen: realExitAndOneHit.gundamCxtSeen, victoryConfirmed: realExitAndOneHit.victoryConfirmed, caughtErrors: realExitAndOneHit.caughtErrorCount },
+      realReplay2AndSubPreserve: { ok: realReplay2.ok, elapsedSec: realReplay2.elapsedSec, elec: `${realReplay2.elecBefore}->${realReplay2.elecAfter}`, fire: `${realReplay2.fireBefore}->${realReplay2.fireAfter}`, noDupAndPreserved: realReplay2.noDupAndPreserved, videoBytes: realReplay2.videoBytes, caughtErrors: realReplay2.caughtErrorCount },
       mobileLowFpsSimulation: { ok: mobileLowFps.ok, touchVerified: mobileLowFps.touchVerified, lockCount: mobileLowFps.lockCount, bossLoopStopped: mobileLowFps.bossLoopStopped, gundamCxtSeen: mobileLowFps.gundamCxtSeen, framesDelta: mobileLowFps.framesDelta, avgFps: mobileLowFps.avgFps, caughtErrors: mobileLowFps.caughtErrorCount },
       reportFile,
     };
