@@ -65,6 +65,20 @@ package body.lieutenant
       
       private var ownedSubs:Array = [];
       
+      public var pendingSubDestroy:Boolean = false;
+      
+      public var ownedSubsDestroyed:Boolean = false;
+      
+      private var dieBodyTicks:int = 0;
+      
+      private var dieEffectLastFrame:int = -1;
+      
+      private var dieEffectStallTicks:int = 0;
+      
+      private static const DIE_SUB_DESTROY_FALLBACK_TICKS:int = 270;
+      
+      private static const DIE_EFFECT_STALL_FALLBACK_TICKS:int = 90;
+      
       private var currentMainWeaponId:String = INITIAL_MAIN_WEAPON;
       
       public var ghostingEffect:GhostingEffectBMC;
@@ -73,7 +87,7 @@ package body.lieutenant
       
       public var plasmaD:Number = 135;
       
-      private var dieEffect:EffectSMC;
+      public var dieEffect:EffectSMC;
       
       public var electNum:int = 4;
       
@@ -105,10 +119,16 @@ package body.lieutenant
          var i:int = 0;
          var sub0:SubBody = null;
          this.destroyOwnedSubs();
+         this.pendingSubDestroy = false;
+         this.ownedSubsDestroyed = false;
+         this.dieBodyTicks = 0;
+         this.dieEffectLastFrame = -1;
+         this.dieEffectStallTicks = 0;
          if(this.SG == null || arr0 == null || arr0.length == 0)
          {
             return;
          }
+         this.SG.attackB = true;
          this.SG.baba = this;
          if(this.mot != null)
          {
@@ -196,12 +216,51 @@ package body.lieutenant
          }
       }
       
+      public function disableOwnedSubsCombat() : void
+      {
+         var list:Array = this.ownedSubs != null && this.ownedSubs.length > 0 ? this.ownedSubs : (this.SG != null ? this.SG.arr : null);
+         var i:int = 0;
+         var sub0:SubBody = null;
+         if(this.SG != null)
+         {
+            this.SG.attackB = false;
+            this.SG.stopAll();
+         }
+         if(list != null)
+         {
+            for(i = 0; i < list.length; i++)
+            {
+               sub0 = list[i] as SubBody;
+               if(sub0 == null)
+               {
+                  continue;
+               }
+               if(sub0.father == null)
+               {
+                  sub0.father = this;
+               }
+               if(sub0.attack != null)
+               {
+                  sub0.attack.enabled = false;
+                  sub0.attack.stopAttack();
+                  sub0.attack.stopLoop();
+               }
+               if(sub0.index >= 2 && sub0.mot != null && sub0.subPoint != null && this.mot != null)
+               {
+                  sub0.mot.setMY(this.mot.y0 + sub0.subPoint.y);
+               }
+            }
+         }
+      }
+      
       public function destroyOwnedSubs() : void
       {
          var refs:Array = [];
          var i:int = 0;
          var sub0:SubBody = null;
          var idx:int = -1;
+         this.pendingSubDestroy = false;
+         this.ownedSubsDestroyed = true;
          if(this.ownedSubs != null)
          {
             for(i = 0; i < this.ownedSubs.length; i++)
@@ -235,6 +294,7 @@ package body.lieutenant
             }
             if(sub0.attack != null)
             {
+               sub0.attack.enabled = false;
                sub0.attack.stopAttack();
                sub0.attack.stopLoop();
             }
@@ -296,14 +356,27 @@ package body.lieutenant
          {
             this.ai.stopScriptedAttack();
          }
+         if(this.attack != null)
+         {
+            this.attack.enabled = false;
+         }
          this.stopWeapons();
+         this.disableOwnedSubsCombat();
          this.hitHurtB = 1;
          this.animation.enabled = false;
          this.ai.enabled = false;
          this.ai.cutsceneLocked = true;
+         this.dieBodyTicks = 0;
+         this.dieEffectLastFrame = -1;
+         this.dieEffectStallTicks = 0;
+         this.pendingSubDestroy = this.getOwnedSubCount() > 0 || (this.SG != null && this.SG.arr != null && this.SG.arr.length > 0);
+         this.ownedSubsDestroyed = !this.pendingSubDestroy;
          this.dieEffect = Game.EG.addEffect("car","electric_effect",this.img);
          Game.oneScene.shake.startShake(20,1.2,Math.random() * 20,-10,20,1,"random");
-         this.destroyOwnedSubs();
+         if(this.pendingSubDestroy && (this.dieEffect == null || this.dieEffect.mc == null))
+         {
+            this.destroyOwnedSubs();
+         }
       }
       
       public function get die() : int
@@ -715,8 +788,18 @@ package body.lieutenant
          this.plasmaTimer();
          if(this._die > 0)
          {
+            ++this.dieBodyTicks;
             if(this.dieEffect != null && this.dieEffect.mc != null)
             {
+               if(this.dieEffect.currentFrame == this.dieEffectLastFrame)
+               {
+                  ++this.dieEffectStallTicks;
+               }
+               else
+               {
+                  this.dieEffectLastFrame = this.dieEffect.currentFrame;
+                  this.dieEffectStallTicks = 0;
+               }
                if(this.dieEffect.label == "electric_effect")
                {
                   if(this.dieEffect.currentFrame >= 29)
@@ -726,6 +809,12 @@ package body.lieutenant
                      {
                         Game.oneScene.shake.startShake(20,1.2,Math.random() * 20,-10,20,1,"random");
                         this.dieEffect = Game.EG.addEffect("car","boom_effect",this.img);
+                        this.dieEffectLastFrame = -1;
+                        this.dieEffectStallTicks = 0;
+                        if(this.pendingSubDestroy && !this.ownedSubsDestroyed && (this.dieEffect == null || this.dieEffect.mc == null))
+                        {
+                           this.destroyOwnedSubs();
+                        }
                      }
                      else
                      {
@@ -736,15 +825,27 @@ package body.lieutenant
                }
                else if(this.dieEffect.label == "boom_effect")
                {
-                  if(this.dieEffect.currentFrame == 14)
+                  if(this.dieEffect.currentFrame >= 14)
                   {
                      this.img.sp.visible = false;
+                     if(this.pendingSubDestroy && !this.ownedSubsDestroyed)
+                     {
+                        this.destroyOwnedSubs();
+                     }
                   }
-                  else if(this.dieEffect.currentFrame == 25)
+                  if(this.dieEffect.currentFrame >= 25)
                   {
                      this.img.visible = false;
                   }
                }
+               if(this.pendingSubDestroy && !this.ownedSubsDestroyed && (this.dieBodyTicks >= DIE_SUB_DESTROY_FALLBACK_TICKS || this.dieEffectStallTicks >= DIE_EFFECT_STALL_FALLBACK_TICKS))
+               {
+                  this.destroyOwnedSubs();
+               }
+            }
+            else if(this.pendingSubDestroy && !this.ownedSubsDestroyed)
+            {
+               this.destroyOwnedSubs();
             }
          }
       }
