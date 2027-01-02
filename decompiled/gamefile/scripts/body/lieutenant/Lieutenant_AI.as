@@ -24,6 +24,10 @@ package body.lieutenant
       
       public static const RELOCATE_COOLDOWN_TICKS:int = 90;
       
+      public static const WEAPON_SWITCH_MIN_TICKS:int = 90;
+      
+      public static const WEAPON_SWITCH_MAX_TICKS:int = 120;
+      
       internal var BB:LieutenantBody;
       
       public var followBody:*;
@@ -47,6 +51,12 @@ package body.lieutenant
       public var skill_t:int = 0;
       
       public var change_t:int = 0;
+      
+      public var nextSwitchTicks:int = 90;
+      
+      public var weaponSwitchCount:int = 0;
+      
+      public var lastSwitchedWeapon:String = "";
       
       public var jumpNum:int = 2;
       
@@ -90,6 +100,12 @@ package body.lieutenant
       {
          super();
          this.BB = _BB;
+         this.nextSwitchTicks = this.rollNextSwitchTicks();
+      }
+      
+      private function rollNextSwitchTicks() : int
+      {
+         return WEAPON_SWITCH_MIN_TICKS + int(Math.random() * (WEAPON_SWITCH_MAX_TICKS - WEAPON_SWITCH_MIN_TICKS + 1));
       }
       
       public function resetRuntimeState() : void
@@ -715,25 +731,48 @@ package body.lieutenant
             this.jumpCooldown = 45;
          }
          
-         if(this.change_t >= 180)
+         ++this.change_t;
+         if(this.change_t >= this.nextSwitchTicks)
          {
             this.change_t = 0;
+            this.nextSwitchTicks = this.rollNextSwitchTicks();
             this.changeArms();
-         }
-         else
-         {
-            ++this.change_t;
          }
       }
       
       private function changeArms() : *
       {
-         var armsSite:Array = LieutenantBody.SWITCH_MAIN_WEAPONS;
-         var index0:int = int(Math.random() * armsSite.length);
-         if(index0 >= 0 && index0 < armsSite.length)
+         if(this.BB == null || this.BB.die > 0)
          {
-            this.BB.changeArms(armsSite[index0]);
+            return false;
          }
+         var pool:Array = LieutenantBody.ROTATION_MAIN_WEAPONS;
+         var curId:String = this.BB.getCurrentMainWeaponId();
+         var candidates:Array = [];
+         var i:int = 0;
+         var candId:String = null;
+         for(i = 0; i < pool.length; i++)
+         {
+            candId = String(pool[i]);
+            if(candId != "" && candId != curId)
+            {
+               candidates.push(candId);
+            }
+         }
+         if(candidates.length == 0)
+         {
+            return false;
+         }
+         var index0:int = int(Math.random() * candidates.length);
+         if(index0 < 0 || index0 >= candidates.length)
+         {
+            index0 = 0;
+         }
+         var nextId:String = String(candidates[index0]);
+         this.BB.changeArms(nextId);
+         this.lastSwitchedWeapon = nextId;
+         ++this.weaponSwitchCount;
+         return true;
       }
       
       private function toJump() : *

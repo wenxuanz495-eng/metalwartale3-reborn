@@ -22,6 +22,8 @@ package body.lieutenant
       public static const SWITCH_MAIN_WEAPONS:Array = ["amplitude_lv3","microwave_lv3","schoolArms_lv3"];
 
       public static const MAIN_WEAPON_IMAGES:Array = ["soya_lv6","amplitude_lv3","microwave_lv3","schoolArms_lv3"];
+
+      public static const ROTATION_MAIN_WEAPONS:Array = ["soya_lv6","amplitude_lv3","microwave_lv3","schoolArms_lv3"];
       
       public var define:HeroCarDefine = new HeroCarDefine();
       
@@ -62,6 +64,8 @@ package body.lieutenant
       public var SG:SubBodyGroup = new SubBodyGroup();
       
       private var ownedSubs:Array = [];
+      
+      private var currentMainWeaponId:String = INITIAL_MAIN_WEAPON;
       
       public var ghostingEffect:GhostingEffectBMC;
       
@@ -309,6 +313,19 @@ package body.lieutenant
          return rect0;
       }
       
+      public function getCurrentMainWeaponId() : String
+      {
+         if(this.currentMainWeaponId != null && this.currentMainWeaponId != "")
+         {
+            return this.currentMainWeaponId;
+         }
+         if(this.armsDefine != null && this.armsDefine.id != null && this.armsDefine.id != "")
+         {
+            return this.armsDefine.id + "_lv" + String(this.armsDefine.level + 1);
+         }
+         return INITIAL_MAIN_WEAPON;
+      }
+      
       public function changeArms(id0:String, level0:int = 0) : *
       {
          var arr:Array = id0.split("_lv");
@@ -319,6 +336,7 @@ package body.lieutenant
             level0 = int(arr[1]) - 1;
          }
          this.armsDefine.inData(id0,level0);
+         this.currentMainWeaponId = id0 + "_lv" + String(level0 + 1);
          this.img.arms.showMC(this.armsDefine.armsImgLabel);
          this.img.ArmsFollowCar();
          this.img.arms.startHurtEffect(0.1);
